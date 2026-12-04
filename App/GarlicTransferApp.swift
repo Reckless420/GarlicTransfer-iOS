@@ -1872,7 +1872,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     HStack(alignment:.top,spacing:12) {
                         Image(systemName:"gamecontroller.fill").font(.system(size:30)).foregroundStyle(accent)
                         VStack(alignment:.leading,spacing:5) {
-                            Text(model.selectedConsole.map { model.privacyConsoleName($0,enabled:privacyMode) } ?? "Find your PS5").font(.headline)
+                            Text(model.selectedConsole?.info.name ?? "Find your PS5").font(.headline)
                             Text(privacyMode ? (model.selectedConsole == nil ? "Not connected" : "Console selected") : model.console).font(.caption).foregroundStyle(model.selectedConsole == nil ? Color.secondary : Color.green)
                             if let selected = model.selectedConsole {
                                 Text(privacyMode ? "Firmware \(JBFirmware(selected.info.firmware)?.description ?? "Unknown")" : "\(selected.ip) • Firmware \(JBFirmware(selected.info.firmware)?.description ?? "Unknown")").font(.caption2).foregroundStyle(.secondary)
@@ -1894,7 +1894,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                                 model.selectConsole(result)
                             } label: {
                                 HStack {
-                                    Text(model.privacyConsoleName(result,enabled:privacyMode)); Spacer()
+                                    Text(result.info.name); Spacer()
                                     Text((privacyMode ? "Hidden in Privacy mode" : result.ip)).font(.caption)
                                     if model.selectedConsole?.id == result.id { Image(systemName:"checkmark.circle.fill") }
                                 }
@@ -2043,7 +2043,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     VStack(alignment:.leading,spacing:5) {
         Text(file.gameName).font(.headline)
         Text(privacyMode ? file.title : "\(file.title) · \(file.displayOwner)").font(.caption).foregroundStyle(.secondary)
-        Text(model.privacyOriginalName(file,enabled:privacyMode)).font(.subheadline)
+        Text(file.name).font(.subheadline)
         Text("\(Double(file.size)/1048576,format:.number.precision(.fractionLength(1))) MiB").font(.caption).foregroundStyle(.secondary)
         if let date=try? model.downloadedURL(file).resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
             Text("Local file date: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
@@ -2089,7 +2089,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     private func completedSaveRow(_ item:Item)->some View {
     VStack(alignment:.leading,spacing:5) {
-        Text(model.privacySaveName(item,enabled:privacyMode))
+        Text(item.filename)
         if let url = model.resultURL(item) { ShareLink(item:url) { Label("Export ZIP",systemImage:"square.and.arrow.up") } }
         if item.operation == .decrypt && item.phase == "done" { ownerDetails(item) }
         if item.phase == "done" {
@@ -2133,7 +2133,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
                 if model.operation == .decrypt {
                     Menu {
-                        ForEach(model.workspaceGroups,id:\.self){group in Button(privacyMode ? "Workspace \((model.workspaceGroups.firstIndex(of:group) ?? 0)+1)" : group){model.exportGameWorkspace(group)}}
+                        ForEach(model.workspaceGroups,id:\.self){group in Button(group){model.exportGameWorkspace(group)}}
                         Button("Choose folder in Files"){openImport(.export)}
                     } label: {Label("Export Decrypted Game ZIP",systemImage:"archivebox")}
                     .disabled(model.busy || model.publishingFiles)
@@ -2159,7 +2159,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     queueClearButton
                     ForEach(model.pendingQueue(model.operation)) {item in
                         VStack(alignment:.leading,spacing:5) {
-                            Text(model.privacySaveName(item,enabled:privacyMode)).lineLimit(2)
+                            Text(item.filename).lineLimit(2)
                             Text(privacyMode ? item.phase.capitalized : model.queueMessage(item)).font(.caption).foregroundStyle(.secondary)
                             queueRemoveButton(item)
                         }
@@ -2244,7 +2244,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 queueClearButton
                 ForEach(model.currentBatch(model.operation)) { item in
                     VStack(alignment:.leading,spacing:6) {
-                        Label(model.privacySaveName(item,enabled:privacyMode),systemImage:item.phase == "done" ? "checkmark.circle.fill" : "clock").lineLimit(2)
+                        Label(item.filename,systemImage:item.phase == "done" ? "checkmark.circle.fill" : "clock").lineLimit(2)
                         Text("\(item.operation.rawValue.capitalized) · \(privacyMode ? item.phase.capitalized : model.queueMessage(item))").font(.caption).foregroundStyle(.secondary)
                         queueRemoveButton(item)
                         if let url = model.resultURL(item) { ShareLink(item:url) { Label("Export ZIP",systemImage:"square.and.arrow.up") } }
@@ -2398,8 +2398,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Toggle(isOn:$privacyMode) {
                     settingsRow("Privacy Mode",symbol:"eye.slash")
                 }
-            } footer: {
-                Text("Hides personal details and diagnostic logs inside GarlicTransfer. System dialogs, external apps and exported files are not protected.")
             }
             Section {
                 NavigationLink(value:SettingsPage.garlicSaves) {
@@ -2799,7 +2797,7 @@ private struct HandoffDraft: Identifiable {
                     ForEach(candidates) { item in
                         Toggle(isOn:Binding(get:{selected.contains(item.id)},set:{value in if value { selected.insert(item.id) } else { selected.remove(item.id) }})) {
                             VStack(alignment:.leading) {
-                                Text(model.privacySaveName(item,enabled:privacyMode))
+                                Text(item.filename)
                                 if let owner=item.ownerID { Text((privacyMode ? "Hidden in Privacy mode" : owner)).font(.caption).foregroundStyle(.secondary) }
                                 else if !item.account.isEmpty { Text((privacyMode ? "Hidden in Privacy mode" : item.account)).font(.caption).foregroundStyle(.secondary) }
                             }

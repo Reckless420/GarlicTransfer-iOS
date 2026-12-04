@@ -80,7 +80,7 @@ private enum LocalWorkerProbe {
                     } label:{
                         HStack {
                             VStack(alignment:.leading){
-                                Text(privacyMode ? "Console \((results.firstIndex(where:{$0.id==console.id}) ?? 0)+1)" : console.info.name)
+                                Text(console.info.name)
                                 Text((privacyMode ? "Hidden" : console.ip)+" · "+(JBFirmware(console.info.firmware)?.description ?? "Unknown")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()

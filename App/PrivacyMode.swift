@@ -1,23 +1,11 @@
 import SwiftUI
 import GarlicCore
 
-// Display-only aliases. Never modify the real account, console or file values.
+// Display-only account aliases. Never modify the real account values.
 @MainActor extension Model {
     func privacyAccountName(_ account:SavedPSNAccount,enabled:Bool)->String {
         guard enabled else{return account.name}
         return "Account \((psnAccounts.accounts.firstIndex(where:{$0.id==account.id}) ?? 0)+1)"
-    }
-    func privacyConsoleName(_ console:LocatedConsole,enabled:Bool)->String {
-        guard enabled else{return console.info.name}
-        return "Console \((located.firstIndex(where:{$0.id==console.id}) ?? 0)+1)"
-    }
-    func privacySaveName(_ item:Item,enabled:Bool)->String {
-        guard enabled else{return item.filename}
-        return "Save \((items.firstIndex(where:{$0.id==item.id}) ?? 0)+1)"
-    }
-    func privacyOriginalName(_ file:DownloadedFile,enabled:Bool)->String {
-        guard enabled else{return file.name}
-        return "Original \((downloadedFiles.firstIndex(where:{$0.id==file.id}) ?? 0)+1)"
     }
 }
 

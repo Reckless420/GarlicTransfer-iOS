@@ -37,7 +37,7 @@ struct LocalSaveZIPPicker:View {
                                     HStack {
                                         Image(systemName:selection.contains(entry.url) ? "checkmark.circle.fill" : "circle")
                                         VStack(alignment:.leading,spacing:3) {
-                                            Text(privacyMode ? "ZIP \((entries.firstIndex(where:{$0.id==entry.id}) ?? 0)+1)" : entry.url.lastPathComponent).foregroundStyle(.primary)
+                                            Text(entry.url.lastPathComponent).foregroundStyle(.primary)
                                             Text(ByteCountFormatter.string(fromByteCount:Int64(entry.size),countStyle:.file)).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }

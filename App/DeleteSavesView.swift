@@ -49,7 +49,7 @@ import GarlicCore
             if !originals.isEmpty {
                 Section("Downloaded originals") {
                     ForEach(originals){file in
-                        row(id:file.id,title:file.gameName,detail:file.title+" · "+model.privacyOriginalName(file,enabled:privacyMode))
+                        row(id:file.id,title:file.gameName,detail:file.title+" · "+file.name)
                     }
                 }
             }
@@ -58,7 +58,7 @@ import GarlicCore
                 if !results.isEmpty {
                     Section(operation.rawValue.capitalized+" results") {
                         ForEach(results){item in
-                            row(id:item.id,title:model.privacySaveName(item,enabled:privacyMode),detail:nil)
+                            row(id:item.id,title:item.filename,detail:nil)
                         }
                     }
                 }

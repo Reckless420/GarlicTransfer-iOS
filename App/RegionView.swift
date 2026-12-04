@@ -27,14 +27,14 @@ import GarlicCore
                 Section("Decrypted source") {
                     Picker("Save",selection:$source) {
                         Text("Choose a decrypted result").tag(nil as UUID?)
-                        ForEach(candidates) {item in Text(model.privacySaveName(item,enabled:privacyMode)).tag(Optional(item.id))}
+                        ForEach(candidates) {item in Text(item.filename).tag(Optional(item.id))}
                     }
                     if candidates.isEmpty {Text("Decrypt a save first.")}
                 }
                 Section("Destination region") {
                     DestinationTitleField(model:model,title:$title)
                     Button("Choose destination keystone") {importing=true}
-                    if let keystone {Text("\(privacyMode ? "Keystone" : keystoneName) · \(keystone.count) bytes")}
+                    if let keystone {Text("\(keystoneName) · \(keystone.count) bytes")}
                     Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").font(.caption)
                 }
                 Section("Target account") {
@@ -108,7 +108,7 @@ import GarlicCore
                     }
                     ForEach(candidates) {item in
                         VStack(alignment:.leading,spacing:5) {
-                            Toggle(model.privacySaveName(item,enabled:privacyMode),isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
+                            Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
                             if let region=item.targetTitleID {Text("Destination: \(region)").font(.caption)}
                             if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
                         }
