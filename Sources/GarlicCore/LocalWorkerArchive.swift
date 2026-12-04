@@ -17,13 +17,13 @@ public enum LocalWorkerArchive {
     public static func input(file:URL,operation:Operation)throws->Data {
         let limit=WorkerClient.maxInput
         let size=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-        guard size>0,size<=limit else{throw WorkerError.invalid("Local input exceeds the existing 64 MiB save limit.")}
+        guard size>0,size<=limit else{throw WorkerError.invalid("Local input exceeds the 80 MiB save limit.")}
         let data=try Data(contentsOf:file,options:.mappedIfSafe)
         if operation == .encrypt {
             try SaveOwner.validateEncryptArchive(data)
             var entries:[SaveOwner.HandoffEntry]=[],total=0
             try SaveOwner.visitArchiveFiles(data){name,bytes in
-                guard bytes.count<=limit-total else{throw WorkerError.invalid("Expanded local input exceeds 64 MiB.")}
+                guard bytes.count<=limit-total else{throw WorkerError.invalid("Expanded local input exceeds 80 MiB.")}
                 total+=bytes.count;entries.append(.init(name:name,bytes:bytes))
             }
             return try SaveOwner.storedZIP(entries,limit:limit)

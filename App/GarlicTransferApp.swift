@@ -429,7 +429,7 @@ struct Item: Codable, Identifiable {
     func queueDownloaded(_ file:DownloadedFile) {
         guard !busy,queueAvailable else {return}
         do {
-            guard file.size>0,file.size<=UInt64(WorkerClient.maxInput),!file.name.isEmpty,file.name != ".",file.name != "..",!file.name.contains("/"),!file.name.contains("\\") else {throw WorkerError.invalid("This file cannot be submitted to the current 64 MiB PS5 worker interface.")}
+            guard file.size>0,file.size<=UInt64(WorkerClient.maxInput),!file.name.isEmpty,file.name != ".",file.name != "..",!file.name.contains("/"),!file.name.contains("\\") else {throw WorkerError.invalid("This file cannot be submitted to the current 80 MiB PS5 worker interface.")}
             let original=downloadedURL(file)
             guard let size=try original.resourceValues(forKeys:[.fileSizeKey]).fileSize,UInt64(size)==file.size else {throw WorkerError.invalid("Downloaded original missing or size changed.")}
             if items.contains(where:{$0.sourceResultID==file.id && $0.operation == .decrypt}) {status="This download is already queued for decryption.";return}
@@ -1086,7 +1086,7 @@ struct Item: Codable, Identifiable {
                     status="Inspecting "+url.lastPathComponent+" for "+op.rawValue+"…"
                     let work=Task.detached(priority:.utility) {
                         let values=try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey])
-                        guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB. Each worker input must be at most 64 MiB.")}
+                        guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB. Each worker input must be at most 80 MiB.")}
                         let bytes=try Data(contentsOf:url,options:.mappedIfSafe)
                         let zip=url.pathExtension.lowercased()=="zip" || bytes.starts(with:[80,75,3,4])
                         if op == .encrypt {
@@ -1094,7 +1094,7 @@ struct Item: Codable, Identifiable {
                             return try SaveOwner.importDecryptedArchives(bytes,limit:WorkerClient.maxInput)
                         }
                         if zip {return try SaveOwner.importEncryptedImages(bytes,limit:WorkerClient.maxInput)}
-                        guard bytes.count<=WorkerClient.maxInput else{throw WorkerError.invalid("Each raw save must be at most 64 MiB.")}
+                        guard bytes.count<=WorkerClient.maxInput else{throw WorkerError.invalid("Each raw save must be at most 80 MiB.")}
                         return [SaveOwner.HandoffEntry(name:url.lastPathComponent,bytes:bytes)]
                     }
                     let entries=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
@@ -1144,7 +1144,7 @@ struct Item: Codable, Identifiable {
                             let copy=try SaveOwner.prepareRegion(data,target:region,keystone:keystone,limit:WorkerClient.maxInput)
                             return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:copy)
                         }
-                        guard data.count<=WorkerClient.maxInput else { throw WorkerError.invalid("Encryption job input exceeds 64 MiB.") }
+                        guard data.count<=WorkerClient.maxInput else { throw WorkerError.invalid("Encryption job input exceeds 80 MiB.") }
                         try SaveOwner.validateEncryptArchive(data)
                         return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:data)
                     }
@@ -1257,7 +1257,7 @@ struct Item: Codable, Identifiable {
         let item=items[i]
         let file=directory.appendingPathComponent(item.localPath)
         let size=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-        guard size>0,size<=WorkerClient.maxInput else{throw WorkerError.invalid("Input must be between 1 byte and 64 MiB.")}
+        guard size>0,size<=WorkerClient.maxInput else{throw WorkerError.invalid("Input must be between 1 byte and 80 MiB.")}
         // Write submission intent before POST; never repeat an unknown POST.
         items[i].phase="submitting"
         do {try persist()} catch {items[i]=item;throw error}

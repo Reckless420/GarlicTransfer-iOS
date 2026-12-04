@@ -105,7 +105,7 @@ public final class WorkerClient: @unchecked Sendable {
     private let session: URLSession
     private let origin:URL
     private let localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?
-    public static let maxInput = 64 * 1024 * 1024
+    public static let maxInput = 80 * 1024 * 1024
     public init(origin:URL=OnlineNetworkSettings.defaultOrigin,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil) {
         self.origin=origin;self.localDeriver=localDeriver
         let config = URLSessionConfiguration.ephemeral; config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 180; config.httpCookieStorage = nil; config.urlCache = nil
@@ -181,7 +181,7 @@ public final class WorkerClient: @unchecked Sendable {
         throw WorkerError.expired
     }
     public static func multipart(operation: Operation, account: String, filename: String, input: Data, boundary: String) throws -> Data {
-        guard !input.isEmpty, input.count <= maxInput else { throw WorkerError.invalid("Select one nonempty input up to 64 MiB. Larger and chunked uploads are not supported in this prototype.") }
+        guard !input.isEmpty, input.count <= maxInput else { throw WorkerError.invalid("Select one nonempty input up to 80 MiB. Larger and chunked uploads are not supported in this prototype.") }
         if operation != .decrypt && !AccountID.valid(account) { throw WorkerError.invalid("Enter exactly 16 hexadecimal Account ID characters.") }
         var fields = [("operation",operation.rawValue),("platform","ps5")]
         if operation == .decrypt { fields.append(("include_sce_sys","true")) } else { fields.append(("account_id",account.lowercased())) }
@@ -192,7 +192,7 @@ public final class WorkerClient: @unchecked Sendable {
     }
     public func submit(operation: Operation, account: String, file: URL, key: String) async throws -> Job {
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size > 0, size <= Self.maxInput else { throw WorkerError.invalid("Input must be between 1 byte and 64 MiB") }
+        guard size > 0, size <= Self.maxInput else { throw WorkerError.invalid("Input must be between 1 byte and 80 MiB") }
         let boundary = "GarlicIOS-\(UUID().uuidString)"; var req = request("api/v1/jobs", method: "POST", key: key)
         req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         req.httpBody = try Self.multipart(operation: operation, account: account, filename: file.lastPathComponent, input: Data(contentsOf: file), boundary: boundary)

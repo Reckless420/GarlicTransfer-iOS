@@ -56,7 +56,7 @@ Use **Settings → PSN Accounts** to manage named target accounts. Enter the cor
 
 Use **Saves → Decrypt, Encrypt or Resign** to import supported files or process existing results. Select the appropriate target account for Encrypt and Resign, then start the queue from Activity.
 
-Decrypted workspaces are available in the iOS Files app. Keep the original backups when modifying a save. Each remote worker input is limited to 64 MiB.
+Decrypted workspaces are available in the iOS Files app. Keep the original backups when modifying a save. Each remote worker input is limited to 80 MiB.
 
 ## Upload saves
 

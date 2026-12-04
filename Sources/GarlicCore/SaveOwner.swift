@@ -207,7 +207,7 @@ public enum SaveOwner {
             var total=0,contents:[HandoffEntry]=[]
             for file in group {
                 try Task.checkCancellation()
-                guard file.size<=limit-total else{throw WorkerError.invalid("A decrypted save slot exceeds the 64 MiB worker limit.")}
+                guard file.size<=limit-total else{throw WorkerError.invalid("A decrypted save slot exceeds the \(limit / (1024 * 1024)) MiB worker limit.")}
                 let bytes=try entryBytes(b,file,offset:offset,limit:limit)
                 contents.append(HandoffEntry(name:String(file.name.dropFirst(root.count)),bytes:bytes))
                 total+=bytes.count
@@ -242,7 +242,7 @@ public enum SaveOwner {
             if parts.first=="__MACOSX" || name==".DS_Store" {continue}
             guard name.utf8.count<=255,!name.utf8.contains(where:{$0<32 || $0==127}),
                   entry.size>=0x808,entry.size<=limit,result.count<512 else {
-                throw WorkerError.invalid("Encrypted ZIP contains an unsupported file or an image over 64 MiB: "+name)
+                throw WorkerError.invalid("Encrypted ZIP contains an unsupported file or an image over \(limit / (1024 * 1024)) MiB: "+name)
             }
             let bytes=try entryBytes(b,entry,offset:offset,limit:limit)
             guard bytes[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{

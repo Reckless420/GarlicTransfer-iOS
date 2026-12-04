@@ -1,6 +1,13 @@
 import XCTest
 @testable import GarlicCore
 final class WorkerTests: XCTestCase {
+    func testWorkerInputLimit() throws {
+        XCTAssertEqual(WorkerClient.maxInput, 80 * 1024 * 1024)
+        XCTAssertThrowsError(try WorkerClient.multipart(operation:.decrypt,account:"",filename:"empty",input:Data(),boundary:"TEST"))
+        XCTAssertThrowsError(try WorkerClient.multipart(operation:.decrypt,account:"",filename:"oversized",input:Data(count:WorkerClient.maxInput+1),boundary:"TEST"))
+        let body = try WorkerClient.multipart(operation:.decrypt,account:"",filename:"at-limit",input:Data(count:WorkerClient.maxInput),boundary:"TEST")
+        XCTAssertGreaterThan(body.count, WorkerClient.maxInput)
+    }
     func testAccount() { XCTAssertTrue(AccountID.valid("0123456789abcdef")); XCTAssertFalse(AccountID.valid("abcdefghijklmnop")); XCTAssertEqual(AccountID.reversed("0123456789abcdef"), "efcdab8967452301") }
     func testRetry() { XCTAssertTrue(RetryPolicy.recoverable(502)); XCTAssertTrue(RetryPolicy.recoverable(522)); XCTAssertTrue(RetryPolicy.recoverable(429)); XCTAssertFalse(RetryPolicy.recoverable(403)); XCTAssertEqual(RetryPolicy.delay(attempt: 0,retryAfter:"120"),120); XCTAssertEqual(RetryPolicy.delay(attempt: 3,retryAfter:nil),8) }
     func testDiscovery() { let d = ConsoleInfo.parse("HTTP/1.1 200 OK\r\nhost-type:PS5\r\nhost-id:ABC\r\nhost-name:Test PS5\r\nsystem-version:1234\r\n"); XCTAssertEqual(d?.hostID,"ABC"); XCTAssertNil(ConsoleInfo.parse("invalid")) }
