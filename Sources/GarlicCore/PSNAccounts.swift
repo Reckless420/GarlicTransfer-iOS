@@ -1,5 +1,25 @@
 import Foundation
 
+/// Console metadata uses numeric (big-endian hex) identity, while the
+/// PS5 worker and SFO account fields use the reversed byte representation.
+public enum ConsoleAccountIdentity {
+    public static func canonical(uuid:String?,numeric:String?) -> String? {
+        if let uuid, AccountID.valid(uuid), uuid != "0000000000000000" {
+            return uuid.lowercased()
+        }
+        guard let numeric else {return nil}
+        let value:UInt64
+        if let signed=Int64(numeric) {value=UInt64(bitPattern:signed)}
+        else if let unsigned=UInt64(numeric) {value=unsigned}
+        else {return nil}
+        guard value != 0 else {return nil}
+        return String(format:"%016llx",value)
+    }
+    public static func workerID(uuid:String?,numeric:String?) -> String? {
+        canonical(uuid:uuid,numeric:numeric).flatMap {AccountID.reversed($0)}
+    }
+}
+
 public struct SavedPSNAccount: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public let name: String

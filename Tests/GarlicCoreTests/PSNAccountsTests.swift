@@ -40,3 +40,15 @@ final class PSNAccountsTests: XCTestCase {
         XCTAssertThrowsError(try store.target(manual:""))
     }
 }
+
+final class ConsoleAccountIdentityTests:XCTestCase {
+    func testWorkerByteOrder() {
+        XCTAssertEqual(ConsoleAccountIdentity.canonical(uuid:"0102030405060708",numeric:nil),"0102030405060708")
+        XCTAssertEqual(ConsoleAccountIdentity.workerID(uuid:"0102030405060708",numeric:nil),"0807060504030201")
+        XCTAssertEqual(ConsoleAccountIdentity.workerID(uuid:nil,numeric:"72623859790382856"),"0807060504030201")
+        XCTAssertEqual(ConsoleAccountIdentity.workerID(uuid:nil,numeric:"-1"),"ffffffffffffffff")
+        XCTAssertEqual(ConsoleAccountIdentity.workerID(uuid:"0000000000000000",numeric:"1"),"0100000000000000")
+        XCTAssertNil(ConsoleAccountIdentity.workerID(uuid:"0000000000000000",numeric:"0"))
+        XCTAssertNil(ConsoleAccountIdentity.workerID(uuid:"invalid",numeric:nil))
+    }
+}

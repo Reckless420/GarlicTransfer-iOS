@@ -48,7 +48,7 @@ Use **Settings → PSN Accounts** to manage named target accounts. Enter the cor
 ## Download saves
 
 1. Locate and pair the source PS5.
-2. Open **Download Saves** to browse its save catalogue.
+2. Open **Download Saves** to browse its save catalogue. The PSN Profiles section shows profile names and lets you copy the Account ID in the format used for Encrypt and Resign without downloading a save.
 3. Follow any console power-button prompt and select the saves to download.
 4. Finish the session after downloading. Original saves appear in the Saves tab and in Files.
 

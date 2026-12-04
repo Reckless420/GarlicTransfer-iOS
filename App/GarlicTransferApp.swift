@@ -188,6 +188,7 @@ struct Item: Codable, Identifiable {
     @Published private(set) var downloading = false
     @Published private(set) var downloadStatus = "Ready to browse your paired PS5." { didSet { recordLog("Transfer",downloadStatus) } }
     @Published private(set) var downloadEntries:[ConsoleSaveEntry] = []
+    @Published private(set) var downloadProfiles:[ConsoleDownloadProfile] = []
     @Published private(set) var downloadedFiles:[DownloadedFile] = []
     @Published private(set) var downloadPhase = "idle"
     @Published var transferHardware:UInt32 = 3
@@ -232,9 +233,9 @@ struct Item: Codable, Identifiable {
     var destinationDownloadedTitles:[String] {
         DestinationTitles.normalized(downloadedFiles.map(\.title))
     }
-    private func waitForSelection(_ entries:[ConsoleSaveEntry],host:String) async throws -> [UInt32] {
+    private func waitForSelection(_ entries:[ConsoleSaveEntry],profiles:[ConsoleDownloadProfile],host:String) async throws -> [UInt32] {
         rememberDestinationTitles(entries,host:host)
-        downloadEntries=entries;chosenEntries=nil;downloadPhase="select"
+        downloadEntries=entries;downloadProfiles=profiles;chosenEntries=nil;downloadPhase="select"
         let deadline=Date().addingTimeInterval(240)
         while Date()<deadline {
             try Task.checkCancellation()
@@ -257,16 +258,16 @@ struct Item: Codable, Identifiable {
     func startDownload() {
         guard canDownload,let selected=selectedConsole,let approval=ConsoleApprovalStore.load(selected.info.hostID),let key=transferKey else {return}
         launch { [self] in
-            downloading=true;downloadPhase="connecting";downloadEntries=[];chosenEntries=nil;finishDownload=nil
-            defer{downloading=false;downloadPhase="idle";downloadEntries=[]}
+            downloading=true;downloadPhase="connecting";downloadEntries=[];downloadProfiles=[];chosenEntries=nil;finishDownload=nil
+            defer{downloading=false;downloadPhase="idle";downloadEntries=[];downloadProfiles=[]}
             do {
                 try FileManager.default.createDirectory(at:downloadsRoot,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
                 let hw=transferHardware
                 try await NativeDownload.run(console:selected,approval:approval,hardware:hw,root:downloadsRoot,api:try transferAPI(),key:key,report:{[weak self] message in
                     await MainActor.run {self?.downloadStatus=message;self?.workLease.subtitle(message)}
-                },choose:{[weak self] entries in
+                },choose:{[weak self] entries,profiles in
                     guard let self else {throw CancellationError()}
-                    return try await self.waitForSelection(entries,host:selected.info.hostID)
+                    return try await self.waitForSelection(entries,profiles:profiles,host:selected.info.hostID)
                 },onDownloaded:{[weak self] files in
                     await self?.receivedDownloads(files)
                 },finish:{[weak self] in
@@ -2754,10 +2755,9 @@ private struct FindingAccountIDView: View {
         List {
             Section("Find your ID on PS5") {
                 Text("1. Connect to your paired PS5, then tap Download Saves.")
-                Text("2. Browse by game or console user and download a small save belonging to the account you want.")
-                Text("3. Open Saves → Decrypt and queue the downloaded save (or Queue all). You can also import a save you already have.")
-                Text("4. Start the decryption queue. The completed result shows its Account ID.")
-                Text("5. Tap Add to profile, name it and save it. Select that profile when encrypting or resigning.")
+                Text("2. Connect and browse saves. Under PSN Profiles, find your profile and copy its Account ID.")
+                Text("3. Paste the ID into PSN Accounts or the Encrypt or Resign account field.")
+                Text("If the catalogue has no Account ID, download a save belonging to that profile and decrypt it. The completed result shows its Account ID when available.")
             }
             Section("Find your ID on PS4") {
                 Text("Copy a save to USB using the PS4's saved data settings. On a computer, open USB:/PS4/SAVEDATA/. The 16-character hexadecimal folder name is the account ID.")
@@ -2925,6 +2925,9 @@ private struct HandoffDraft: Identifiable {
     private var downloadList: some View {
         List {
             connectionSection
+            if !model.downloadProfiles.isEmpty && (model.downloadPhase == "select" || model.downloadPhase == "finish") {
+                profileSection
+            }
             if model.downloadPhase == "select" {
                 filterSection
                 saveGroups
@@ -2953,6 +2956,38 @@ private struct HandoffDraft: Identifiable {
             }
             if model.downloading {
                 Button("Cancel session", role: .cancel) { confirmCancel = true }.buttonStyle(.borderless)
+            }
+        }
+    }
+    private var profileSection: some View {
+        Section("PSN Profiles") {
+            ForEach(Array(model.downloadProfiles.enumerated()),id:\.element.id) { index,profile in
+                HStack {
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(privacyMode ? "User \(index+1)" : profile.name).font(.headline)
+                        if privacyMode {
+                            Text("Account ID hidden").font(.caption).foregroundStyle(.secondary)
+                        } else if let id=profile.accountID {
+                            Text(id).font(.system(.subheadline,design:.monospaced)).textSelection(.enabled)
+                        } else {
+                            Text("Account ID unavailable").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if !privacyMode,let id=profile.accountID {
+                        Button {
+                            UIPasteboard.general.setItems([[UTType.plainText.identifier:id]],options:[.localOnly:true])
+                        } label: {
+                            Image(systemName:"doc.on.doc")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Copy Account ID")
+                    }
+                }
+            }
+        } footer: {
+            if !privacyMode {
+                Text("Account IDs are shown in the format used by GarlicTransfer for Encrypt and Resign.")
             }
         }
     }

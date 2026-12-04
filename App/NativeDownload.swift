@@ -5,6 +5,11 @@ import SQLite3
 import CryptoKit
 import GarlicCore
 
+struct ConsoleDownloadProfile: Identifiable, Sendable {
+    let id:String
+    let name:String
+    let accountID:String?
+}
 struct ConsoleSaveEntry: Identifiable, Sendable {
     let id: UInt32
     let path: String
@@ -12,7 +17,7 @@ struct ConsoleSaveEntry: Identifiable, Sendable {
     let ownerName: String
     var titleID:String { path.split(separator:"/").last.map(String.init) ?? "Unknown" }
     var title:String { GameTitles.name(titleID) }
-    var owner:String { path.split(separator:"/").dropFirst(2).first.map(String.init) ?? "Unknown" }
+    var owner:String { path.split(separator:"/").dropFirst(2).first.map {String($0).lowercased()} ?? "Unknown" }
 }
 struct DownloadedFile: Codable, Identifiable, Sendable {
     let id: UUID
@@ -214,7 +219,7 @@ enum NativeDownload {
         throw WorkerError.invalid("TCP \(port): \(lastError). If the PS5 is still in the previous Data Transfer session, finish or restart it from the console, then reconnect. Pairing approval is retained.")
     }
 
-    private static func catalogue(_ data:Data,folder:URL)throws->[ConsoleSaveEntry] {
+    private static func catalogue(_ data:Data,folder:URL)throws->(entries:[ConsoleSaveEntry],profiles:[ConsoleDownloadProfile]) {
         guard data.starts(with:Data("SQLite format 3\0".utf8)) else {throw WorkerError.invalid("Console catalogue is not a SQLite database")}
         let url=folder.appendingPathComponent("metadata.db")
         try data.write(to:url,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
@@ -225,20 +230,28 @@ enum NativeDownload {
         sqlite3_exec(db,"PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;",nil,nil,nil)
         // Use the same user table as the desktop browser. Never require an
         // account hash/owner match here; the approved catalogue defines access.
-        var users:[String:String]=[:]
+        var users:[String:ConsoleDownloadProfile]=[:]
         var userStmt:OpaquePointer?
-        if sqlite3_prepare_v2(db,"SELECT user_id,user_name,online_id FROM user_info_tbl ORDER BY user_id",-1,&userStmt,nil)==SQLITE_OK,let userStmt {
+        if sqlite3_prepare_v2(db,"SELECT * FROM user_info_tbl ORDER BY user_id",-1,&userStmt,nil)==SQLITE_OK,let userStmt {
             defer{sqlite3_finalize(userStmt)}
-            func name(_ column:Int32)->String? {
-                guard let value=sqlite3_column_text(userStmt,column),sqlite3_column_bytes(userStmt,column)<=512 else{return nil}
-                let text=String(cString:value).trimmingCharacters(in:.whitespacesAndNewlines)
-                return text.isEmpty ? nil : text
+            var columns:[String:Int32]=[:]
+            for column in 0..<sqlite3_column_count(userStmt) {
+                if let raw=sqlite3_column_name(userStmt,column) {columns[String(cString:raw).lowercased()]=column}
+            }
+            func text(_ key:String)->String? {
+                guard let column=columns[key],sqlite3_column_type(userStmt,column) != SQLITE_NULL,
+                      let value=sqlite3_column_text(userStmt,column),sqlite3_column_bytes(userStmt,column)<=512 else{return nil}
+                let result=String(cString:value).trimmingCharacters(in:.whitespacesAndNewlines)
+                return result.isEmpty ? nil : result
             }
             while sqlite3_step(userStmt)==SQLITE_ROW,users.count<4096 {
-                let raw=sqlite3_column_int64(userStmt,0)
+                guard let column=columns["user_id"],sqlite3_column_type(userStmt,column)==SQLITE_INTEGER else{continue}
+                let raw=sqlite3_column_int64(userStmt,column)
                 guard raw>=0,raw<=Int64(UInt32.max) else{continue}
                 let id=String(format:"%08x",UInt32(raw))
-                users[id]=name(1) ?? name(2) ?? "User \(id)"
+                let name=text("user_name") ?? text("online_id") ?? "User "+id
+                let account=ConsoleAccountIdentity.workerID(uuid:text("uuid"),numeric:text("account_id"))
+                users[id]=ConsoleDownloadProfile(id:id,name:name,accountID:account)
             }
         } else if let userStmt {sqlite3_finalize(userStmt)}
         var stmt:OpaquePointer?
@@ -256,11 +269,11 @@ enum NativeDownload {
             guard path.range(of:"^/user/home/[0-9a-fA-F]{8}/savedata_prospero/PPSA[0-9]{5}/?$",options:.regularExpression) != nil else {continue}
             guard seen.insert(UInt32(id)).inserted,entries.count<10000 else {throw WorkerError.invalid("Invalid or oversized catalogue")}
             let owner=path.split(separator:"/")[2].lowercased()
-            entries.append(ConsoleSaveEntry(id:UInt32(id),path:path,size:size,ownerName:users[owner] ?? "User \(owner)"))
+            entries.append(ConsoleSaveEntry(id:UInt32(id),path:path,size:size,ownerName:users[owner]?.name ?? "User \(owner)"))
         }
-        return entries
+        return (entries,users.values.sorted{$0.id<$1.id})
     }
-    private static func readCatalogue(_ channel:DownloadChannel,folder:URL,report:@escaping @Sendable (String) async -> Void) async throws->[ConsoleSaveEntry] {
+    private static func readCatalogue(_ channel:DownloadChannel,folder:URL,report:@escaping @Sendable (String) async -> Void) async throws->(entries:[ConsoleSaveEntry],profiles:[ConsoleDownloadProfile]) {
         let deadline=Date().addingTimeInterval(600)
         let a=try channel.request(0xa0,body:PairingWire.le64(11),deadline:deadline)
         while true {
@@ -363,7 +376,7 @@ enum NativeDownload {
             total+=record.size
         }
     }
-    static func run(console:LocatedConsole,approval:Data,hardware:UInt32,root:URL,api:WorkerClient,key:String,report:@escaping @Sendable (String) async -> Void,choose:@escaping @Sendable ([ConsoleSaveEntry]) async throws->[UInt32],onDownloaded:@escaping @Sendable ([DownloadedFile]) async -> Void,finish:@escaping @Sendable () async throws -> Bool) async throws {
+    static func run(console:LocatedConsole,approval:Data,hardware:UInt32,root:URL,api:WorkerClient,key:String,report:@escaping @Sendable (String) async -> Void,choose:@escaping @Sendable ([ConsoleSaveEntry],[ConsoleDownloadProfile]) async throws->[UInt32],onDownloaded:@escaping @Sendable ([DownloadedFile]) async -> Void,finish:@escaping @Sendable () async throws -> Bool) async throws {
         let (local,mask)=try LANDiscovery.wifi()
         guard let peer=IPv4DiscoveryScope.parse(console.ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else {throw WorkerError.invalid("Selected PS5 is no longer on this Wi-Fi network")}
         await report("Verifying paired console…")
@@ -388,7 +401,8 @@ enum NativeDownload {
         try FileManager.default.createDirectory(at:meta,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
         defer{try? FileManager.default.removeItem(at:meta)}
         await report("Reading PS5 save catalogue…")
-        let entries=try await readCatalogue(data,folder:meta,report:report)
+        let catalogue=try await readCatalogue(data,folder:meta,report:report)
+        let entries=catalogue.entries
         // Cache catalogue even if a firmware refuses the optional registry
         // request. If the channel disconnects, do not continue on that socket.
         try ConsoleUploadContext.persist(root:root,host:match.info.hostID,metadata:meta.appendingPathComponent("metadata.db"),regions:[:])
@@ -399,7 +413,7 @@ enum NativeDownload {
         while true {
             await report(completed.isEmpty ? "Select PS5 saves to download." : "Downloaded \(completed.count) game entries. Select more saves or finish the session.")
             let remaining=entries.filter{!completed.contains($0.id)}
-            let selected=try await choose(remaining)
+            let selected=try await choose(remaining,catalogue.profiles)
             if selected.isEmpty {break}
             let requested=Set(selected)
             guard requested.isSubset(of:Set(remaining.map(\.id))) else {throw WorkerError.invalid("Selected save is no longer available in this session")}
