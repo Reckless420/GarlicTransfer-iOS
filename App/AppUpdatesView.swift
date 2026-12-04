@@ -19,14 +19,14 @@ private enum UpdateTokenStore {
     static func query(publishing:Bool)->[String:Any] {
         [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"GarlicTransfer.iOS",kSecAttrAccount as String:publishing ? "github-publish-token" : "github-update-token"]
     }
-    static func load(publishing:Bool=false)->String? {
-        var q=query(publishing:publishing);q[kSecReturnData as String]=true;q[kSecMatchLimit as String]=kSecMatchLimitOne
+    static func load()->String? {
+        var q=query(publishing:false);q[kSecReturnData as String]=true;q[kSecMatchLimit as String]=kSecMatchLimitOne
         var value:CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary,&value)==errSecSuccess,let data=value as? Data else{return nil}
         return String(data:data,encoding:.utf8)
     }
-    static func save(_ token:String,publishing:Bool=false)throws {
-        let query=query(publishing:publishing)
+    static func save(_ token:String)throws {
+        let query=query(publishing:false)
         var entry=query
         let value=Data(token.utf8)
         let rc=SecItemUpdate(query as CFDictionary,[kSecValueData as String:value,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as CFDictionary)
@@ -48,38 +48,43 @@ private enum UpdateTokenStore {
     func unlockDeveloperUpdates() {
         developerUpdatesEnabled=true
         UserDefaults.standard.set(true,forKey:"developerUpdatesEnabled")
+        refreshPublishingAccess()
     }
     func hideDeveloperUpdates() {
         guard !busy else{return}
         developerUpdatesEnabled=false
+        resetPublishingAccess()
         UserDefaults.standard.set(false,forKey:"developerUpdatesEnabled")
         if useActions {setActions(false)}
     }
     @Published private(set) var tokenMessage=""
-    @Published private(set) var hasPublishToken=UpdateTokenStore.load(publishing:true) != nil
+    @Published private(set) var canPublish=false
     @Published private(set) var publishing=false
     @Published private(set) var publishMessage=""
+    private var permissionTask:Task<Void,Never>?
+    private var permissionGeneration=0
     var busy:Bool {checking || downloading || openingDirectSigner || publishing}
-    func savePublishToken(_ input:String)->Bool {
-        guard !busy,developerUpdatesEnabled else{return false}
-        let value=input.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard !value.isEmpty,value.utf8.count<=512,value.utf8.allSatisfy({(33...126).contains($0)}) else{publishMessage="Enter a valid publishing token.";return false}
-        do {
-            try UpdateTokenStore.save(value,publishing:true)
-            hasPublishToken=true;publishMessage="Publishing token saved."
-            return true
-        } catch {publishMessage="Could not save publishing token.";return false}
+    private func resetPublishingAccess() {
+        permissionGeneration+=1
+        permissionTask?.cancel();permissionTask=nil
+        canPublish=false
     }
-    func removePublishToken() {
-        guard !busy,developerUpdatesEnabled else{return}
-        do {
-            try UpdateTokenStore.remove(publishing:true)
-            hasPublishToken=false;publishMessage="Publishing token removed."
-        } catch {publishMessage="Could not remove publishing token."}
+    func refreshPublishingAccess() {
+        guard !publishing else{return}
+        resetPublishingAccess()
+        guard developerUpdatesEnabled,let token=UpdateTokenStore.load(),!token.isEmpty else{return}
+        let generation=permissionGeneration
+        permissionTask=Task { [weak self] in
+            let allowed=(try? await ActionsUpdateCheck.canPublish(token:token)) ?? false
+            guard let self,!Task.isCancelled,self.permissionGeneration==generation,
+                  self.developerUpdatesEnabled,UpdateTokenStore.load()==token else{return}
+            self.canPublish=allowed
+            self.permissionTask=nil
+        }
     }
     func publish(_ type:PublicReleaseType) {
-        guard !busy,developerUpdatesEnabled else{return}
-        guard let token=UpdateTokenStore.load(publishing:true),!token.isEmpty else{publishMessage="Add a publishing token with Actions write permission.";return}
+        guard !busy,developerUpdatesEnabled,canPublish else{return}
+        guard let token=UpdateTokenStore.load(),!token.isEmpty else{resetPublishingAccess();return}
         publishing=true;publishMessage="Requesting public release build…"
         Task { [weak self] in
             guard let self else{return}
@@ -89,6 +94,8 @@ private enum UpdateTokenStore {
                 self.publishMessage="Release build requested. Check GitHub Actions for progress. Publication requires a successful build and tests."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
+                self.resetPublishingAccess()
+                self.tokenMessage=self.publishMessage
             }
         }
     }
@@ -105,6 +112,9 @@ private enum UpdateTokenStore {
         do {
             try UpdateTokenStore.save(value)
             hasLegacyToken=true;tokenMessage="GitHub token saved."
+            try? UpdateTokenStore.remove(publishing:true)
+            publishMessage=""
+            refreshPublishingAccess()
             setActions(true)
             return true
         } catch {tokenMessage="Could not save GitHub token.";return false}
@@ -131,6 +141,8 @@ private enum UpdateTokenStore {
     func checkOnStartup() {
         guard !startupAttempted else{return}
         startupAttempted=true
+        // Retire the old separate credential; never replace the selected update token.
+        try? UpdateTokenStore.remove(publishing:true)
         check()
     }
     func removeLegacyToken() {
@@ -138,6 +150,9 @@ private enum UpdateTokenStore {
         do {
             try UpdateTokenStore.remove()
             hasLegacyToken=false
+            resetPublishingAccess()
+            try? UpdateTokenStore.remove(publishing:true)
+            publishMessage=""
             tokenMessage="GitHub token removed."
             setActions(false)
         } catch {message=error.localizedDescription}
@@ -236,7 +251,6 @@ private enum UpdateTokenStore {
     @ObservedObject var monitor:UpdateMonitor
     @State private var signerConfirmation=false
     @State private var tokenInput=""
-    @State private var publishTokenInput=""
     @State private var releaseType:PublicReleaseType = .stable
     @State private var confirmPublish=false
     @State private var useLiveContainer=false
@@ -291,25 +305,15 @@ private enum UpdateTokenStore {
                     if monitor.saveToken(tokenInput) {tokenInput=""}
                 }.disabled(tokenInput.isEmpty || monitor.busy)
                 Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
-                Text("Select GarlicTransfer-iOS and grant Actions read-only access. Public releases do not require a token.").font(.caption).foregroundStyle(.secondary)
+                Text("Select GarlicTransfer-iOS and grant Actions read access for downloads, or read and write access for publishing. Public release downloads do not require a token.").font(.caption).foregroundStyle(.secondary)
                 if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).font(.caption).foregroundStyle(.secondary)}
                 Button("Hide developer menu") {
-                    tokenInput="";publishTokenInput=""
+                    tokenInput=""
                     monitor.hideDeveloperUpdates()
                 }.disabled(monitor.busy)
             }
+            if monitor.canPublish {
             Section("Public publishing") {
-                if monitor.hasPublishToken {
-                    Label("Publishing token saved",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Remove publishing token",role:.destructive){monitor.removePublishToken()}.disabled(monitor.busy)
-                }
-                SecureField(monitor.hasPublishToken ? "Replace publishing token" : "Publishing token",text:$publishTokenInput)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(monitor.busy)
-                Button("Save publishing token") {
-                    if monitor.savePublishToken(publishTokenInput) {publishTokenInput=""}
-                }.disabled(publishTokenInput.isEmpty || monitor.busy)
-                Link("Create publishing token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
-                Text("Select GarlicTransfer-iOS and grant Actions read and write access. Keep your download token read-only.").font(.caption).foregroundStyle(.secondary)
                 Picker("Release type",selection:$releaseType) {
                     Text("Stable").tag(PublicReleaseType.stable)
                     Text("Prerelease").tag(PublicReleaseType.prerelease)
@@ -319,7 +323,7 @@ private enum UpdateTokenStore {
                         Label("Push Public Update",systemImage:"arrow.up.circle")
                         if monitor.publishing {Spacer();ProgressView()}
                     }
-                }.disabled(!monitor.hasPublishToken || monitor.busy)
+                }.disabled(monitor.busy)
                 .confirmationDialog("Publish a public update?",isPresented:$confirmPublish,titleVisibility:.visible) {
                     Button(releaseType == .stable ? "Publish stable release" : "Publish prerelease") {monitor.publish(releaseType)}
                     Button("Cancel",role:.cancel){}
@@ -328,6 +332,7 @@ private enum UpdateTokenStore {
                 }
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).font(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
+            }
             }
             }
             Section("Version") {
@@ -398,6 +403,7 @@ private enum UpdateTokenStore {
                     Link(destination:latest.page){Label(latest.isActionsArtifact ? "View build on GitHub" : "View release on GitHub",systemImage:"safari")}
                 }
                 Button {
+                    monitor.refreshPublishingAccess()
                     monitor.check()
                 } label:{
                     HStack {
@@ -411,6 +417,7 @@ private enum UpdateTokenStore {
                 if !monitor.message.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
             }
         }.navigationTitle("Updates")
+        .onAppear {monitor.refreshPublishingAccess()}
         .background {
             IPADocumentHandoff(file:handoffFile,request:handoffRequest,onUnavailable:{handoffError=true})
                 .allowsHitTesting(false)

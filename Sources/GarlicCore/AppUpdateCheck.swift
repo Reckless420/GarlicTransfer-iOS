@@ -231,15 +231,32 @@ public enum ActionsUpdateCheck {
         req.setValue("2022-11-28",forHTTPHeaderField:"X-GitHub-Api-Version")
         return req
     }
-    public static func publicReleaseRequest(_ type:PublicReleaseType,token:String)throws->URLRequest {
+    private static func dispatchRequest(workflow:String,inputs:[String:String],token:String)throws->URLRequest {
         guard !token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else {
-            throw WorkerError.invalid("Add a valid publishing token.")
+            throw WorkerError.invalid("Add a valid GitHub token.")
         }
-        var req=apiRequest("actions/workflows/ios.yml/dispatches",token:token)
+        var req=apiRequest("actions/workflows/\(workflow)/dispatches",token:token)
         req.httpMethod="POST"
         req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        req.httpBody=try JSONSerialization.data(withJSONObject:["ref":"main","inputs":["release_type":type.rawValue]])
+        req.httpBody=try JSONSerialization.data(withJSONObject:["ref":"main","inputs":inputs])
         return req
+    }
+    public static func publicReleaseRequest(_ type:PublicReleaseType,token:String)throws->URLRequest {
+        try dispatchRequest(workflow:"ios.yml",inputs:["release_type":type.rawValue],token:token)
+    }
+    // GitHub does not expose a fine-grained PAT's effective permissions via
+    // the ordinary repository read endpoints. A separate dispatch-only,
+    // no-job workflow verifies Actions write without building or publishing.
+    public static func publishingPermissionRequest(token:String)throws->URLRequest {
+        try dispatchRequest(workflow:"publishing-permission.yml",inputs:[:],token:token)
+    }
+    public static func canPublish(token:String)async throws->Bool {
+        let req=try publishingPermissionRequest(token:token)
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (_,response)=try await s.data(for:req)
+        guard let http=response as? HTTPURLResponse else{return false}
+        return http.statusCode==204 || http.statusCode==200
     }
     public static func dispatchPublicRelease(_ type:PublicReleaseType,token:String)async throws {
         let req=try publicReleaseRequest(type,token:token)
