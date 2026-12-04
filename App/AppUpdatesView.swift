@@ -147,7 +147,6 @@ private enum UpdateTokenStore {
     @State private var handoffRequest=0
     @State private var handoffError=false
     @Environment(\.openURL) private var openURL
-    private let releases=URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases")!
     var body:some View {
         List {
             Section("Version") {
@@ -223,13 +222,6 @@ private enum UpdateTokenStore {
                     Text("Last checked: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
                 }
                 if !monitor.message.isEmpty {Text(monitor.message).font(.caption).foregroundStyle(.secondary)}
-            }
-            Section("Public releases") {
-                Link("Browse releases on GitHub",destination:releases)
-                Text("No GitHub account or token is needed for public updates. IPAs are unsigned and must be installed with your preferred signing method.").font(.caption).foregroundStyle(.secondary)
-                if monitor.hasLegacyToken {
-                    Button("Remove old update token",role:.destructive){monitor.removeLegacyToken()}
-                }
             }
         }.navigationTitle("Updates")
         .background {
