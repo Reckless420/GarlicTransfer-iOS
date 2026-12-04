@@ -108,11 +108,24 @@ jobs:
           fi
           echo "artifact=${artifact}" >> "$GITHUB_OUTPUT"
           echo "build_number=${number}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - name: Upload development IPA
+        id: upload_ipa
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ steps.package.outputs.artifact }}
           path: ${{ steps.package.outputs.artifact }}.ipa
           if-no-files-found: error
+      - name: Add IPA download to Actions summary
+        env:
+          IPA_NAME: ${{ steps.package.outputs.artifact }}.ipa
+          ARTIFACT_URL: ${{ steps.upload_ipa.outputs.artifact-url }}
+        run: |
+          {
+            echo '## Development IPA'
+            printf '**[Download %s](%s)**\n\n' "$IPA_NAME" "$ARTIFACT_URL"
+            printf 'Source commit: [%s](%s/%s/commit/%s)\n\n' "${GITHUB_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            echo 'Sign in to GitHub to download the artifact ZIP, then extract the unsigned IPA and install it with your preferred signer.'
+          } >> "$GITHUB_STEP_SUMMARY"
   ipa-release:
     if: github.ref == 'refs/heads/main' && (inputs.publish_ipa == true || vars.AUTO_PUBLISH_ALPHA == 'true')
     needs: build
