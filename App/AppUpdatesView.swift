@@ -148,15 +148,45 @@ private enum UpdateTokenStore {
     @State private var handoffRequest=0
     @State private var handoffError=false
     @Environment(\.openURL) private var openURL
+    private var installedStatus:InstalledReleaseStatus {
+        InstalledReleaseStatus.resolve(installed:AppBuild.installed,latest:monitor.latest)
+    }
+    private var installedColor:Color {
+        switch installedStatus {
+        case .outdated:return .red
+        case .prerelease:return .yellow
+        case .current:return .green
+        case .unknown,.newerUnpublished:return .secondary
+        }
+    }
+    private var statusLabel:String {
+        switch installedStatus {
+        case .outdated:return "Update available"
+        case .prerelease:return "Up to date · Prerelease"
+        case .current:return "You're up to date"
+        case .newerUnpublished:return "Installed build is newer than the published release"
+        case .unknown:return "Version status unavailable"
+        }
+    }
+    private var statusIcon:String {
+        switch installedStatus {
+        case .outdated:return "arrow.down.circle"
+        case .prerelease:return "exclamationmark.circle"
+        case .current:return "checkmark.circle"
+        case .unknown,.newerUnpublished:return "info.circle"
+        }
+    }
     var body:some View {
         List {
             Section("Version") {
-                LabeledContent("Installed",value:AppBuild.display)
+                LabeledContent("Installed") {
+                    Text(AppBuild.display).foregroundStyle(installedColor)
+                }
                 if let latest=monitor.latest {
                     LabeledContent("Latest available",value:"\(latest.version.version) (\(latest.version.build))")
                     if AppBuild.installed != nil {
-                        Label(monitor.updateAvailable ? "Update available" : "You're up to date",systemImage:monitor.updateAvailable ? "arrow.down.circle" : "checkmark.circle")
-                            .foregroundStyle(monitor.updateAvailable ? Color.accentColor : Color.green)
+                        Label(statusLabel,systemImage:statusIcon)
+                            .foregroundStyle(installedColor)
                     }
                     Button {monitor.download(latest)} label:{
                         Label("Download IPA",systemImage:"arrow.down.to.line")

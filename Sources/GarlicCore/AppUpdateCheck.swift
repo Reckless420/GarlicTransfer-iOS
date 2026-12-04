@@ -42,8 +42,18 @@ public struct AvailableAppBuild:Sendable {
     public let size:Int64
     public let assetName:String
     public let tag:String
+    public var isPrerelease:Bool = false
     public var page:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/tag/\(tag)")!}
     public var downloadURL:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/\(tag)/\(assetName)")!}
+}
+public enum InstalledReleaseStatus:Equatable,Sendable {
+    case unknown, newerUnpublished, outdated, prerelease, current
+    public static func resolve(installed:AppBuildVersion?,latest:AvailableAppBuild?)->Self {
+        guard let installed,let latest else{return .unknown}
+        if installed<latest.version {return .outdated}
+        if latest.version<installed {return .newerUnpublished}
+        return latest.isPrerelease ? .prerelease : .current
+    }
 }
 private final class NoUpdateRedirect:NSObject,URLSessionTaskDelegate,@unchecked Sendable {
     func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping @Sendable(URLRequest?)->Void){completionHandler(nil)}
@@ -72,7 +82,14 @@ public enum AppUpdateCheck {
         }
         let tag_name:String
         let draft:Bool
+        let prerelease:Bool?
+        let name:String?
         let assets:[Asset]
+        var isPrerelease:Bool {
+            prerelease == true || [name ?? "",tag_name].contains {
+                $0.range(of:#"(?i)(?<![a-z])(alpha|beta)(?![a-z])"#,options:.regularExpression) != nil
+            }
+        }
     }
     /// Only accept release assets generated after the pre-public cleanup.
     public static func latestPublicBuild(_ data:Data)throws->AvailableAppBuild? {
@@ -102,8 +119,8 @@ public enum AppUpdateCheck {
                         asset.name=="GarlicTransfer-iOS-prototype-unsigned-v\(parsed.version)-b\(parsed.build).ipa" else{continue}
                     version=parsed
                 }
-                let candidate=AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size,assetName:asset.name,tag:release.tag_name)
-                if best.map({$0.version<version}) ?? true {best=candidate}
+                let candidate=AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size,assetName:asset.name,tag:release.tag_name,isPrerelease:release.isPrerelease)
+                if best.map({$0.version<version || ($0.version==version && $0.isPrerelease && !candidate.isPrerelease) || ($0.version==version && $0.isPrerelease==candidate.isPrerelease && $0.runID<candidate.runID)}) ?? true {best=candidate}
             }
         }
         return best

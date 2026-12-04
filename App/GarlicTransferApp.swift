@@ -1864,7 +1864,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                         VStack(alignment:.leading,spacing:3) {
                             Text("GarlicTransfer").font(.largeTitle.bold())
-                            Text("iOS • Development preview").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }

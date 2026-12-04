@@ -36,4 +36,30 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertEqual(result.tag,"ios-build-3-b109")
         XCTAssertEqual(result.downloadURL.path,"/jxz4y/GarlicTransfer-iOS/releases/download/ios-build-3-b109/GarlicTransfer-iOS-0.4.97.ipa")
     }
+    func testInstalledReleaseStatus()throws {
+        let digest="sha256:"+String(repeating:"a",count:64)
+        func release(_ name:String,_ pre:Bool,_ run:Int)->[String:Any] {
+            ["tag_name":"ios-build-\(run)-b109","name":name,"draft":false,"prerelease":pre,"assets":[["id":run,"name":"GarlicTransfer-iOS-0.4.98.ipa","state":"uploaded","digest":digest,"size":1024]]]
+        }
+        func parse(_ releases:[[String:Any]])throws->AvailableAppBuild {
+            try XCTUnwrap(AppUpdateCheck.latestPublicBuild(JSONSerialization.data(withJSONObject:releases)))
+        }
+        let alpha=try parse([release("Alpha build",false,1)])
+        let beta=try parse([release("Beta build",false,2)])
+        let flagged=try parse([release("Development build",true,3)])
+        let stable=try parse([release("Stable",false,4)])
+        let old=AppBuildVersion(version:"0.4.97",build:108)
+        let next=AppBuildVersion(version:"0.4.99",build:110)
+        XCTAssertTrue(alpha.isPrerelease)
+        XCTAssertTrue(beta.isPrerelease)
+        XCTAssertTrue(flagged.isPrerelease)
+        XCTAssertFalse(stable.isPrerelease)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:old,latest:alpha),.outdated)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:alpha.version,latest:alpha),.prerelease)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:stable.version,latest:stable),.current)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:next,latest:stable),.newerUnpublished)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:old,latest:nil),.unknown)
+        XCTAssertFalse(try parse([release("Stable",false,4),release("Beta",true,5)]).isPrerelease)
+    }
+
 }
