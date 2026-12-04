@@ -86,7 +86,6 @@ import GarlicCore
     @State private var selected:Set<UUID>=[]
     @State private var initializedSelection=false
     private var candidateIDs:Set<UUID> {Set(candidates.map(\.id))}
-    @State private var confirmTransfer=false
     @State private var ps5Error=""
     @State private var destinationTitle=""
 
@@ -127,7 +126,8 @@ import GarlicCore
                             }
                         }
                     }
-                    Button("Start transfer to PS5"){confirmTransfer=true}
+                    Text("Matching console saves will be replaced. Verify the destination and account, and keep original backups.").font(.caption).foregroundStyle(.secondary)
+                    Button("Start transfer to PS5"){model.startUpload(selected,destinationTitle:destinationTitle)}
                         .disabled(!model.canStartUpload(selected) || (!destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !SaveOwner.validTitle(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased())))
                     if !model.uploading {
                         Text((privacyMode ? "Hidden in Privacy mode" : model.uploadStatus)).font(.caption).textSelection(.enabled)
@@ -146,12 +146,6 @@ import GarlicCore
                 if model.uploading || !model.uploadLogs.isEmpty {
                     CompactUploadLog(model:model)
                 }
-            }
-            .confirmationDialog("Start PS5 upload?",isPresented:$confirmTransfer,titleVisibility:.visible) {
-                Button("Start upload",role:.destructive){model.startUpload(selected,destinationTitle:destinationTitle)}
-                Button("Cancel",role:.cancel){}
-            } message: {
-                Text(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? "Restore the selected linked saves to your paired PS5. Matching console saves will be replaced. Keep original backups." : "Transfer the selected saves to \(GameTitles.name(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased())) (\(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased())) using their encryption target account. Verify the game and account before continuing. Matching console saves will be replaced.")
             }
         }
         // The review session belongs to the entire navigation stack, not

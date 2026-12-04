@@ -63,7 +63,7 @@ Decrypted workspaces are available in the iOS Files app. Keep the original backu
 1. Ensure the destination PS5 is paired and its saved catalogue is current.
 2. Open **Upload Saves** and select compatible encrypted or resigned results for one title and target account.
 3. Choose the destination title manually or from **Choose from PS5 games**. A blank destination is supported for eligible original linked restores.
-4. Confirm the transfer. On the PS5, open **Settings → System → System Software → Data Transfer** and select **GarlicTransfer iOS**.
+4. Review the destination and account, then tap Start transfer to PS5. On the PS5, open **Settings → System → System Software → Data Transfer** and select **GarlicTransfer iOS**.
 5. Follow the console instructions and keep the iOS app open during transfer.
 6. Verify the resulting save on the PS5 and in the game before removing any backups.
 

@@ -2968,7 +2968,7 @@ private struct HandoffDraft: Identifiable {
         }
     }
     private var profileSection: some View {
-        Section("PSN Profiles") {
+        Section {
             ForEach(Array(model.downloadProfiles.enumerated()),id:\.element.id) { index,profile in
                 VStack(alignment:.leading,spacing:8) {
                     HStack {
@@ -3008,6 +3008,8 @@ private struct HandoffDraft: Identifiable {
                     }
                 }
             }
+        } header: {
+            Text("PSN Profiles")
         } footer: {
             if !privacyMode {
                 Text("Account IDs are shown in the format used by GarlicTransfer for Encrypt and Resign.")
