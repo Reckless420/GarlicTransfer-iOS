@@ -2671,6 +2671,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Group {
             Section("About") {
                 Text("GarlicTransfer iOS • \(AppBuild.display)")
+                Link("GarlicTransfer iOS GitHub",destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!)
                 Link("Original GarlicTransfer project",destination:URL(string:"https://github.com/earthonion/GarlicTransfer")!)
                 Text("PS5 downloads, editable workspaces and experimental uploads. Keep original backups.").font(.caption).foregroundStyle(.secondary)
             }
