@@ -1971,7 +1971,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         tab = .saves
     }
     @State private var saveGameSearch=""
-    @AppStorage("downloadGameCovers") private var downloadGameCovers=false
+    @AppStorage("downloadGameCovers") private var downloadGameCovers=true
     @AppStorage("expandedSaveGameGroups") private var expandedSaveGameGroups=""
     private var expandedGameKeys:Set<String> {Set(expandedSaveGameGroups.split(separator:"|").map(String.init))}
     private func setExpandedGameKeys(_ keys:Set<String>) {expandedSaveGameGroups=keys.sorted().joined(separator:"|")}
@@ -2536,7 +2536,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)
-                Text("Downloads artwork from PlayStation's image CDN and caches it on this device. No account ID, save data or GarlicSaves credentials are sent.").font(.caption).foregroundStyle(.secondary)
+                Text("Downloads artwork from PlayStation's image CDN and caches it on this device.").font(.caption).foregroundStyle(.secondary)
             }
             Section {
                 Picker("Appearance",selection:Binding(get:{model.appearanceMode},set:{model.setAppearanceMode($0)})) {

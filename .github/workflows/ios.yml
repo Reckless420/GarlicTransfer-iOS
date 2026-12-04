@@ -61,7 +61,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           mkdir -p App/Resources
-          if [ "${ENABLE_GAME_COVER_INDEX:-}" != "true" ]; then
+          if [ "${ENABLE_GAME_COVER_INDEX:-true}" != "true" ]; then
             printf '{}\n' > App/Resources/PS5CoverURLs.json
             exit 0
           fi

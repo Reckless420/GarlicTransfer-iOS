@@ -10,7 +10,8 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [x] Inspect bundled image metadata, font attribution and embedded ZIP test fixtures.
 - [x] Replace realistic account and job identifier examples with explicitly synthetic values.
 - [x] Preserve the GPL-3.0 license, upstream source attribution and third-party notices.
-- [x] Exclude optional game-cover indexing and third-party EBT logo artwork from default builds.
+- [x] Exclude bundled game cover artwork files and third-party EBT logo artwork from default builds.
+- [ ] Review rights for the default-enabled game-cover URL index and runtime artwork requests before official upstream distribution. The build can exclude the index with ENABLE_GAME_COVER_INDEX=false.
 - [x] Use pinned GitHub Actions, minimal job permissions and opt-in alpha release publication.
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
 - [ ] Run a dedicated secret scanner against the full reachable history as an additional check. Pattern screening is not a guarantee that no secrets exist.
