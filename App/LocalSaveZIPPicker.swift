@@ -4,6 +4,7 @@ import GarlicCore
 /// Select app-owned exported ZIPs without opening the Files document picker.
 /// No source files are moved or removed.
 struct LocalSaveZIPPicker:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     let operation:GarlicCore.Operation
     let onPick:([URL])->Void
     let onCancel:()->Void
@@ -20,7 +21,7 @@ struct LocalSaveZIPPicker:View {
     var body:some View {
         NavigationStack {
             List {
-                if let error {Text(error).foregroundStyle(.secondary)}
+                if let error {Text((privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.secondary)}
                 if entries.isEmpty && error==nil {
                     ContentUnavailableView("No local ZIPs",systemImage:"archivebox",description:Text("Place a ZIP in Files → On My iPhone → GarlicTransfer → Imports or Exports."))
                 }
@@ -36,7 +37,7 @@ struct LocalSaveZIPPicker:View {
                                     HStack {
                                         Image(systemName:selection.contains(entry.url) ? "checkmark.circle.fill" : "circle")
                                         VStack(alignment:.leading,spacing:3) {
-                                            Text(entry.url.lastPathComponent).foregroundStyle(.primary)
+                                            Text(privacyMode ? "ZIP \((entries.firstIndex(where:{$0.id==entry.id}) ?? 0)+1)" : entry.url.lastPathComponent).foregroundStyle(.primary)
                                             Text(ByteCountFormatter.string(fromByteCount:Int64(entry.size),countStyle:.file)).font(.caption).foregroundStyle(.secondary)
                                         }
                                     }

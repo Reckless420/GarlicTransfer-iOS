@@ -55,7 +55,7 @@ import GarlicCore
             }
         }.navigationTitle("Destination game")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text:$search,prompt:"Game name or PPSA ID")
+            .privacySearchable(text:$search,prompt:"Game name or PPSA ID")
     }
     private func gameRow(_ id:String)->some View {
         Button {

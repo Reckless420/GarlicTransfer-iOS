@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import GarlicCore
 
 @MainActor struct RegionView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     let onQueued:()->Void
     @Environment(\.dismiss) private var dismiss
@@ -26,22 +27,22 @@ import GarlicCore
                 Section("Decrypted source") {
                     Picker("Save",selection:$source) {
                         Text("Choose a decrypted result").tag(nil as UUID?)
-                        ForEach(candidates) {item in Text(item.filename).tag(Optional(item.id))}
+                        ForEach(candidates) {item in Text(model.privacySaveName(item,enabled:privacyMode)).tag(Optional(item.id))}
                     }
                     if candidates.isEmpty {Text("Decrypt a save first.")}
                 }
                 Section("Destination region") {
                     DestinationTitleField(model:model,title:$title)
                     Button("Choose destination keystone") {importing=true}
-                    if let keystone {Text("\(keystoneName) · \(keystone.count) bytes")}
+                    if let keystone {Text("\(privacyMode ? "Keystone" : keystoneName) · \(keystone.count) bytes")}
                     Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").font(.caption)
                 }
                 Section("Target account") {
                     Picker("Account",selection:$account) {
                         Text("Enter manually").tag(nil as UUID?)
-                        ForEach(model.psnAccounts.accounts) {a in Text(a.name).tag(Optional(a.id))}
+                        ForEach(model.psnAccounts.accounts) {a in Text(model.privacyAccountName(a,enabled:privacyMode)).tag(Optional(a.id))}
                     }
-                    if account==nil {TextField("16-character Account ID",text:limitedAccountIDBinding($manual)).textInputAutocapitalization(.never).autocorrectionDisabled()}
+                    if account==nil {PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual)).textInputAutocapitalization(.never).autocorrectionDisabled()}
                 }
                 Section {
                     Button("Queue ReRegion encryption") {
@@ -51,7 +52,7 @@ import GarlicCore
                         onQueued()
                     }.disabled(!ready)
                     Text("Creates a separate prepared archive and queues normal encryption. Original files are unchanged. ReRegion is experimental.").font(.caption)
-                    if !error.isEmpty {Text(error).foregroundStyle(.orange)}
+                    if !error.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.orange)}
                 }
             }
             .navigationTitle("ReRegion")
@@ -78,6 +79,7 @@ import GarlicCore
     }
 }
 @MainActor struct UploadReviewView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @Environment(\.dismiss) private var dismiss
     private var candidates:[Item] {model.items.filter{$0.phase=="done" && $0.operation != .decrypt}}
@@ -106,7 +108,7 @@ import GarlicCore
                     }
                     ForEach(candidates) {item in
                         VStack(alignment:.leading,spacing:5) {
-                            Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
+                            Toggle(model.privacySaveName(item,enabled:privacyMode),isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
                             if let region=item.targetTitleID {Text("Destination: \(region)").font(.caption)}
                             if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
                         }
@@ -121,16 +123,16 @@ import GarlicCore
                             Label("Ready to transfer",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
                         } else {
                             ForEach(model.uploadBlockers(selected),id:\.self){reason in
-                                Label(reason,systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
+                                Label((privacyMode ? "Transfer requirement not met. Disable Privacy Mode for details." : reason),systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                     Button("Start transfer to PS5"){confirmTransfer=true}
                         .disabled(!model.canStartUpload(selected) || (!destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !SaveOwner.validTitle(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased())))
                     if !model.uploading {
-                        Text(model.uploadStatus).font(.caption).textSelection(.enabled)
+                        Text((privacyMode ? "Hidden in Privacy mode" : model.uploadStatus)).font(.caption).textSelection(.enabled)
                         DisclosureGroup("Report PS5 error") {
-                            TextField("PS5 error code (optional)",text:$ps5Error).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                            PrivacyTextField("PS5 error code (optional)",text:$ps5Error).textInputAutocapitalization(.characters).autocorrectionDisabled()
                             Button("Add error to log"){model.noteUploadConsoleError(ps5Error);ps5Error=""}.disabled(ps5Error.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -168,6 +170,7 @@ import GarlicCore
 }
 
 @MainActor private struct CompactUploadLog:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     private var recent:[ReportLine] {Array(model.uploadLogs.suffix(40))}
     var body:some View {
@@ -177,15 +180,15 @@ import GarlicCore
                 Label(model.uploading ? "Transfer in progress" : "Upload log",systemImage:"terminal")
                     .font(.caption.weight(.semibold))
                 Spacer()
-                ShareLink(item:model.uploadReport){Image(systemName:"square.and.arrow.up").font(.subheadline)}
+                ShareLink(item:privacyMode ? "Activity log hidden in Privacy Mode." : model.uploadReport){Image(systemName:"square.and.arrow.up").font(.subheadline)}
                     .accessibilityLabel("Share full upload log")
             }
             ScrollViewReader {proxy in
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:4) {
-                        if recent.isEmpty {Text(model.uploadStatus).font(.caption2)}
+                        if recent.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : model.uploadStatus)).font(.caption2)}
                         ForEach(recent){line in
-                            Text(line.message).font(.system(.caption2,design:.monospaced))
+                            Text((privacyMode ? "Activity log hidden in Privacy Mode." : line.message)).font(.system(.caption2,design:.monospaced))
                                 .foregroundStyle(line.message.contains("ERROR") ? Color.red : Color.primary)
                                 .textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                         }

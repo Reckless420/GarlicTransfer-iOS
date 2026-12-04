@@ -39,6 +39,7 @@ private enum LocalWorkerProbe {
 }
 
 @MainActor struct LocalJBWorkerSettingsView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @AppStorage("maximumJBFirmware") private var limit=JBFirmware.defaultLimit
     @AppStorage("localJBWorkerIP") private var savedIP=""
@@ -67,11 +68,11 @@ private enum LocalWorkerProbe {
             }
             Section("JB PS5") {
                 if !savedIP.isEmpty {
-                    LabeledContent("Selected console",value:savedIP)
+                    LabeledContent("Selected console",value:(privacyMode ? "Hidden in Privacy mode" : savedIP))
                     LabeledContent("Firmware",value:JBFirmware(savedFirmware)?.description ?? "Unknown")
                     Button("Clear selection",role:.destructive){clearSelection();message=""}.disabled(blocked)
                 }
-                TextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(blocked)
+                PrivacyTextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(blocked)
                 Button("Locate JB PS5"){scan()}.disabled(blocked)
                 ForEach(results){console in
                     Button {
@@ -79,8 +80,8 @@ private enum LocalWorkerProbe {
                     } label:{
                         HStack {
                             VStack(alignment:.leading){
-                                Text(console.info.name)
-                                Text(console.ip+" · "+(JBFirmware(console.info.firmware)?.description ?? "Unknown")).font(.caption).foregroundStyle(.secondary)
+                                Text(privacyMode ? "Console \((results.firstIndex(where:{$0.id==console.id}) ?? 0)+1)" : console.info.name)
+                                Text((privacyMode ? "Hidden" : console.ip)+" · "+(JBFirmware(console.info.firmware)?.description ?? "Unknown")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if savedIP==console.ip && savedHostID==console.info.hostID {Image(systemName:"checkmark")}
@@ -92,13 +93,13 @@ private enum LocalWorkerProbe {
             Section("Local worker") {
                 Button("Test worker connection"){test()}.disabled(blocked || savedIP.isEmpty || !JBFirmware.eligible(savedFirmware,limit:limit))
                 if running {ProgressView()}
-                if !message.isEmpty {Text(message).font(.caption).foregroundStyle(.secondary)}
+                if !message.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : message)).font(.caption).foregroundStyle(.secondary)}
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
                 Stepper("Payload port: \(loaderPort)",value:$loaderPort,in:1...65535).disabled(blocked)
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(model.busy || running)
                 Button("Start local helper"){model.startLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
                 Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
-                Text(model.status).font(.caption).foregroundStyle(.secondary)
+                Text((privacyMode ? "Hidden in Privacy mode" : model.status)).font(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP}

@@ -68,6 +68,7 @@ private struct PortResult: Identifiable, Sendable {
 }
 
 @MainActor struct NetworkDiagnosticsView: View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @State private var running = false
     @State private var results: [PortResult] = []
     @State private var copied = false
@@ -101,10 +102,10 @@ private struct PortResult: Identifiable, Sendable {
                 }.disabled(running)
                 if !results.isEmpty {
                     Button {
-                        UIPasteboard.general.string = report
+                        UIPasteboard.general.string = privacyMode ? "Diagnostic results hidden in Privacy Mode." : report
                         copied = true
                     } label: { Label(copied ? "Copied" : "Copy diagnostic results",systemImage:"doc.on.doc") }
-                    ShareLink(item:report) { Label("Share diagnostic results",systemImage:"square.and.arrow.up") }
+                    ShareLink(item:privacyMode ? "Diagnostic results hidden in Privacy Mode." : report) { Label("Share diagnostic results",systemImage:"square.and.arrow.up") }
                 }
             }
             Section("Required PS5 ports") {
@@ -131,7 +132,7 @@ private struct PortResult: Identifiable, Sendable {
         return HStack(alignment:.top) {
             VStack(alignment:.leading,spacing:4) {
                 Text(probe.id)
-                if let result { Text(result.detail).font(.caption).foregroundStyle(.secondary) }
+                if let result { Text((privacyMode ? "Hidden in Privacy mode" : result.detail)).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
             if let result {

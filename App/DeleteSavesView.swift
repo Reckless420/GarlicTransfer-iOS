@@ -2,6 +2,7 @@ import SwiftUI
 import GarlicCore
 
 @MainActor struct DeleteSavesView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     private struct DeletionRequest:Identifiable {
         let id=UUID()
@@ -26,7 +27,7 @@ import GarlicCore
         List {
             Section {
                 Text("Delete private local saves and their linked results. Files app copies and PS5 saves are kept.").font(.caption).foregroundStyle(.secondary)
-                if !deletionStatus.isEmpty {Text(deletionStatus).font(.caption).textSelection(.enabled)}
+                if !deletionStatus.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : deletionStatus)).font(.caption).textSelection(.enabled)}
                 if !model.canManageSaves {Text("Wait for active work to finish or check queue availability before deleting.").font(.caption).foregroundStyle(.secondary)}
                 if selecting {
                     Text("\(validSelection.count) selected").font(.subheadline.weight(.semibold))
@@ -48,7 +49,7 @@ import GarlicCore
             if !originals.isEmpty {
                 Section("Downloaded originals") {
                     ForEach(originals){file in
-                        row(id:file.id,title:file.gameName,detail:file.title+" · "+file.name)
+                        row(id:file.id,title:file.gameName,detail:file.title+" · "+model.privacyOriginalName(file,enabled:privacyMode))
                     }
                 }
             }
@@ -57,13 +58,13 @@ import GarlicCore
                 if !results.isEmpty {
                     Section(operation.rawValue.capitalized+" results") {
                         ForEach(results){item in
-                            row(id:item.id,title:item.filename,detail:nil)
+                            row(id:item.id,title:model.privacySaveName(item,enabled:privacyMode),detail:nil)
                         }
                     }
                 }
             }
         }
-        .searchable(text:$search,prompt:"Find a local save")
+        .privacySearchable(text:$search,prompt:"Find a local save")
         .navigationTitle("Delete Saves")
         .toolbar {
             ToolbarItem(placement:.topBarTrailing) {

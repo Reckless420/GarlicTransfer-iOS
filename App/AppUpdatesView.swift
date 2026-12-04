@@ -140,6 +140,7 @@ private enum UpdateTokenStore {
     }
 }
 @MainActor struct AppUpdatesView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var monitor:UpdateMonitor
     @State private var signerConfirmation=false
     @State private var useLiveContainer=false
@@ -165,7 +166,7 @@ private enum UpdateTokenStore {
                         else {ProgressView()}
                         Button("Cancel download",role:.cancel){monitor.cancelDownload()}
                     }
-                    if !monitor.downloadMessage.isEmpty {Text(monitor.downloadMessage).font(.caption).foregroundStyle(.secondary)}
+                    if !monitor.downloadMessage.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).font(.caption).foregroundStyle(.secondary)}
                     Menu {
                         Button {
                             monitor.openSigningApp(latest){file in
@@ -204,7 +205,7 @@ private enum UpdateTokenStore {
                     } message:{
                         Text(useLiveContainer ? "LiveContainer will receive a temporary public IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary public IPA download link. Only install trusted builds.")
                     }
-                    if !monitor.signerMessage.isEmpty {Text(monitor.signerMessage).font(.caption).foregroundStyle(.secondary)}
+                    if !monitor.signerMessage.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
                     if let file=monitor.localIPA(for:latest) {
                         ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
                     }
@@ -221,7 +222,7 @@ private enum UpdateTokenStore {
                 if let date=monitor.lastChecked {
                     Text("Last checked: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
                 }
-                if !monitor.message.isEmpty {Text(monitor.message).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.message.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
             }
         }.navigationTitle("Updates")
         .background {

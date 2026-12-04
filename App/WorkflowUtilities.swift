@@ -60,6 +60,7 @@ struct ReportLine: Codable, Identifiable {
     }
 }
 @MainActor struct ReportLogView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     var uploadsOnly=false
     @State private var confirmClear=false
@@ -69,9 +70,10 @@ struct ReportLine: Codable, Identifiable {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:8) {
                     if entries.isEmpty {Text(uploadsOnly ? "No cached upload logs." : "No log entries yet.")}
-                    ForEach(entries) {line in
+                    if privacyMode {Text("Activity log hidden in Privacy Mode.")}
+                    else {ForEach(entries) {line in
                         Text(line.text).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
-                    }
+                    }}
                     Color.clear.frame(height:1).id("end")
                 }.padding()
             }.onAppear{proxy.scrollTo("end",anchor:.bottom)}
@@ -80,7 +82,7 @@ struct ReportLine: Codable, Identifiable {
         .navigationTitle(uploadsOnly ? "Upload History" : "Activity log")
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
-                ShareLink(item:uploadsOnly ? model.uploadHistoryReport : model.reportText) {Image(systemName:"square.and.arrow.up")}
+                ShareLink(item:privacyMode ? "Activity log hidden in Privacy Mode." : (uploadsOnly ? model.uploadHistoryReport : model.reportText)) {Image(systemName:"square.and.arrow.up")}
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }
         }
@@ -93,6 +95,7 @@ struct ReportLine: Codable, Identifiable {
     }
 }
 @MainActor struct ExperimentalView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @State private var confirmCache=false
     @State private var confirmMetadataReset=false
@@ -115,7 +118,7 @@ struct ReportLine: Codable, Identifiable {
                 Button(role:.destructive){confirmMetadataReset=true} label:{Label("Reset PS5 Metadata",systemImage:"arrow.clockwise")}
                     .disabled(!model.canResetPS5Metadata)
                 Text("For upload troubleshooting only. Removes the saved catalogue for the current or last selected PS5. Browse its save list once to restore it.").font(.caption).foregroundStyle(.secondary)
-                if !model.cacheStatus.isEmpty {Text(model.cacheStatus).font(.caption).foregroundStyle(.secondary)}
+                if !model.cacheStatus.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : model.cacheStatus)).font(.caption).foregroundStyle(.secondary)}
             }
             Section("Diagnostics") {
                 NavigationLink("Upload History"){ReportLogView(model:model,uploadsOnly:true)}

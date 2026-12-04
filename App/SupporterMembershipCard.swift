@@ -2,6 +2,7 @@ import SwiftUI
 import GarlicCore
 
 struct SupporterMembershipCard:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     let membership:SupporterMembership
     let accent:Color
     let dashboard:URL
@@ -24,7 +25,7 @@ struct SupporterMembershipCard:View {
             if preview {
                 Label("Supporter preview · sample data",systemImage:"eye").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
-            if let username,!preview {Text(username).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)}
+            if let username,!preview,!privacyMode {Text(username).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)}
             HStack(spacing:6){
                 Image(systemName:isExpired ? "clock.badge.exclamationmark" : (isActive ? "checkmark.seal.fill" : "questionmark.circle"))
                 Text(isExpired ? "Priority expired" : (isActive ? "Priority active" : "Status unavailable"))

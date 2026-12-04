@@ -2,6 +2,7 @@ import SwiftUI
 import GarlicCore
 
 @MainActor struct RemoteOracleSettingsView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @State private var server=""
     @State private var message=""
@@ -10,7 +11,7 @@ import GarlicCore
     @State private var editingKey=false
     @State private var showingKey=false
     var body:some View {
-        TextField("Server URL",text:$server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(!model.canChangeWorkerOrigin)
+        PrivacyTextField("Server URL",text:$server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(!model.canChangeWorkerOrigin)
             .onAppear{server=model.workerOrigin.absoluteString}
             .alert("Change worker server?",isPresented:$confirming) {
                 Button("Save"){do{try model.setWorkerOrigin(server);server=model.workerOrigin.absoluteString;keyDraft="";editingKey=false;showingKey=false;message="Server saved."}catch{message=error.localizedDescription}}
@@ -20,10 +21,10 @@ import GarlicCore
         if editingKey {
             HStack {
                 Group {
-                    if showingKey {TextField("Server key",text:$keyDraft)}
+                    if showingKey && !privacyMode {TextField("Server key",text:$keyDraft)}
                     else {SecureField("Server key",text:$keyDraft)}
                 }.textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button {showingKey.toggle()} label:{Image(systemName:showingKey ? "eye.slash" : "eye")}.buttonStyle(.borderless).accessibilityLabel(showingKey ? "Hide server key" : "Show server key")
+                if !privacyMode {Button {showingKey.toggle()} label:{Image(systemName:showingKey ? "eye.slash" : "eye")}.buttonStyle(.borderless).accessibilityLabel(showingKey ? "Hide server key" : "Show server key")}
             }.disabled(!model.canChangeWorkerOrigin)
             Button("Save server key"){
                 do {try model.setManualWorkerKey(keyDraft);keyDraft="";editingKey=false;showingKey=false;message="Server key saved. It will be used for the next request."}
@@ -35,11 +36,12 @@ import GarlicCore
         }
         Button("Save server"){confirming=true}.disabled(!model.canChangeWorkerOrigin || server==model.workerOrigin.absoluteString)
         Button("Restore default server"){server=OnlineNetworkSettings.defaultOrigin.absoluteString;confirming=true}.disabled(!model.canChangeWorkerOrigin)
-        if !message.isEmpty {Text(message).font(.caption).foregroundStyle(.secondary)}
+        if !message.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : message)).font(.caption).foregroundStyle(.secondary)}
         if !model.canChangeWorkerOrigin {Text("Finish queued jobs before switching servers or keys.").font(.caption).foregroundStyle(.secondary)}
     }
 }
 @MainActor struct OnlineProxyView:View {
+    @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @State private var draft=""
     @State private var message=""
@@ -47,7 +49,7 @@ import GarlicCore
     @State private var tested:String?
     var body:some View {
         Group {
-                TextField("http://127.0.0.1:7890",text:$draft).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(testing || model.busy)
+                PrivacyTextField("http://127.0.0.1:7890",text:$draft).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(testing || model.busy)
                     .onAppear{draft=model.proxyAddress}
                 Text("Optional HTTP, HTTPS or SOCKS5 proxy for in-app authorization requests, online save tools and update checks. PS5 transfers stay on the local network. Blank uses iOS networking defaults.").font(.caption).foregroundStyle(.secondary)
                 Button("Test proxy"){test()}.disabled(testing || model.busy)
@@ -60,7 +62,7 @@ import GarlicCore
                     do {try model.setOnlineProxy("");draft="";tested=nil;message="Proxy cleared."}
                     catch {message=error.localizedDescription}
                 }.disabled(testing || model.busy)
-                if !message.isEmpty {Text(message).font(.caption).foregroundStyle(.secondary)}
+                if !message.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : message)).font(.caption).foregroundStyle(.secondary)}
                 Text("Only unauthenticated proxies are supported. External Safari and signing apps use their own network settings.").font(.caption).foregroundStyle(.secondary)
         }
     }
