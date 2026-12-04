@@ -43,7 +43,11 @@ public struct AvailableAppBuild:Sendable {
     public let assetName:String
     public let tag:String
     public var isPrerelease:Bool = false
-    public var page:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/tag/\(tag)")!}
+    public var isActionsArtifact:Bool = false
+    public var page:URL {
+        if isActionsArtifact {return URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\(runID)")!}
+        return URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/tag/\(tag)")!
+    }
     public var downloadURL:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/\(tag)/\(assetName)")!}
 }
 public enum InstalledReleaseStatus:Equatable,Sendable {
@@ -143,5 +147,111 @@ public enum AppUpdateCheck {
         }
         guard http.statusCode==200 else{throw WorkerError.invalid("Public update check failed (HTTP \(http.statusCode)).")}
         return try latestPublicBuild(data)
+    }
+}
+
+
+/// Optional authenticated Actions channel. The token is only used on api.github.com.
+public enum ActionsUpdateCheck {
+    private static let repo="jxz4y/GarlicTransfer-iOS"
+    private struct Runs:Decodable {
+        struct Run:Decodable {
+            struct Repository:Decodable {let full_name:String}
+            let id:Int64
+            let head_sha:String
+            let head_branch:String?
+            let conclusion:String?
+            let head_repository:Repository?
+        }
+        let workflow_runs:[Run]
+    }
+    private struct Artifacts:Decodable {
+        struct Artifact:Decodable {
+            let id:Int64
+            let name:String
+            let size_in_bytes:Int64
+            let expired:Bool
+            let digest:String?
+        }
+        let artifacts:[Artifact]
+    }
+    public static func versionFromProject(_ data:Data)->AppBuildVersion? {
+        guard data.count<=65536,let source=String(data:data,encoding:.utf8) else{return nil}
+        func value(_ key:String)->String? {
+            let matches=source.split(separator:"\n").map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}.filter{$0.hasPrefix(key+":")}
+            guard matches.count==1 else{return nil}
+            return matches[0].dropFirst(key.count+1).trimmingCharacters(in:.whitespacesAndNewlines)
+        }
+        guard let version=value("MARKETING_VERSION"),let number=value("CURRENT_PROJECT_VERSION"),let build=Int(number),build>=108 else{return nil}
+        return AppBuildVersion(version:version,build:build)
+    }
+    public static func artifactBuild(_ data:Data,version:AppBuildVersion,run:Int64)throws->AvailableAppBuild? {
+        guard run>0,data.count<=4*1024*1024 else{throw WorkerError.invalid("Invalid Actions artifact list.")}
+        let list=try JSONDecoder().decode(Artifacts.self,from:data)
+        let name=String(version.ipaFilename.dropLast(4))
+        for item in list.artifacts.sorted(by:{$0.id>$1.id}) where !item.expired && item.name==name && item.id>0 && item.size_in_bytes>0 && item.size_in_bytes<=128*1024*1024 {
+            guard let digest=item.digest?.lowercased(),digest.range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil else{continue}
+            return AvailableAppBuild(version:version,runID:run,artifactID:item.id,digest:digest,size:item.size_in_bytes,assetName:version.ipaFilename,tag:"",isPrerelease:true,isActionsArtifact:true)
+        }
+        return nil
+    }
+    private static func session()->URLSession {
+        let config=URLSessionConfiguration.ephemeral
+        OnlineNetworkSettings.apply(OnlineNetworkSettings.savedProxy,to:config)
+        config.timeoutIntervalForRequest=15;config.timeoutIntervalForResource=30
+        config.urlCache=nil;config.httpCookieStorage=nil;config.httpShouldSetCookies=false;config.urlCredentialStorage=nil
+        return URLSession(configuration:config,delegate:NoUpdateRedirect(),delegateQueue:nil)
+    }
+    private static func apiRequest(_ path:String,token:String)->URLRequest {
+        var req=URLRequest(url:URL(string:"https://api.github.com/repos/\(repo)/\(path)")!)
+        req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
+        req.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")
+        req.setValue("2022-11-28",forHTTPHeaderField:"X-GitHub-Api-Version")
+        return req
+    }
+    private static func check(_ response:URLResponse,stage:String)throws {
+        guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
+        guard http.statusCode==200 else {
+            throw WorkerError.invalid(AppUpdateCheck.failureMessage(status:http.statusCode,stage:stage,rateRemaining:http.value(forHTTPHeaderField:"X-RateLimit-Remaining"),retryAfter:http.value(forHTTPHeaderField:"Retry-After")))
+        }
+    }
+    public static func latest(token:String)async throws->AvailableAppBuild? {
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (data,response)=try await s.data(for:apiRequest("actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10",token:token))
+        try check(response,stage:"Actions runs")
+        guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
+        let runs=try JSONDecoder().decode(Runs.self,from:data)
+        for run in runs.workflow_runs where run.id>0 && run.head_branch=="main" && run.conclusion=="success" && run.head_repository?.full_name.lowercased()==repo.lowercased() {
+            try Task.checkCancellation()
+            guard run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{continue}
+            let (artifacts,ar)=try await s.data(for:apiRequest("actions/runs/\(run.id)/artifacts?per_page=20",token:token))
+            try check(ar,stage:"Actions artifacts")
+            // The repository is public. Read the exact successful commit's version without sending the token.
+            let url=URL(string:"https://raw.githubusercontent.com/\(repo)/\(run.head_sha)/project.yml")!
+            let (project,pr)=try await s.data(from:url)
+            guard (pr as? HTTPURLResponse)?.statusCode==200,let version=versionFromProject(project) else{continue}
+            if let build=try artifactBuild(artifacts,version:version,run:run.id) {return build}
+        }
+        return nil
+    }
+    public static func validatedStorageURL(_ location:String)throws->URL {
+        guard let url=URL(string:location),url.scheme=="https",let host=url.host?.lowercased(),
+              (host.hasSuffix(".blob.core.windows.net") || host.hasSuffix(".actions.githubusercontent.com") || host=="objects.githubusercontent.com"),
+              url.user==nil,url.password==nil,url.fragment==nil,url.port==nil || url.port==443 else {
+            throw WorkerError.invalid("Unsupported GitHub Actions storage address.")
+        }
+        return url
+    }
+    public static func archiveURL(build:AvailableAppBuild,token:String)async throws->URL {
+        guard build.isActionsArtifact,build.artifactID>0,!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (_,response)=try await s.data(for:apiRequest("actions/artifacts/\(build.artifactID)/zip",token:token))
+        guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
+        guard http.statusCode==302,let location=http.value(forHTTPHeaderField:"Location") else {
+            throw WorkerError.invalid(AppUpdateCheck.failureMessage(status:http.statusCode,stage:"Actions download",rateRemaining:http.value(forHTTPHeaderField:"X-RateLimit-Remaining"),retryAfter:http.value(forHTTPHeaderField:"Retry-After")))
+        }
+        return try validatedStorageURL(location)
     }
 }

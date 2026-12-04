@@ -20,7 +20,7 @@ private final class UpdateDownloadDelegate:NSObject,URLSessionDownloadDelegate,@
     }
 }
 enum UpdateIPADownload {
-    static func fetch(build:AvailableAppBuild,progress:@escaping @Sendable (Double)async->Void)async throws->URL {
+    static func fetch(build:AvailableAppBuild,token:String?=nil,progress:@escaping @Sendable (Double)async->Void)async throws->URL {
         let limit:Int64=128*1024*1024
         guard build.artifactID>0,build.size>0,build.size<=limit else{throw WorkerError.invalid("Update artifact exceeds the 128 MiB limit.")}
         let configuration=URLSessionConfiguration.ephemeral
@@ -31,7 +31,11 @@ enum UpdateIPADownload {
         let delegate=UpdateDownloadDelegate(limit:limit,progress:progress)
         let session=URLSession(configuration:configuration,delegate:delegate,delegateQueue:nil)
         defer{session.finishTasksAndInvalidate()}
-        let url=try await FeatherUpdateDownload.publicAssetURL(build:build)
+        let url:URL
+        if build.isActionsArtifact {
+            guard let token,!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
+            url=try await ActionsUpdateCheck.archiveURL(build:build,token:token)
+        } else {url=try await FeatherUpdateDownload.publicAssetURL(build:build)}
         try Task.checkCancellation()
         await progress(0)
         // New request, no Authorization header. Redirects remain disabled.
@@ -50,7 +54,7 @@ enum UpdateIPADownload {
             let actual="sha256:"+SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
             guard actual==expected.lowercased() else{throw WorkerError.invalid("Update checksum did not match GitHub. Download discarded.")}
             try Task.checkCancellation()
-            return try SaveOwner.validateRawUpdateIPA(data)
+            return try build.isActionsArtifact ? SaveOwner.updateIPA(data,expected:build.version) : SaveOwner.validateRawUpdateIPA(data)
         }
         let ipa=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         try Task.checkCancellation()

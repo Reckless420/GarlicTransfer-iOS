@@ -255,7 +255,7 @@ public enum SaveOwner {
         return result
     }
     /// Extract only the expected IPA, never arbitrary artifact paths.
-    public static func updateIPA(_ data:Data)throws->Data {
+    public static func updateIPA(_ data:Data,expected:AppBuildVersion?=nil)throws->Data {
         let b=Array(data)
         let (entries,offset)=try handoffEntries(b)
         guard entries.count==1,let entry=entries.first,!entry.directory,
@@ -263,6 +263,19 @@ public enum SaveOwner {
             throw WorkerError.invalid("Unexpected update artifact contents.")
         }
         let bytes=try entryBytes(b,entry,offset:offset,limit:128*1024*1024)
+        if let expected {
+            guard entry.name==expected.ipaFilename else{throw WorkerError.invalid("Actions IPA filename does not match its build.")}
+            let inner=Array(bytes)
+            let (files,offset)=try handoffEntries(inner)
+            guard let info=files.first(where:{$0.name=="Payload/GarlicTransferIOS.app/Info.plist" && !$0.directory}) else{throw invalid()}
+            let plist=try entryBytes(inner,info,offset:offset,limit:65536)
+            guard let values=try PropertyListSerialization.propertyList(from:plist,options:[],format:nil) as? [String:Any],
+                  let version=values["GarlicBuildVersion"] as? String,
+                  let number=values["GarlicBuildNumber"] as? String,
+                  let build=Int(number),AppBuildVersion(version:version,build:build)==expected else {
+                throw WorkerError.invalid("Actions IPA version does not match its build.")
+            }
+        }
         return try validateRawUpdateIPA(bytes)
     }
     public static func validateRawUpdateIPA(_ bytes:Data)throws->Data {

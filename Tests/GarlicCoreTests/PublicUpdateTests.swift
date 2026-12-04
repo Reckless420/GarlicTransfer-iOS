@@ -62,4 +62,21 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertFalse(try parse([release("Stable",false,4),release("Beta",true,5)]).isPrerelease)
     }
 
+    func testActionsMetadata()throws {
+        let version=try XCTUnwrap(ActionsUpdateCheck.versionFromProject(Data("MARKETING_VERSION: 0.4.98\nCURRENT_PROJECT_VERSION: 109\n".utf8)))
+        XCTAssertEqual(version.build,109)
+        let digest="sha256:"+String(repeating:"a",count:64)
+        let json=try JSONSerialization.data(withJSONObject:["artifacts":[
+            ["id":5,"name":"GarlicTransfer-iOS-0.4.98","size_in_bytes":1024,"expired":false,"digest":digest],
+            ["id":6,"name":"GarlicTransfer-iOS-0.4.98","size_in_bytes":1024,"expired":true,"digest":digest]
+        ]])
+        let result=try XCTUnwrap(ActionsUpdateCheck.artifactBuild(json,version:version,run:4))
+        XCTAssertEqual(result.artifactID,5)
+        XCTAssertTrue(result.isActionsArtifact)
+        XCTAssertTrue(result.isPrerelease)
+        XCTAssertEqual(result.page.path,"/jxz4y/GarlicTransfer-iOS/actions/runs/4")
+        XCTAssertThrowsError(try ActionsUpdateCheck.validatedStorageURL("https://example.org/archive"))
+        XCTAssertNoThrow(try ActionsUpdateCheck.validatedStorageURL("https://example.blob.core.windows.net/archive?sig=example"))
+    }
+
 }

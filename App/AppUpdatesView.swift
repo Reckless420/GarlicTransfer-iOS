@@ -23,6 +23,16 @@ private enum UpdateTokenStore {
         guard SecItemCopyMatching(q as CFDictionary,&value)==errSecSuccess,let data=value as? Data else{return nil}
         return String(data:data,encoding:.utf8)
     }
+    static func save(_ token:String)throws {
+        var entry=query
+        let value=Data(token.utf8)
+        let rc=SecItemUpdate(query as CFDictionary,[kSecValueData as String:value,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as CFDictionary)
+        if rc==errSecItemNotFound {
+            entry[kSecValueData as String]=value
+            entry[kSecAttrAccessible as String]=kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            guard SecItemAdd(entry as CFDictionary,nil)==errSecSuccess else{throw WorkerError.invalid("Cannot save GitHub token.")}
+        } else if rc != errSecSuccess {throw WorkerError.invalid("Cannot save GitHub token.")}
+    }
     static func remove()throws {
         let rc=SecItemDelete(query as CFDictionary)
         guard rc==errSecSuccess || rc==errSecItemNotFound else{throw WorkerError.invalid("Cannot remove GitHub token from Keychain")}
@@ -30,6 +40,26 @@ private enum UpdateTokenStore {
 }
 @MainActor final class UpdateMonitor:ObservableObject {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
+    @Published private(set) var useActions=UserDefaults.standard.bool(forKey:"updateUseActions")
+    @Published private(set) var tokenMessage=""
+    var busy:Bool {checking || downloading || openingDirectSigner}
+    func setActions(_ enabled:Bool) {
+        guard !busy else{return}
+        useActions=enabled && hasLegacyToken
+        UserDefaults.standard.set(useActions,forKey:"updateUseActions")
+        check()
+    }
+    func saveToken(_ input:String)->Bool {
+        guard !busy else{return false}
+        let value=input.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !value.isEmpty,value.utf8.count<=512,value.utf8.allSatisfy({(33...126).contains($0)}) else{tokenMessage="Enter a valid GitHub token.";return false}
+        do {
+            try UpdateTokenStore.save(value)
+            hasLegacyToken=true;tokenMessage="GitHub token saved."
+            setActions(true)
+            return true
+        } catch {tokenMessage="Could not save GitHub token.";return false}
+    }
     @Published private(set) var checking=false
     @Published private(set) var latest:AvailableAppBuild?
     @Published private(set) var message=""
@@ -55,10 +85,12 @@ private enum UpdateTokenStore {
         check()
     }
     func removeLegacyToken() {
+        guard !busy else{return}
         do {
             try UpdateTokenStore.remove()
             hasLegacyToken=false
-            message="Old update token removed from this device."
+            tokenMessage="GitHub token removed."
+            setActions(false)
         } catch {message=error.localizedDescription}
     }
     func localIPA(for build:AvailableAppBuild)->URL? {
@@ -80,7 +112,7 @@ private enum UpdateTokenStore {
             guard let self else{return}
             defer{self.downloading=false;self.downloadTask=nil}
             do {
-                let file=try await UpdateIPADownload.fetch(build:build,progress:{[weak self] fraction in
+                let file=try await UpdateIPADownload.fetch(build:build,token:build.isActionsArtifact ? UpdateTokenStore.load() : nil,progress:{[weak self] fraction in
                     await MainActor.run {
                         guard let self,self.downloading else{return}
                         self.downloadProgress=fraction
@@ -99,6 +131,7 @@ private enum UpdateTokenStore {
     func cancelDownload(){downloadTask?.cancel()}
     func openDirectSigner(_ build:AvailableAppBuild,liveContainer:Bool=false,open:@escaping @MainActor (URL)->Void) {
         guard !checking,!downloading,!openingDirectSigner else{return}
+        guard !build.isActionsArtifact else{return}
         let name=liveContainer ? "LiveContainer" : "Feather"
         openingDirectSigner=true;signerMessage="Preparing "+name+" download…"
         Task { [weak self] in
@@ -121,15 +154,19 @@ private enum UpdateTokenStore {
     }
     func check() {
         guard !checking,!downloading,!openingDirectSigner else{return}
-        checking=true;latest=nil;message="Checking public releases…"
+        checking=true;latest=nil;message=useActions ? "Checking GitHub Actions…" : "Checking public releases…"
         task=Task { [weak self] in
             guard let self else{return}
             defer{self.checking=false;self.task=nil}
             do {
-                let result=try await AppUpdateCheck.latest()
+                let result:AvailableAppBuild?
+                if self.useActions {
+                    guard let token=UpdateTokenStore.load(),!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
+                    result=try await ActionsUpdateCheck.latest(token:token)
+                } else {result=try await AppUpdateCheck.latest()}
                 try Task.checkCancellation()
                 self.latest=result;self.lastChecked=Date()
-                self.message=result == nil ? "No public release available yet." : "Build check complete."
+                self.message=result == nil ? (self.useActions ? "No eligible Actions build available." : "No public release available yet.") : "Build check complete."
             } catch is CancellationError {self.message=""}
             catch {
                 if !Task.isCancelled {
@@ -143,6 +180,7 @@ private enum UpdateTokenStore {
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var monitor:UpdateMonitor
     @State private var signerConfirmation=false
+    @State private var tokenInput=""
     @State private var useLiveContainer=false
     @State private var handoffFile:URL?
     @State private var handoffRequest=0
@@ -178,6 +216,25 @@ private enum UpdateTokenStore {
     }
     var body:some View {
         List {
+            Section("Update source") {
+                Picker("Source",selection:Binding(get:{monitor.useActions && monitor.hasLegacyToken},set:{monitor.setActions($0)})) {
+                    Text("Public releases").tag(false)
+                    Text("GitHub Actions").tag(true)
+                        .disabled(!monitor.hasLegacyToken)
+                }.disabled(monitor.busy)
+                if monitor.hasLegacyToken {
+                    Label("GitHub token saved",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
+                    Button("Remove token",role:.destructive){monitor.removeLegacyToken()}.disabled(monitor.busy)
+                }
+                SecureField(monitor.hasLegacyToken ? "Replace GitHub token" : "GitHub token",text:$tokenInput)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(monitor.busy)
+                Button("Save token") {
+                    if monitor.saveToken(tokenInput) {tokenInput=""}
+                }.disabled(tokenInput.isEmpty || monitor.busy)
+                Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
+                Text("Select GarlicTransfer-iOS and grant Actions read-only access. Public releases do not require a token.").font(.caption).foregroundStyle(.secondary)
+                if !monitor.tokenMessage.isEmpty {Text(monitor.tokenMessage).font(.caption).foregroundStyle(.secondary)}
+            }
             Section("Version") {
                 LabeledContent("Installed") {
                     Text(AppBuild.display).foregroundStyle(installedColor)
@@ -206,15 +263,17 @@ private enum UpdateTokenStore {
                         } label:{
                             Label("Choose signing app",systemImage:"square.and.arrow.up")
                         }
-                        Button {
-                            useLiveContainer=false;signerConfirmation=true
-                        } label:{
-                            Label("Feather (direct download)",systemImage:"arrow.down.to.line")
-                        }
-                        Button {
-                            useLiveContainer=true;signerConfirmation=true
-                        } label:{
-                            Label("LiveContainer (direct import)",systemImage:"arrow.down.to.line")
+                        if !latest.isActionsArtifact {
+                            Button {
+                                useLiveContainer=false;signerConfirmation=true
+                            } label:{
+                                Label("Feather (direct download)",systemImage:"arrow.down.to.line")
+                            }
+                            Button {
+                                useLiveContainer=true;signerConfirmation=true
+                            } label:{
+                                Label("LiveContainer (direct import)",systemImage:"arrow.down.to.line")
+                            }
                         }
                     } label:{
                         HStack {
@@ -239,7 +298,10 @@ private enum UpdateTokenStore {
                     if let file=monitor.localIPA(for:latest) {
                         ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
                     }
-                    Link(destination:latest.page){Label("View release on GitHub",systemImage:"safari")}
+                    if latest.isActionsArtifact {
+                        Text("Actions builds are ZIP archives. Download and extract the IPA here before opening it in a signer.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Link(destination:latest.page){Label(latest.isActionsArtifact ? "View build on GitHub" : "View release on GitHub",systemImage:"safari")}
                 }
                 Button {
                     monitor.check()
