@@ -2,10 +2,15 @@ name: Build GarlicTransfer iOS
 on:
   workflow_dispatch:
     inputs:
-      publish_ipa:
-        description: Publish the tested build as an unsigned alpha prerelease
-        type: boolean
-        default: false
+      release_type:
+        description: Choose how to distribute this build
+        type: choice
+        required: true
+        default: 'none'
+        options:
+          - 'none'
+          - 'prerelease'
+          - 'stable'
   push:
     branches: [main]
     paths-ignore:
@@ -139,7 +144,7 @@ jobs:
             echo 'Sign in to GitHub to download the artifact ZIP, then extract the unsigned IPA and install it with your preferred signer.'
           } >> "$GITHUB_STEP_SUMMARY"
   ipa-release:
-    if: github.ref == 'refs/heads/main' && (inputs.publish_ipa == true || vars.AUTO_PUBLISH_ALPHA == 'true')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.release_type == 'prerelease' || inputs.release_type == 'stable')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -151,12 +156,13 @@ jobs:
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: ipa
-      - name: Publish unsigned IPA prerelease
+      - name: Publish unsigned IPA release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ARTIFACT: ${{ needs.build.outputs.artifact }}
           BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]
@@ -169,5 +175,23 @@ jobs:
             exit 1
           fi
           (cd ipa && sha256sum "${ARTIFACT}.ipa" > "${ARTIFACT}.ipa.sha256")
-          gh release create "$tag" "$asset" "$asset.sha256" --target "$GITHUB_SHA" --draft --prerelease --latest=false --title "iOS build ${ARTIFACT}" --notes "Unsigned alpha IPA. Back up saves before transfer. Corresponding source: https://github.com/${GH_REPO}/tree/${GITHUB_SHA}. Actions run: ${GITHUB_RUN_ID}."
-          gh release edit "$tag" --draft=false
+          case "$RELEASE_TYPE" in
+            prerelease)
+              pre=true
+              latest=false
+              title="GarlicTransfer iOS ${ARTIFACT#GarlicTransfer-iOS-} (${BUILD_NUMBER}) — Prerelease"
+              note="Unsigned testing IPA."
+              ;;
+            stable)
+              pre=false
+              latest=true
+              title="GarlicTransfer iOS ${ARTIFACT#GarlicTransfer-iOS-} (${BUILD_NUMBER})"
+              note="Unsigned stable IPA from the standalone iOS project."
+              ;;
+            *)
+              echo "::error::Invalid release type"
+              exit 1
+              ;;
+          esac
+          gh release create "$tag" "$asset" "$asset.sha256" --target "$GITHUB_SHA" --draft --prerelease="$pre" --latest=false --title "$title" --notes "$note Back up saves before transfer. Corresponding source: https://github.com/${GH_REPO}/tree/${GITHUB_SHA}. Actions run: ${GITHUB_RUN_ID}."
+          gh release edit "$tag" --draft=false --prerelease="$pre" --latest="$latest"

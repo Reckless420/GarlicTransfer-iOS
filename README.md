@@ -80,7 +80,7 @@ The port uses SwiftUI for the native application and a Swift package for shared 
 | `Tests/GarlicCoreTests/` | Automated core tests |
 | `Scripts/` | Build-time resource generation |
 | `project.yml` | XcodeGen application project |
-| `.github/workflows/ios.yml` | Unsigned arm64 IPA build and prerelease workflow |
+| `.github/workflows/ios.yml` | Unsigned arm64 IPA build and release workflow |
 
 On macOS with a compatible Xcode and XcodeGen:
 
@@ -94,7 +94,7 @@ xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
 ```
 
-The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local worker, verifies its SHA-256 and bundles the application and helper licenses and source notices. Use the same helper-fetch steps for equivalent local builds. No signing credentials are needed to build the unsigned IPA. A successful build produces an Actions artifact. Public alpha releases are opt-in through the Run workflow option to publish the IPA, or the maintainer-controlled AUTO_PUBLISH_ALPHA repository variable after testing.
+The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local worker, verifies its SHA-256 and bundles the application and helper licenses and source notices. Use the same helper-fetch steps for equivalent local builds. No signing credentials are needed to build the unsigned IPA. A successful build produces an Actions artifact. To publish from main, open Actions → Build GarlicTransfer iOS → Run workflow and choose `release_type`: `none` (default, Actions artifact only), `prerelease` (public testing release), or `stable` (normal public release, marked as latest). Push builds never publish automatically. Both public release types include the unsigned IPA and its SHA-256 checksum.
 
 ## Upstream Integration
 
