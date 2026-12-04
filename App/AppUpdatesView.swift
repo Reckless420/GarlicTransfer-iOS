@@ -40,17 +40,28 @@ private enum UpdateTokenStore {
 }
 @MainActor final class UpdateMonitor:ObservableObject {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
-    @Published private(set) var useActions=UserDefaults.standard.bool(forKey:"updateUseActions")
+    @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
+    @Published private(set) var useActions=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled") && UserDefaults.standard.bool(forKey:"updateUseActions") && UpdateTokenStore.load() != nil
+    func unlockDeveloperUpdates() {
+        developerUpdatesEnabled=true
+        UserDefaults.standard.set(true,forKey:"developerUpdatesEnabled")
+    }
+    func hideDeveloperUpdates() {
+        guard !busy else{return}
+        developerUpdatesEnabled=false
+        UserDefaults.standard.set(false,forKey:"developerUpdatesEnabled")
+        if useActions {setActions(false)}
+    }
     @Published private(set) var tokenMessage=""
     var busy:Bool {checking || downloading || openingDirectSigner}
     func setActions(_ enabled:Bool) {
         guard !busy else{return}
-        useActions=enabled && hasLegacyToken
+        useActions=enabled && hasLegacyToken && developerUpdatesEnabled
         UserDefaults.standard.set(useActions,forKey:"updateUseActions")
         check()
     }
     func saveToken(_ input:String)->Bool {
-        guard !busy else{return false}
+        guard !busy,developerUpdatesEnabled else{return false}
         let value=input.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !value.isEmpty,value.utf8.count<=512,value.utf8.allSatisfy({(33...126).contains($0)}) else{tokenMessage="Enter a valid GitHub token.";return false}
         do {
@@ -216,7 +227,8 @@ private enum UpdateTokenStore {
     }
     var body:some View {
         List {
-            Section("Update source") {
+            if monitor.developerUpdatesEnabled {
+            Section("Developer updates") {
                 Picker("Source",selection:Binding(get:{monitor.useActions && monitor.hasLegacyToken},set:{monitor.setActions($0)})) {
                     Text("Public releases").tag(false)
                     Text("GitHub Actions").tag(true)
@@ -234,10 +246,17 @@ private enum UpdateTokenStore {
                 Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
                 Text("Select GarlicTransfer-iOS and grant Actions read-only access. Public releases do not require a token.").font(.caption).foregroundStyle(.secondary)
                 if !monitor.tokenMessage.isEmpty {Text(monitor.tokenMessage).font(.caption).foregroundStyle(.secondary)}
+                Button("Hide developer menu") {
+                    tokenInput=""
+                    monitor.hideDeveloperUpdates()
+                }.disabled(monitor.busy)
+            }
             }
             Section("Version") {
                 LabeledContent("Installed") {
                     Text(AppBuild.display).foregroundStyle(installedColor)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 }
                 if let latest=monitor.latest {
                     LabeledContent("Latest available",value:"\(latest.version.version) (\(latest.version.build))")
