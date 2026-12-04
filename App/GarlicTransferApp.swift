@@ -2369,9 +2369,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     @State private var showFeedbackOptions=false
     private func openFeedback(bug:Bool) {
-        let backend = model.useLocalWorker ? "Local JB Worker (Experimental)" : "Remote Oracle (GarlicSaves)"
-        let mode = model.useLocalWorker ? "Not applicable" : model.processingMode.rawValue
-        let url = FeedbackReport.issueURL(bug:bug,backend:backend,processingMode:mode,proxyEnabled:!model.proxyAddress.isEmpty,backgroundWork:model.backgroundWork)
+        let backend = model.useLocalWorker ? "Local JB Worker (Experimental)" : "GarlicSaves"
+        let url = FeedbackReport.issueURL(bug:bug,backend:backend,proxyEnabled:!model.proxyAddress.isEmpty)
         if let url {openURL(url)}
     }
     private var settings: some View {

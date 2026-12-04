@@ -12,9 +12,7 @@ title: "[Bug] "
 
 ### App Configuration
 - Oracle Backend:
-- Processing Mode:
 - Network Proxy Enabled:
-- Background Work:
 
 ### Issue Description
 
