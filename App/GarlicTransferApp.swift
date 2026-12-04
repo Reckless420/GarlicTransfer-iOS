@@ -2367,6 +2367,13 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 .font(.caption).multilineTextAlignment(.center)
         }.frame(maxWidth:.infinity).padding(.vertical,9)
     }
+    @State private var showFeedbackOptions=false
+    private func openFeedback(bug:Bool) {
+        let backend = model.useLocalWorker ? "Local JB Worker (Experimental)" : "Remote Oracle (GarlicSaves)"
+        let mode = model.useLocalWorker ? "Not applicable" : model.processingMode.rawValue
+        let url = FeedbackReport.issueURL(bug:bug,backend:backend,processingMode:mode,proxyEnabled:!model.proxyAddress.isEmpty,backgroundWork:model.backgroundWork)
+        if let url {openURL(url)}
+    }
     private var settings: some View {
         List {
             Group {
@@ -2378,9 +2385,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.about) {
                     settingsRow("About GarlicTransfer",symbol:"info.circle")
                 }
+                Button {showFeedbackOptions=true} label: {
+                    settingsRow("Submit Feedback",symbol:"bubble.left.and.exclamationmark.bubble.right",external:true)
+                }
                 NavigationLink(value:SettingsPage.updates) {
                     settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:updates.updateAvailable ? "Available" : nil,detailColor:accent)
                 }
+            } footer: {
+                Text("Report bugs or suggest improvements on GitHub. Review your report before posting and never include private account or save data.")
             }
             Section {
                 NavigationLink(value:SettingsPage.garlicSaves) {
@@ -2418,6 +2430,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .environment(\.defaultMinListRowHeight,44)
         .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         .navigationTitle("Settings")
+        .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
+            Button("Bug Report") {openFeedback(bug:true)}
+            Button("Other") {openFeedback(bug:false)}
+            Button("Cancel",role:.cancel) {}
+        }
         .task {await model.refreshAccountStatus()}
     }
     @ViewBuilder private func settingsDestination(_ page:SettingsPage)->some View {
