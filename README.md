@@ -96,11 +96,11 @@ xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS \
 
 The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local worker, verifies its SHA-256 and bundles the application and helper licenses and source notices. Use the same helper-fetch steps for equivalent local builds. No signing credentials are needed to build the unsigned IPA. A successful build produces an Actions artifact. Public alpha releases are opt-in through the Run workflow option to publish the IPA, or the maintainer-controlled AUTO_PUBLISH_ALPHA repository variable after testing.
 
-## Upstream integration
+## Upstream Integration
 
-This repository contains the standalone development tree for the proposed iOS contribution. For integration alongside GarlicTransfer's desktop and Android clients, the suggested layout is a dedicated `ios/` directory with a separate iOS build workflow and a link from the upstream README, subject to maintainer review.
+GarlicTransfer iOS is developed as a standalone client using GarlicTransfer's existing protocol and worker interfaces.
 
-The port uses the existing protocol and worker interfaces. It does not require replacing the desktop or Android applications. Repository paths, resource-fetch paths, workflow triggers and the release/update endpoint should be reviewed with the upstream maintainer before merging. This standalone build currently targets this repository's releases.
+The proposed upstream integration would place the iOS client alongside the desktop and Android clients, with its own build workflow and release configuration, subject to maintainer approval.
 
 ## Current limitations
 
