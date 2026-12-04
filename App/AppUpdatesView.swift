@@ -16,14 +16,17 @@ enum AppBuild {
     }
 }
 private enum UpdateTokenStore {
-    static let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"GarlicTransfer.iOS",kSecAttrAccount as String:"github-update-token"]
-    static func load()->String? {
-        var q=query;q[kSecReturnData as String]=true;q[kSecMatchLimit as String]=kSecMatchLimitOne
+    static func query(publishing:Bool)->[String:Any] {
+        [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"GarlicTransfer.iOS",kSecAttrAccount as String:publishing ? "github-publish-token" : "github-update-token"]
+    }
+    static func load(publishing:Bool=false)->String? {
+        var q=query(publishing:publishing);q[kSecReturnData as String]=true;q[kSecMatchLimit as String]=kSecMatchLimitOne
         var value:CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary,&value)==errSecSuccess,let data=value as? Data else{return nil}
         return String(data:data,encoding:.utf8)
     }
-    static func save(_ token:String)throws {
+    static func save(_ token:String,publishing:Bool=false)throws {
+        let query=query(publishing:publishing)
         var entry=query
         let value=Data(token.utf8)
         let rc=SecItemUpdate(query as CFDictionary,[kSecValueData as String:value,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as CFDictionary)
@@ -33,8 +36,8 @@ private enum UpdateTokenStore {
             guard SecItemAdd(entry as CFDictionary,nil)==errSecSuccess else{throw WorkerError.invalid("Cannot save GitHub token.")}
         } else if rc != errSecSuccess {throw WorkerError.invalid("Cannot save GitHub token.")}
     }
-    static func remove()throws {
-        let rc=SecItemDelete(query as CFDictionary)
+    static func remove(publishing:Bool=false)throws {
+        let rc=SecItemDelete(query(publishing:publishing) as CFDictionary)
         guard rc==errSecSuccess || rc==errSecItemNotFound else{throw WorkerError.invalid("Cannot remove GitHub token from Keychain")}
     }
 }
@@ -53,7 +56,42 @@ private enum UpdateTokenStore {
         if useActions {setActions(false)}
     }
     @Published private(set) var tokenMessage=""
-    var busy:Bool {checking || downloading || openingDirectSigner}
+    @Published private(set) var hasPublishToken=UpdateTokenStore.load(publishing:true) != nil
+    @Published private(set) var publishing=false
+    @Published private(set) var publishMessage=""
+    var busy:Bool {checking || downloading || openingDirectSigner || publishing}
+    func savePublishToken(_ input:String)->Bool {
+        guard !busy,developerUpdatesEnabled else{return false}
+        let value=input.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !value.isEmpty,value.utf8.count<=512,value.utf8.allSatisfy({(33...126).contains($0)}) else{publishMessage="Enter a valid publishing token.";return false}
+        do {
+            try UpdateTokenStore.save(value,publishing:true)
+            hasPublishToken=true;publishMessage="Publishing token saved."
+            return true
+        } catch {publishMessage="Could not save publishing token.";return false}
+    }
+    func removePublishToken() {
+        guard !busy,developerUpdatesEnabled else{return}
+        do {
+            try UpdateTokenStore.remove(publishing:true)
+            hasPublishToken=false;publishMessage="Publishing token removed."
+        } catch {publishMessage="Could not remove publishing token."}
+    }
+    func publish(_ type:PublicReleaseType) {
+        guard !busy,developerUpdatesEnabled else{return}
+        guard let token=UpdateTokenStore.load(publishing:true),!token.isEmpty else{publishMessage="Add a publishing token with Actions write permission.";return}
+        publishing=true;publishMessage="Requesting public release build…"
+        Task { [weak self] in
+            guard let self else{return}
+            defer{self.publishing=false}
+            do {
+                try await ActionsUpdateCheck.dispatchPublicRelease(type,token:token)
+                self.publishMessage="Release build requested. Check GitHub Actions for progress. Publication requires a successful build and tests."
+            } catch {
+                self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
+            }
+        }
+    }
     func setActions(_ enabled:Bool) {
         guard !busy else{return}
         useActions=enabled && hasLegacyToken && developerUpdatesEnabled
@@ -110,12 +148,12 @@ private enum UpdateTokenStore {
         return file
     }
     func openSigningApp(_ build:AvailableAppBuild,open:@escaping @MainActor (URL)->Void) {
-        guard !checking,!downloading,!openingDirectSigner else{return}
+        guard !busy else{return}
         if let file=localIPA(for:build) {open(file)}
         else {download(build,onReady:open)}
     }
     func download(_ build:AvailableAppBuild,onReady:(@MainActor (URL)->Void)?=nil) {
-        guard !checking,!downloading,!openingDirectSigner else{return}
+        guard !busy else{return}
         downloading=true;downloadProgress=nil;downloadedIPA=nil
         downloadedRunID=nil;downloadedArtifactID=nil
         downloadMessage="Connecting to GitHub…"
@@ -141,7 +179,7 @@ private enum UpdateTokenStore {
     }
     func cancelDownload(){downloadTask?.cancel()}
     func openDirectSigner(_ build:AvailableAppBuild,liveContainer:Bool=false,open:@escaping @MainActor (URL)->Void) {
-        guard !checking,!downloading,!openingDirectSigner else{return}
+        guard !busy else{return}
         guard build.supportsDirectSigner else{return}
         let name=liveContainer ? "LiveContainer" : "Feather"
         openingDirectSigner=true;signerMessage="Preparing "+name+" download…"
@@ -168,7 +206,7 @@ private enum UpdateTokenStore {
         signerMessage="Could not open "+name+". Check that it is installed, or import the saved IPA from Files."
     }
     func check() {
-        guard !checking,!downloading,!openingDirectSigner else{return}
+        guard !busy else{return}
         checking=true;latest=nil;message=useActions ? "Checking GitHub Actions…" : "Checking public releases…"
         task=Task { [weak self] in
             guard let self else{return}
@@ -196,6 +234,9 @@ private enum UpdateTokenStore {
     @ObservedObject var monitor:UpdateMonitor
     @State private var signerConfirmation=false
     @State private var tokenInput=""
+    @State private var publishTokenInput=""
+    @State private var releaseType:PublicReleaseType = .stable
+    @State private var confirmPublish=false
     @State private var useLiveContainer=false
     @State private var handoffFile:URL?
     @State private var handoffRequest=0
@@ -251,9 +292,40 @@ private enum UpdateTokenStore {
                 Text("Select GarlicTransfer-iOS and grant Actions read-only access. Public releases do not require a token.").font(.caption).foregroundStyle(.secondary)
                 if !monitor.tokenMessage.isEmpty {Text(monitor.tokenMessage).font(.caption).foregroundStyle(.secondary)}
                 Button("Hide developer menu") {
-                    tokenInput=""
+                    tokenInput="";publishTokenInput=""
                     monitor.hideDeveloperUpdates()
                 }.disabled(monitor.busy)
+            }
+            Section("Public publishing") {
+                if monitor.hasPublishToken {
+                    Label("Publishing token saved",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
+                    Button("Remove publishing token",role:.destructive){monitor.removePublishToken()}.disabled(monitor.busy)
+                }
+                SecureField(monitor.hasPublishToken ? "Replace publishing token" : "Publishing token",text:$publishTokenInput)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(monitor.busy)
+                Button("Save publishing token") {
+                    if monitor.savePublishToken(publishTokenInput) {publishTokenInput=""}
+                }.disabled(publishTokenInput.isEmpty || monitor.busy)
+                Link("Create publishing token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
+                Text("Select GarlicTransfer-iOS and grant Actions read and write access. Keep your download token read-only.").font(.caption).foregroundStyle(.secondary)
+                Picker("Release type",selection:$releaseType) {
+                    Text("Stable").tag(PublicReleaseType.stable)
+                    Text("Prerelease").tag(PublicReleaseType.prerelease)
+                }.disabled(monitor.busy)
+                Button {confirmPublish=true} label:{
+                    HStack {
+                        Label("Push Public Update",systemImage:"arrow.up.circle")
+                        if monitor.publishing {Spacer();ProgressView()}
+                    }
+                }.disabled(!monitor.hasPublishToken || monitor.busy)
+                .confirmationDialog("Publish a public update?",isPresented:$confirmPublish,titleVisibility:.visible) {
+                    Button(releaseType == .stable ? "Publish stable release" : "Publish prerelease") {monitor.publish(releaseType)}
+                    Button("Cancel",role:.cancel){}
+                } message:{
+                    Text(releaseType == .stable ? "Build main, run tests and publish a stable release marked as latest if successful." : "Build main, run tests and publish a public testing release if successful.")
+                }
+                if !monitor.publishMessage.isEmpty {Text(monitor.publishMessage).font(.caption).foregroundStyle(.secondary)}
+                Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
             }
             }
             Section("Version") {
@@ -270,7 +342,7 @@ private enum UpdateTokenStore {
                     }
                     Button {monitor.download(latest)} label:{
                         Label("Download IPA",systemImage:"arrow.down.to.line")
-                    }.disabled(monitor.downloading || monitor.checking || monitor.openingDirectSigner)
+                    }.disabled(monitor.busy)
                     if monitor.downloading {
                         if let progress=monitor.downloadProgress {ProgressView(value:progress)}
                         else {ProgressView()}
@@ -303,7 +375,7 @@ private enum UpdateTokenStore {
                             Label("Open IPA in signing app",systemImage:"arrow.up.right.square")
                             if monitor.openingDirectSigner {Spacer();ProgressView()}
                         }
-                    }.disabled(monitor.openingDirectSigner || monitor.downloading || monitor.checking)
+                    }.disabled(monitor.busy)
                     .confirmationDialog(useLiveContainer ? "Import in LiveContainer?" : "Download in Feather?",isPresented:$signerConfirmation,titleVisibility:.visible) {
                         Button(useLiveContainer ? "Open in LiveContainer" : "Open in Feather") {
                             let live=useLiveContainer
@@ -330,7 +402,7 @@ private enum UpdateTokenStore {
                         Label("Check for Updates",systemImage:"arrow.triangle.2.circlepath")
                         if monitor.checking {Spacer();ProgressView()}
                     }
-                }.disabled(monitor.checking || monitor.downloading || monitor.openingDirectSigner)
+                }.disabled(monitor.busy)
                 if let date=monitor.lastChecked {
                     Text("Last checked: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
                 }

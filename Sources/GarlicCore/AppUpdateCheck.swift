@@ -153,6 +153,10 @@ public enum AppUpdateCheck {
 }
 
 
+public enum PublicReleaseType:String,Hashable,Sendable {
+    case stable, prerelease
+}
+
 /// Optional authenticated Actions channel. The token is only used on api.github.com.
 public enum ActionsUpdateCheck {
     private static let repo="jxz4y/GarlicTransfer-iOS"
@@ -226,6 +230,34 @@ public enum ActionsUpdateCheck {
         req.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")
         req.setValue("2022-11-28",forHTTPHeaderField:"X-GitHub-Api-Version")
         return req
+    }
+    public static func publicReleaseRequest(_ type:PublicReleaseType,token:String)throws->URLRequest {
+        guard !token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else {
+            throw WorkerError.invalid("Add a valid publishing token.")
+        }
+        var req=apiRequest("actions/workflows/ios.yml/dispatches",token:token)
+        req.httpMethod="POST"
+        req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        req.httpBody=try JSONSerialization.data(withJSONObject:["ref":"main","inputs":["release_type":type.rawValue]])
+        return req
+    }
+    public static func dispatchPublicRelease(_ type:PublicReleaseType,token:String)async throws {
+        let req=try publicReleaseRequest(type,token:token)
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (_,response)=try await s.data(for:req)
+        guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response. Check Actions before retrying.")}
+        switch http.statusCode {
+        case 200,204:return
+        case 401:throw WorkerError.invalid("Publishing token rejected. Check whether it has expired.")
+        case 403,404:
+            if http.value(forHTTPHeaderField:"X-RateLimit-Remaining")=="0" || http.value(forHTTPHeaderField:"Retry-After") != nil {
+                throw WorkerError.invalid("GitHub rate limit reached. Check Actions before retrying.")
+            }
+            throw WorkerError.invalid("Publishing access denied. Grant Actions read and write access to GarlicTransfer-iOS.")
+        case 422:throw WorkerError.invalid("GitHub rejected the release request. Check the workflow on main.")
+        default:throw WorkerError.invalid("Could not confirm release request (HTTP \(http.statusCode)). Check Actions before retrying.")
+        }
     }
     private static func check(_ response:URLResponse,stage:String)throws {
         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
