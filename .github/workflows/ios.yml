@@ -84,9 +84,17 @@ jobs:
           brew install xcodegen
           swift Scripts/GenerateAppIcon.swift
           xcodegen generate
+      - name: Calculate monotonic build number
+        run: |
+          set -euo pipefail
+          offset="$(awk '$1 == "GARLIC_CI_BUILD_OFFSET:" {print $2}' project.yml)"
+          [[ "$offset" =~ ^[0-9]+$ && "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
+          number=$((offset + GITHUB_RUN_NUMBER))
+          echo "GARLIC_BUILD_NUMBER=$number" >> "$GITHUB_ENV"
+          echo "Build number: $number"
       - name: Build device app without signing
         run: |
-          xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' ARCHS=arm64 build
+          xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' ARCHS=arm64 CURRENT_PROJECT_VERSION="$GARLIC_BUILD_NUMBER" build
       - name: Package unsigned IPA
         id: package
         run: |
@@ -99,6 +107,8 @@ jobs:
           version="$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildVersion' "$plist")"
           number="$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildNumber' "$plist")"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ ]]
+          [[ "$number" == "$GARLIC_BUILD_NUMBER" ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == "$number" ]]
           artifact="GarlicTransfer-iOS-${version}"
           /usr/bin/zip -qry "${artifact}.ipa" Payload
           unzip -t "${artifact}.ipa"
@@ -118,10 +128,12 @@ jobs:
       - name: Add IPA download to Actions summary
         env:
           IPA_NAME: ${{ steps.package.outputs.artifact }}.ipa
+          BUILD_NUMBER: ${{ steps.package.outputs.build_number }}
           ARTIFACT_URL: ${{ steps.upload_ipa.outputs.artifact-url }}
         run: |
           {
             echo '## Development IPA'
+            printf 'Build number: **%s**\n\n' "$BUILD_NUMBER"
             printf '**[Download %s](%s)**\n\n' "$IPA_NAME" "$ARTIFACT_URL"
             printf 'Source commit: [%s](%s/%s/commit/%s)\n\n' "${GITHUB_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
             echo 'Sign in to GitHub to download the artifact ZIP, then extract the unsigned IPA and install it with your preferred signer.'
