@@ -142,7 +142,7 @@ private enum UpdateTokenStore {
     func cancelDownload(){downloadTask?.cancel()}
     func openDirectSigner(_ build:AvailableAppBuild,liveContainer:Bool=false,open:@escaping @MainActor (URL)->Void) {
         guard !checking,!downloading,!openingDirectSigner else{return}
-        guard !build.isActionsArtifact else{return}
+        guard build.supportsDirectSigner else{return}
         let name=liveContainer ? "LiveContainer" : "Feather"
         openingDirectSigner=true;signerMessage="Preparing "+name+" download…"
         Task { [weak self] in
@@ -150,7 +150,11 @@ private enum UpdateTokenStore {
             defer{self.openingDirectSigner=false}
             do {
                 let link:URL
-                if liveContainer {link=try await FeatherUpdateDownload.liveContainerLink(build:build)}
+                if build.isActionsArtifact {
+                    guard let token=UpdateTokenStore.load(),!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
+                    let raw=try await ActionsUpdateCheck.rawIPAURL(build:build,token:token)
+                    link=try liveContainer ? LiveContainerImportLink.make(raw.absoluteString,allowActions:true) : FeatherImportLink.make(raw.absoluteString,allowActions:true)
+                } else if liveContainer {link=try await FeatherUpdateDownload.liveContainerLink(build:build)}
                 else {link=try await FeatherUpdateDownload.link(build:build)}
                 self.signerMessage="Opening "+name+". Confirm its import prompt if shown."
                 open(link)
@@ -282,7 +286,7 @@ private enum UpdateTokenStore {
                         } label:{
                             Label("Choose signing app",systemImage:"square.and.arrow.up")
                         }
-                        if !latest.isActionsArtifact {
+                        if latest.supportsDirectSigner {
                             Button {
                                 useLiveContainer=false;signerConfirmation=true
                             } label:{
@@ -311,7 +315,7 @@ private enum UpdateTokenStore {
                         }
                         Button("Cancel",role:.cancel){}
                     } message:{
-                        Text(useLiveContainer ? "LiveContainer will receive a temporary public IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary public IPA download link. Only install trusted builds.")
+                        Text(useLiveContainer ? "LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary IPA download link. Only install trusted builds.")
                     }
                     if !monitor.signerMessage.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
                     if let file=monitor.localIPA(for:latest) {

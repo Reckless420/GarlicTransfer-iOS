@@ -44,6 +44,8 @@ public struct AvailableAppBuild:Sendable {
     public let tag:String
     public var isPrerelease:Bool = false
     public var isActionsArtifact:Bool = false
+    public var rawIPAArtifactID:Int64? = nil
+    public var supportsDirectSigner:Bool {!isActionsArtifact || rawIPAArtifactID != nil}
     public var page:URL {
         if isActionsArtifact {return URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\(runID)")!}
         return URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/tag/\(tag)")!
@@ -200,7 +202,14 @@ public enum ActionsUpdateCheck {
         let name=String(version.ipaFilename.dropLast(4))
         for item in list.artifacts.sorted(by:{$0.id>$1.id}) where !item.expired && item.name==name && item.id>0 && item.size_in_bytes>0 && item.size_in_bytes<=128*1024*1024 {
             guard let digest=item.digest?.lowercased(),digest.range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil else{continue}
-            return AvailableAppBuild(version:version,runID:run,artifactID:item.id,digest:digest,size:item.size_in_bytes,assetName:version.ipaFilename,tag:"",isPrerelease:true,isActionsArtifact:true)
+            // v7 archive:false names the artifact after the actual IPA.
+            // Keep the ZIP ID/digest for older download and verification paths.
+            let raw=list.artifacts.sorted(by:{$0.id>$1.id}).first {
+                !$0.expired && $0.name==version.ipaFilename && $0.id>0 && $0.id != item.id &&
+                $0.size_in_bytes>0 && $0.size_in_bytes<=128*1024*1024 &&
+                $0.digest?.lowercased().range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil
+            }
+            return AvailableAppBuild(version:version,runID:run,artifactID:item.id,digest:digest,size:item.size_in_bytes,assetName:version.ipaFilename,tag:"",isPrerelease:true,isActionsArtifact:true,rawIPAArtifactID:raw?.id)
         }
         return nil
     }
@@ -252,11 +261,22 @@ public enum ActionsUpdateCheck {
         }
         return url
     }
+    public static func rawIPAURL(build:AvailableAppBuild,token:String)async throws->URL {
+        guard build.isActionsArtifact,let id=build.rawIPAArtifactID,id>0,id != build.artifactID,!token.isEmpty else {
+            throw WorkerError.invalid("This Actions build has no raw IPA. Use Download IPA instead.")
+        }
+        // GitHub's download endpoint also returns the raw file for v7
+        // archive:false artifacts. The bearer token stays on api.github.com.
+        return try await artifactDownloadURL(id:id,token:token)
+    }
     public static func archiveURL(build:AvailableAppBuild,token:String)async throws->URL {
         guard build.isActionsArtifact,build.artifactID>0,!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
+        return try await artifactDownloadURL(id:build.artifactID,token:token)
+    }
+    private static func artifactDownloadURL(id:Int64,token:String)async throws->URL {
         let s=session()
         defer{s.invalidateAndCancel()}
-        let (_,response)=try await s.data(for:apiRequest("actions/artifacts/\(build.artifactID)/zip",token:token))
+        let (_,response)=try await s.data(for:apiRequest("actions/artifacts/\(id)/zip",token:token))
         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
         guard http.statusCode==302,let location=http.value(forHTTPHeaderField:"Location") else {
             throw WorkerError.invalid(AppUpdateCheck.failureMessage(status:http.statusCode,stage:"Actions download",rateRemaining:http.value(forHTTPHeaderField:"X-RateLimit-Remaining"),retryAfter:http.value(forHTTPHeaderField:"Retry-After")))
