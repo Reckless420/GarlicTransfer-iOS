@@ -1,0 +1,245 @@
+import SwiftUI
+import Security
+import GarlicCore
+
+enum AppBuild {
+    static var installed:AppBuildVersion? {
+        let info=Bundle.main.infoDictionary ?? [:]
+        let version=(info["GarlicBuildVersion"] as? String) ?? (info["CFBundleShortVersionString"] as? String) ?? ""
+        let number=(info["GarlicBuildNumber"] as? String) ?? (info["CFBundleVersion"] as? String) ?? ""
+        guard let build=Int(number) else{return nil}
+        return AppBuildVersion(version:version,build:build)
+    }
+    static var display:String {
+        if let installed {return "\(installed.version) (\(installed.build))"}
+        return "Unknown version"
+    }
+}
+private enum UpdateTokenStore {
+    static let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"GarlicTransfer.iOS",kSecAttrAccount as String:"github-update-token"]
+    static func load()->String? {
+        var q=query;q[kSecReturnData as String]=true;q[kSecMatchLimit as String]=kSecMatchLimitOne
+        var value:CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary,&value)==errSecSuccess,let data=value as? Data else{return nil}
+        return String(data:data,encoding:.utf8)
+    }
+    static func remove()throws {
+        let rc=SecItemDelete(query as CFDictionary)
+        guard rc==errSecSuccess || rc==errSecItemNotFound else{throw WorkerError.invalid("Cannot remove GitHub token from Keychain")}
+    }
+}
+@MainActor final class UpdateMonitor:ObservableObject {
+    @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
+    @Published private(set) var checking=false
+    @Published private(set) var latest:AvailableAppBuild?
+    @Published private(set) var message=""
+    @Published private(set) var lastChecked:Date?
+    @Published private(set) var downloading=false
+    @Published private(set) var downloadProgress:Double?
+    @Published private(set) var downloadedIPA:URL?
+    private var downloadedRunID:Int64?
+    private var downloadedArtifactID:Int64?
+    @Published private(set) var downloadMessage=""
+    @Published private(set) var openingDirectSigner=false
+    @Published private(set) var signerMessage=""
+    private var downloadTask:Task<Void,Never>?
+    private var startupAttempted=false
+    private var task:Task<Void,Never>?
+    var updateAvailable:Bool {
+        guard let latest,let installed=AppBuild.installed else{return false}
+        return installed<latest.version
+    }
+    func checkOnStartup() {
+        guard !startupAttempted else{return}
+        startupAttempted=true
+        check()
+    }
+    func removeLegacyToken() {
+        do {
+            try UpdateTokenStore.remove()
+            hasLegacyToken=false
+            message="Old update token removed from this device."
+        } catch {message=error.localizedDescription}
+    }
+    func localIPA(for build:AvailableAppBuild)->URL? {
+        guard downloadedRunID==build.runID,downloadedArtifactID==build.artifactID,
+              let file=downloadedIPA,FileManager.default.isReadableFile(atPath:file.path) else{return nil}
+        return file
+    }
+    func openSigningApp(_ build:AvailableAppBuild,open:@escaping @MainActor (URL)->Void) {
+        guard !checking,!downloading,!openingDirectSigner else{return}
+        if let file=localIPA(for:build) {open(file)}
+        else {download(build,onReady:open)}
+    }
+    func download(_ build:AvailableAppBuild,onReady:(@MainActor (URL)->Void)?=nil) {
+        guard !checking,!downloading,!openingDirectSigner else{return}
+        downloading=true;downloadProgress=nil;downloadedIPA=nil
+        downloadedRunID=nil;downloadedArtifactID=nil
+        downloadMessage="Connecting to GitHub…"
+        downloadTask=Task { [weak self] in
+            guard let self else{return}
+            defer{self.downloading=false;self.downloadTask=nil}
+            do {
+                let file=try await UpdateIPADownload.fetch(build:build,progress:{[weak self] fraction in
+                    await MainActor.run {
+                        guard let self,self.downloading else{return}
+                        self.downloadProgress=fraction
+                        self.downloadMessage=fraction==1 ? "Verifying IPA…" : "Downloading IPA…"
+                    }
+                })
+                self.downloadedIPA=file
+                self.downloadedRunID=build.runID;self.downloadedArtifactID=build.artifactID
+                self.downloadMessage="IPA saved to Files → On My iPhone → GarlicTransfer → Updates."
+                if !Task.isCancelled {onReady?(file)}
+            } catch {
+                self.downloadMessage=Task.isCancelled ? "Download cancelled." : (error is WorkerError ? error.localizedDescription : "Unable to download IPA. Check your connection or browse GitHub builds.")
+            }
+        }
+    }
+    func cancelDownload(){downloadTask?.cancel()}
+    func openDirectSigner(_ build:AvailableAppBuild,liveContainer:Bool=false,open:@escaping @MainActor (URL)->Void) {
+        guard !checking,!downloading,!openingDirectSigner else{return}
+        let name=liveContainer ? "LiveContainer" : "Feather"
+        openingDirectSigner=true;signerMessage="Preparing "+name+" download…"
+        Task { [weak self] in
+            guard let self else{return}
+            defer{self.openingDirectSigner=false}
+            do {
+                let link:URL
+                if liveContainer {link=try await FeatherUpdateDownload.liveContainerLink(build:build)}
+                else {link=try await FeatherUpdateDownload.link(build:build)}
+                self.signerMessage="Opening "+name+". Confirm its import prompt if shown."
+                open(link)
+            } catch {
+                self.signerMessage=error is WorkerError ? error.localizedDescription : "Could not prepare the "+name+" download. Try again or import the saved IPA from Files."
+            }
+        }
+    }
+    func signerUnavailable(liveContainer:Bool=false) {
+        let name=liveContainer ? "LiveContainer" : "Feather"
+        signerMessage="Could not open "+name+". Check that it is installed, or import the saved IPA from Files."
+    }
+    func check() {
+        guard !checking,!downloading,!openingDirectSigner else{return}
+        checking=true;latest=nil;message="Checking public releases…"
+        task=Task { [weak self] in
+            guard let self else{return}
+            defer{self.checking=false;self.task=nil}
+            do {
+                let result=try await AppUpdateCheck.latest()
+                try Task.checkCancellation()
+                self.latest=result;self.lastChecked=Date()
+                self.message=result == nil ? "No public release available yet." : "Build check complete."
+            } catch is CancellationError {self.message=""}
+            catch {
+                if !Task.isCancelled {
+                    self.message=error is WorkerError ? error.localizedDescription : "Could not check GitHub builds. Check your connection and try again."
+                }
+            }
+        }
+    }
+}
+@MainActor struct AppUpdatesView:View {
+    @ObservedObject var monitor:UpdateMonitor
+    @State private var signerConfirmation=false
+    @State private var useLiveContainer=false
+    @State private var handoffFile:URL?
+    @State private var handoffRequest=0
+    @State private var handoffError=false
+    @Environment(\.openURL) private var openURL
+    private let releases=URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases")!
+    var body:some View {
+        List {
+            Section("Version") {
+                LabeledContent("Installed",value:AppBuild.display)
+                if let latest=monitor.latest {
+                    LabeledContent("Latest available",value:"\(latest.version.version) (\(latest.version.build))")
+                    if AppBuild.installed != nil {
+                        Label(monitor.updateAvailable ? "Update available" : "You're up to date",systemImage:monitor.updateAvailable ? "arrow.down.circle" : "checkmark.circle")
+                            .foregroundStyle(monitor.updateAvailable ? Color.accentColor : Color.green)
+                    }
+                    Button {monitor.download(latest)} label:{
+                        Label("Download IPA",systemImage:"arrow.down.to.line")
+                    }.disabled(monitor.downloading || monitor.checking || monitor.openingDirectSigner)
+                    if monitor.downloading {
+                        if let progress=monitor.downloadProgress {ProgressView(value:progress)}
+                        else {ProgressView()}
+                        Button("Cancel download",role:.cancel){monitor.cancelDownload()}
+                    }
+                    if !monitor.downloadMessage.isEmpty {Text(monitor.downloadMessage).font(.caption).foregroundStyle(.secondary)}
+                    Menu {
+                        Button {
+                            monitor.openSigningApp(latest){file in
+                                handoffFile=file
+                                handoffRequest+=1
+                            }
+                        } label:{
+                            Label("Choose signing app",systemImage:"square.and.arrow.up")
+                        }
+                        Button {
+                            useLiveContainer=false;signerConfirmation=true
+                        } label:{
+                            Label("Feather (direct download)",systemImage:"arrow.down.to.line")
+                        }
+                        Button {
+                            useLiveContainer=true;signerConfirmation=true
+                        } label:{
+                            Label("LiveContainer (direct import)",systemImage:"arrow.down.to.line")
+                        }
+                    } label:{
+                        HStack {
+                            Label("Open IPA in signing app",systemImage:"arrow.up.right.square")
+                            if monitor.openingDirectSigner {Spacer();ProgressView()}
+                        }
+                    }.disabled(monitor.openingDirectSigner || monitor.downloading || monitor.checking)
+                    .confirmationDialog(useLiveContainer ? "Import in LiveContainer?" : "Download in Feather?",isPresented:$signerConfirmation,titleVisibility:.visible) {
+                        Button(useLiveContainer ? "Open in LiveContainer" : "Open in Feather") {
+                            let live=useLiveContainer
+                            monitor.openDirectSigner(latest,liveContainer:live){url in
+                                openURL(url){accepted in
+                                    if !accepted {Task { @MainActor in monitor.signerUnavailable(liveContainer:live) }}
+                                }
+                            }
+                        }
+                        Button("Cancel",role:.cancel){}
+                    } message:{
+                        Text(useLiveContainer ? "LiveContainer will receive a temporary public IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary public IPA download link. Only install trusted builds.")
+                    }
+                    if !monitor.signerMessage.isEmpty {Text(monitor.signerMessage).font(.caption).foregroundStyle(.secondary)}
+                    if let file=monitor.localIPA(for:latest) {
+                        ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
+                    }
+                    Link(destination:latest.page){Label("View release on GitHub",systemImage:"safari")}
+                }
+                Button {
+                    monitor.check()
+                } label:{
+                    HStack {
+                        Label("Check for Updates",systemImage:"arrow.triangle.2.circlepath")
+                        if monitor.checking {Spacer();ProgressView()}
+                    }
+                }.disabled(monitor.checking || monitor.downloading || monitor.openingDirectSigner)
+                if let date=monitor.lastChecked {
+                    Text("Last checked: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+                }
+                if !monitor.message.isEmpty {Text(monitor.message).font(.caption).foregroundStyle(.secondary)}
+            }
+            Section("Public releases") {
+                Link("Browse releases on GitHub",destination:releases)
+                Text("No GitHub account or token is needed for public updates. IPAs are unsigned and must be installed with your preferred signing method.").font(.caption).foregroundStyle(.secondary)
+                if monitor.hasLegacyToken {
+                    Button("Remove old update token",role:.destructive){monitor.removeLegacyToken()}
+                }
+            }
+        }.navigationTitle("Updates")
+        .background {
+            IPADocumentHandoff(file:handoffFile,request:handoffRequest,onUnavailable:{handoffError=true})
+                .allowsHitTesting(false)
+        }
+        .alert("No signing app available",isPresented:$handoffError) {
+            Button("OK",role:.cancel){}
+        } message:{
+            Text("Use Share IPA or import the downloaded file directly inside your signing app from Files → GarlicTransfer → Updates.")
+        }
+    }
+}

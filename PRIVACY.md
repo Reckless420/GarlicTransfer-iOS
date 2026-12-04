@@ -1,0 +1,14 @@
+# Privacy
+
+GarlicTransfer iOS does not require a GitHub account for public updates.
+
+- The app discovers consoles on your local network and sends data-transfer requests to the selected paired console. It stores pairing approval and console catalogue data on the device to support transfers.
+- Named PSN Account IDs, save files, extracted workspaces and job checkpoints are stored locally. Some copies are exposed through Files. Protect your device and those files.
+- When you use GarlicSaves, the selected save inputs and target account information needed for processing are sent to the authorized GarlicSaves worker. GarlicSaves is a separate service with its own policies. Consult its dashboard and policies for server-side data handling, retention and billing. Local deletion is not server deletion.
+- Experimental local JB processing sends jobs and protocol data to the selected local console instead of the hosted worker.
+- Public update checks contact GitHub without a token. IPA downloads contact GitHub's release storage. Direct signer handoffs send a temporary download URL to the chosen app. The receiving app controls signing and installation.
+- Optional game-cover requests go directly to PlayStation's image CDN and reveal the requested image and normal network request metadata. They do not include PSN IDs, worker credentials or save contents. The index is not included in default release builds pending rights review.
+- Logs are stored locally and may contain console/user names, paths, identifiers or network details. Review and redact before sharing. Do not post save archives, account metadata or credentials in public issues.
+- The app has no dedicated analytics or advertising SDK in the reviewed source. This statement does not describe the separate services' practices.
+
+Use Settings to manage accounts, caches and saved metadata, and Files to remove exported copies. Revoke old GitHub tokens or GarlicSaves authorization from the respective provider if no longer needed.
