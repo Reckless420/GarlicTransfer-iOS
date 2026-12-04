@@ -2,7 +2,7 @@
 
 Native Swift / SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer) for iPhone and iPad, developed by jxz4y as a proposed contribution to the upstream project.
 
-**Alpha — 0.4.96 (build 107)**
+**Alpha — 0.4.97 (build 108)**
 
 GarlicTransfer iOS brings PS5 save downloads, uploads and save processing to iOS using the existing GarlicTransfer Data Transfer protocol and GarlicSaves worker API. It is intended to complement the desktop and Android clients with a native mobile implementation.
 
@@ -32,7 +32,7 @@ A jailbreak is not required on the destination PS5 when using supported remote-w
 
 ## Install
 
-Development builds, when available, are published as unsigned IPAs under [Releases](https://github.com/jxz4y/GarlicTransfer-iOS/releases). These are builds of the proposed iOS port, not official upstream releases.
+Development builds use the filename `GarlicTransfer-iOS-<version>.ipa` and, when available, are published as unsigned IPAs under [Releases](https://github.com/jxz4y/GarlicTransfer-iOS/releases). These are builds of the proposed iOS port, not official upstream releases.
 
 Sign and install the IPA using your preferred trusted signing method. Preserve the existing app data container when updating. Public release updates are designed to work without a GitHub token. LiveContainer runtime compatibility and the new public update flow still require device verification.
 

@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       artifact: ${{ steps.package.outputs.artifact }}
+      build_number: ${{ steps.package.outputs.build_number }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -93,21 +94,24 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/GarlicTransferIOS.app Payload/
           test -f Payload/GarlicTransferIOS.app/GarlicTransferIOS
           /usr/bin/lipo Payload/GarlicTransferIOS.app/GarlicTransferIOS -verify_arch arm64
-          /usr/bin/zip -qry GarlicTransfer-iOS-prototype-unsigned.ipa Payload
-          unzip -t GarlicTransfer-iOS-prototype-unsigned.ipa
-          if unzip -Z1 GarlicTransfer-iOS-prototype-unsigned.ipa | grep -Ei '[.](db|sqlite|sqlite3|p12|mobileprovision|pem|key)$'; then
-            echo "::error::Unexpected private data or credential file in IPA"
-            exit 1
-          fi
+          set -euo pipefail
           plist=Payload/GarlicTransferIOS.app/Info.plist
           version="$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildVersion' "$plist")"
           number="$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildNumber' "$plist")"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ ]]
-          echo "artifact=GarlicTransfer-iOS-prototype-unsigned-v${version}-b${number}" >> "$GITHUB_OUTPUT"
+          artifact="GarlicTransfer-iOS-${version}"
+          /usr/bin/zip -qry "${artifact}.ipa" Payload
+          unzip -t "${artifact}.ipa"
+          if unzip -Z1 "${artifact}.ipa" | grep -Ei '[.](db|sqlite|sqlite3|p12|mobileprovision|pem|key)$'; then
+            echo "::error::Unexpected private data or credential file in IPA"
+            exit 1
+          fi
+          echo "artifact=${artifact}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${number}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ steps.package.outputs.artifact }}
-          path: GarlicTransfer-iOS-prototype-unsigned.ipa
+          path: ${{ steps.package.outputs.artifact }}.ipa
           if-no-files-found: error
   ipa-release:
     if: github.ref == 'refs/heads/main' && (inputs.publish_ipa == true || vars.AUTO_PUBLISH_ALPHA == 'true')
@@ -127,11 +131,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ARTIFACT: ${{ needs.build.outputs.artifact }}
+          BUILD_NUMBER: ${{ needs.build.outputs.build_number }}
         run: |
           set -euo pipefail
-          tag="ios-build-${GITHUB_RUN_ID}"
+          [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]
+          tag="ios-build-${GITHUB_RUN_ID}-b${BUILD_NUMBER}"
           asset="ipa/${ARTIFACT}.ipa"
-          mv ipa/GarlicTransfer-iOS-prototype-unsigned.ipa "$asset"
           unzip -t "$asset"
           # Never replace an existing public release asset.
           if gh release view "$tag" >/dev/null 2>&1; then

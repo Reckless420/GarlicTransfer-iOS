@@ -59,7 +59,7 @@ enum UpdateIPADownload {
         try fm.createDirectory(at:root,withIntermediateDirectories:true)
         let values=try root.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
         guard values.isDirectory==true,values.isSymbolicLink != true else{throw WorkerError.invalid("Updates folder is not a regular directory.")}
-        let destination=root.appendingPathComponent("GarlicTransfer-iOS-v\(build.version.version)-b\(build.version.build).ipa")
+        let destination=root.appendingPathComponent(build.version.ipaFilename)
         // Never overwrite an existing file the user may have signed or modified.
         let target=fm.fileExists(atPath:destination.path) ? root.appendingPathComponent(UUID().uuidString+"-"+destination.lastPathComponent) : destination
         try ipa.write(to:target,options:[.atomic,.completeFileProtection])

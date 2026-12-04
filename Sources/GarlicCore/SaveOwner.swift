@@ -259,7 +259,7 @@ public enum SaveOwner {
         let b=Array(data)
         let (entries,offset)=try handoffEntries(b)
         guard entries.count==1,let entry=entries.first,!entry.directory,
-              entry.name=="GarlicTransfer-iOS-prototype-unsigned.ipa",entry.size>22 else {
+              (entry.name=="GarlicTransfer-iOS-prototype-unsigned.ipa" || AppBuildVersion(ipaFilename:entry.name,build:1) != nil),entry.size>22 else {
             throw WorkerError.invalid("Unexpected update artifact contents.")
         }
         let bytes=try entryBytes(b,entry,offset:offset,limit:128*1024*1024)

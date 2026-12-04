@@ -21,6 +21,14 @@ public struct AppBuildVersion:Comparable,Sendable {
         guard fields.count==2,fields[1].utf8.allSatisfy({(48...57).contains($0)}),let build=Int(fields[1]) else{return nil}
         self.init(version:fields[0],build:build)
     }
+    public var ipaFilename:String {"GarlicTransfer-iOS-\(version).ipa"}
+    public init?(ipaFilename:String,build:Int) {
+        let prefix="GarlicTransfer-iOS-"
+        guard ipaFilename.hasPrefix(prefix),ipaFilename.hasSuffix(".ipa") else{return nil}
+        let version=String(ipaFilename.dropFirst(prefix.count).dropLast(4))
+        self.init(version:version,build:build)
+        guard self.ipaFilename==ipaFilename else{return nil}
+    }
     public static func <(lhs:Self,rhs:Self)->Bool {
         if lhs.components != rhs.components {return lhs.components.lexicographicallyPrecedes(rhs.components)}
         return lhs.build<rhs.build
@@ -32,8 +40,8 @@ public struct AvailableAppBuild:Sendable {
     public let artifactID:Int64
     public let digest:String?
     public let size:Int64
-    public var assetName:String {"GarlicTransfer-iOS-prototype-unsigned-v\(version.version)-b\(version.build).ipa"}
-    public var tag:String {"ios-build-\(runID)"}
+    public let assetName:String
+    public let tag:String
     public var page:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/tag/\(tag)")!}
     public var downloadURL:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/\(tag)/\(assetName)")!}
 }
@@ -73,12 +81,28 @@ public enum AppUpdateCheck {
         var best:AvailableAppBuild?
         for release in releases where !release.draft && release.tag_name.hasPrefix("ios-build-") {
             let suffix=release.tag_name.dropFirst("ios-build-".count)
-            guard !suffix.isEmpty,suffix.utf8.allSatisfy({(48...57).contains($0)}),let run=Int64(suffix),run>0 else{continue}
+            let fields=suffix.components(separatedBy:"-b")
+            guard (1...2).contains(fields.count),let run=Int64(fields[0]),run>0,
+                fields[0]==String(run) else{continue}
+            let taggedBuild:Int?
+            if fields.count==2 {
+                guard let number=Int(fields[1]),number>=108,fields[1]==String(number) else{continue}
+                taggedBuild=number
+            } else {taggedBuild=nil}
             for asset in release.assets where asset.state=="uploaded" && asset.id>0 && asset.size>0 && asset.size<=128*1024*1024 {
-                guard asset.name.hasSuffix(".ipa"),let version=AppBuildVersion(artifact:String(asset.name.dropLast(4))),version.build>=105,
+                guard asset.name.hasSuffix(".ipa"),
                     let digest=asset.digest?.lowercased(),digest.range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil else{continue}
-                let candidate=AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size)
-                guard candidate.assetName==asset.name else{continue}
+                let version:AppBuildVersion
+                if let taggedBuild {
+                    guard let parsed=AppBuildVersion(ipaFilename:asset.name,build:taggedBuild) else{continue}
+                    version=parsed
+                } else {
+                    // Support previously published version/build filenames.
+                    guard let parsed=AppBuildVersion(artifact:String(asset.name.dropLast(4))),parsed.build>=105,
+                        asset.name=="GarlicTransfer-iOS-prototype-unsigned-v\(parsed.version)-b\(parsed.build).ipa" else{continue}
+                    version=parsed
+                }
+                let candidate=AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size,assetName:asset.name,tag:release.tag_name)
                 if best.map({$0.version<version}) ?? true {best=candidate}
             }
         }
