@@ -231,6 +231,8 @@ private enum UpdateTokenStore {
 }
 @MainActor struct AppUpdatesView:View {
     @AppStorage("privacyMode") private var privacyMode=false
+    @AppStorage("uiLanguage") private var uiLanguage="auto"
+    private func localized(_ message:String)->String {AppLocalization.message(message,language:uiLanguage)}
     @ObservedObject var monitor:UpdateMonitor
     @State private var signerConfirmation=false
     @State private var tokenInput=""
@@ -290,7 +292,7 @@ private enum UpdateTokenStore {
                 }.disabled(tokenInput.isEmpty || monitor.busy)
                 Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
                 Text("Select GarlicTransfer-iOS and grant Actions read-only access. Public releases do not require a token.").font(.caption).foregroundStyle(.secondary)
-                if !monitor.tokenMessage.isEmpty {Text(monitor.tokenMessage).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).font(.caption).foregroundStyle(.secondary)}
                 Button("Hide developer menu") {
                     tokenInput="";publishTokenInput=""
                     monitor.hideDeveloperUpdates()
@@ -324,7 +326,7 @@ private enum UpdateTokenStore {
                 } message:{
                     Text(releaseType == .stable ? "Build main, run tests and publish a stable release marked as latest if successful." : "Build main, run tests and publish a public testing release if successful.")
                 }
-                if !monitor.publishMessage.isEmpty {Text(monitor.publishMessage).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).font(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
             }
             }
@@ -337,7 +339,7 @@ private enum UpdateTokenStore {
                 if let latest=monitor.latest {
                     LabeledContent("Latest available",value:"\(latest.version.version) (\(latest.version.build))")
                     if AppBuild.installed != nil {
-                        Label(statusLabel,systemImage:statusIcon)
+                        Label(LocalizedStringKey(statusLabel),systemImage:statusIcon)
                             .foregroundStyle(installedColor)
                     }
                     Button {monitor.download(latest)} label:{
@@ -348,7 +350,7 @@ private enum UpdateTokenStore {
                         else {ProgressView()}
                         Button("Cancel download",role:.cancel){monitor.cancelDownload()}
                     }
-                    if !monitor.downloadMessage.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).font(.caption).foregroundStyle(.secondary)}
+                    if !monitor.downloadMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).font(.caption).foregroundStyle(.secondary)}
                     Menu {
                         Button {
                             monitor.openSigningApp(latest){file in
@@ -389,7 +391,7 @@ private enum UpdateTokenStore {
                     } message:{
                         Text(useLiveContainer ? "LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary IPA download link. Only install trusted builds.")
                     }
-                    if !monitor.signerMessage.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
+                    if !monitor.signerMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
                     if let file=monitor.localIPA(for:latest) {
                         ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
                     }
@@ -406,7 +408,7 @@ private enum UpdateTokenStore {
                 if let date=monitor.lastChecked {
                     Text("Last checked: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
                 }
-                if !monitor.message.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.message.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
             }
         }.navigationTitle("Updates")
         .background {
