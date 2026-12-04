@@ -42,6 +42,15 @@ final class PSNAccountsTests: XCTestCase {
 }
 
 final class ConsoleAccountIdentityTests:XCTestCase {
+    func testLocalUserIDFormats() {
+        XCTAssertEqual(ConsoleAccountIdentity.localUserID("287454020"),"11223344")
+        XCTAssertEqual(ConsoleAccountIdentity.localUserID("-1"),"ffffffff")
+        XCTAssertEqual(ConsoleAccountIdentity.localUserID("4294967295"),"ffffffff")
+        XCTAssertEqual(ConsoleAccountIdentity.localUserID("0x11223344"),"11223344")
+        XCTAssertEqual(ConsoleAccountIdentity.localUserID("abcdef01"),"abcdef01")
+        XCTAssertNil(ConsoleAccountIdentity.localUserID("invalid"))
+        XCTAssertNil(ConsoleAccountIdentity.localUserID("4294967296"))
+    }
     func testWorkerByteOrder() {
         XCTAssertEqual(ConsoleAccountIdentity.canonical(uuid:"0102030405060708",numeric:nil),"0102030405060708")
         XCTAssertEqual(ConsoleAccountIdentity.workerID(uuid:"0102030405060708",numeric:nil),"0807060504030201")

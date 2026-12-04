@@ -3,6 +3,17 @@ import Foundation
 /// Console metadata uses numeric (big-endian hex) identity, while the
 /// PS5 worker and SFO account fields use the reversed byte representation.
 public enum ConsoleAccountIdentity {
+    /// SQLite catalogues may store a local user ID as a signed integer or decimal text.
+    public static func localUserID(_ text:String)->String? {
+        let text=text.trimmingCharacters(in:.whitespacesAndNewlines)
+        let value:UInt32
+        if let signed=Int32(text) {value=UInt32(bitPattern:signed)}
+        else if let unsigned=UInt32(text) {value=unsigned}
+        else if text.lowercased().hasPrefix("0x"),let hex=UInt32(text.dropFirst(2),radix:16) {value=hex}
+        else if text.utf8.count==8,let hex=UInt32(text,radix:16) {value=hex}
+        else {return nil}
+        return String(format:"%08x",value)
+    }
     public static func canonical(uuid:String?,numeric:String?) -> String? {
         if let uuid, AccountID.valid(uuid), uuid != "0000000000000000" {
             return uuid.lowercased()

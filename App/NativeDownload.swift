@@ -245,10 +245,7 @@ enum NativeDownload {
                 return result.isEmpty ? nil : result
             }
             while sqlite3_step(userStmt)==SQLITE_ROW,users.count<4096 {
-                guard let column=columns["user_id"],sqlite3_column_type(userStmt,column)==SQLITE_INTEGER else{continue}
-                let raw=sqlite3_column_int64(userStmt,column)
-                guard raw>=0,raw<=Int64(UInt32.max) else{continue}
-                let id=String(format:"%08x",UInt32(raw))
+                guard let raw=text("user_id"),let id=ConsoleAccountIdentity.localUserID(raw) else{continue}
                 let name=text("user_name") ?? text("online_id") ?? "User "+id
                 let account=ConsoleAccountIdentity.workerID(uuid:text("uuid"),numeric:text("account_id"))
                 users[id]=ConsoleDownloadProfile(id:id,name:name,accountID:account)
@@ -269,6 +266,9 @@ enum NativeDownload {
             guard path.range(of:"^/user/home/[0-9a-fA-F]{8}/savedata_prospero/PPSA[0-9]{5}/?$",options:.regularExpression) != nil else {continue}
             guard seen.insert(UInt32(id)).inserted,entries.count<10000 else {throw WorkerError.invalid("Invalid or oversized catalogue")}
             let owner=path.split(separator:"/")[2].lowercased()
+            if users[owner]==nil {
+                users[owner]=ConsoleDownloadProfile(id:owner,name:"User "+owner,accountID:nil)
+            }
             entries.append(ConsoleSaveEntry(id:UInt32(id),path:path,size:size,ownerName:users[owner]?.name ?? "User \(owner)"))
         }
         return (entries,users.values.sorted{$0.id<$1.id})

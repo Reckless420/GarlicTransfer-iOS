@@ -2932,7 +2932,7 @@ private struct HandoffDraft: Identifiable {
     private var downloadList: some View {
         List {
             connectionSection
-            if !model.downloadProfiles.isEmpty && (model.downloadPhase == "select" || model.downloadPhase == "finish") {
+            if model.downloadPhase == "select" || model.downloadPhase == "finish" {
                 profileSection
             }
             if model.downloadPhase == "select" {
@@ -2968,6 +2968,9 @@ private struct HandoffDraft: Identifiable {
     }
     private var profileSection: some View {
         Section {
+            if model.downloadProfiles.isEmpty {
+                Text("No profiles were returned by this PS5 catalogue.").font(.subheadline).foregroundStyle(.secondary)
+            }
             ForEach(Array(model.downloadProfiles.enumerated()),id:\.element.id) { index,profile in
                 VStack(alignment:.leading,spacing:8) {
                     HStack {
@@ -3011,7 +3014,11 @@ private struct HandoffDraft: Identifiable {
             Text("PSN Profiles")
         } footer: {
             if !privacyMode {
-                Text("Account IDs are shown in the format used by GarlicTransfer for Encrypt and Resign.")
+                if model.downloadProfiles.contains(where:{$0.accountID==nil}) || model.downloadProfiles.isEmpty {
+                    Text("If an Account ID is unavailable, browse again with that profile signed in on the PS5, or decrypt one of its saves to read its Account ID.")
+                } else {
+                    Text("Account IDs are shown in the format used by GarlicTransfer for Encrypt and Resign.")
+                }
             }
         }
     }
