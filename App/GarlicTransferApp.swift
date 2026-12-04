@@ -2714,6 +2714,7 @@ private struct AccountDraft: Identifiable {
     @AppStorage("privacyMode") private var privacyMode=false
     let draft: AccountDraft
     @ObservedObject var model: Model
+    var allowDownloadSession = false
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var accountID = ""
@@ -2742,7 +2743,7 @@ private struct AccountDraft: Identifiable {
                             try model.saveAccount(id:draft.id,name:name,accountID:accountID)
                             dismiss()
                         } catch { self.error = error.localizedDescription }
-                    }.disabled(model.busy)
+                    }.disabled(model.busy && !(allowDownloadSession && model.downloading && (model.downloadPhase == "select" || model.downloadPhase == "finish")))
                 }
             }
             .onAppear { name = draft.name; accountID = draft.accountID }
@@ -2756,7 +2757,7 @@ private struct FindingAccountIDView: View {
             Section("Find your ID on PS5") {
                 Text("1. Connect to your paired PS5, then tap Download Saves.")
                 Text("2. Connect and browse saves. Under PSN Profiles, find your profile and copy its Account ID.")
-                Text("3. Paste the ID into PSN Accounts or the Encrypt or Resign account field.")
+                Text("3. Tap Add to profile to save it to PSN Accounts, or copy the ID into the Encrypt or Resign account field.")
                 Text("If the catalogue has no Account ID, download a save belonging to that profile and decrypt it. The completed result shows its Account ID when available.")
             }
             Section("Find your ID on PS4") {
@@ -2843,6 +2844,7 @@ private struct HandoffDraft: Identifiable {
     @State private var confirmCancel = false
     @State private var ownerFilter = ""
     @State private var search = ""
+    @State private var accountEditor: AccountDraft?
 
     private var owners: [String] {
         Array(Set(model.downloadEntries.map(\.owner))).sorted()
@@ -2920,6 +2922,12 @@ private struct HandoffDraft: Identifiable {
                 .onChange(of: entryIDs) { _, ids in updateSelection(ids) }
         }
         .interactiveDismissDisabled(model.downloading)
+        .sheet(item:$accountEditor) { draft in
+            AccountEditorView(draft:draft,model:model,allowDownloadSession:true)
+        }
+        .onChange(of:privacyMode) { _, enabled in
+            if enabled {accountEditor=nil}
+        }
     }
 
     private var downloadList: some View {
@@ -2962,26 +2970,41 @@ private struct HandoffDraft: Identifiable {
     private var profileSection: some View {
         Section("PSN Profiles") {
             ForEach(Array(model.downloadProfiles.enumerated()),id:\.element.id) { index,profile in
-                HStack {
-                    VStack(alignment:.leading,spacing:4) {
-                        Text(privacyMode ? "User \(index+1)" : profile.name).font(.headline)
-                        if privacyMode {
-                            Text("Account ID hidden").font(.caption).foregroundStyle(.secondary)
-                        } else if let id=profile.accountID {
-                            Text(id).font(.system(.subheadline,design:.monospaced)).textSelection(.enabled)
-                        } else {
-                            Text("Account ID unavailable").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment:.leading,spacing:8) {
+                    HStack {
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(privacyMode ? "User \(index+1)" : profile.name).font(.headline)
+                            if privacyMode {
+                                Text("Account ID hidden").font(.caption).foregroundStyle(.secondary)
+                            } else if let id=profile.accountID {
+                                Text(id).font(.system(.subheadline,design:.monospaced)).textSelection(.enabled)
+                            } else {
+                                Text("Account ID unavailable").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        if !privacyMode,let id=profile.accountID {
+                            Button {
+                                UIPasteboard.general.setItems([[UTType.plainText.identifier:id]],options:[.localOnly:true])
+                            } label: {
+                                Image(systemName:"doc.on.doc")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Copy Account ID")
                         }
                     }
-                    Spacer()
                     if !privacyMode,let id=profile.accountID {
-                        Button {
-                            UIPasteboard.general.setItems([[UTType.plainText.identifier:id]],options:[.localOnly:true])
-                        } label: {
-                            Image(systemName:"doc.on.doc")
+                        if let existing=model.psnAccounts.accounts.first(where:{$0.accountID==id}) {
+                            Label("Saved as \(existing.name)",systemImage:"checkmark.circle.fill")
+                                .font(.caption).foregroundStyle(.green)
+                        } else {
+                            Button {
+                                accountEditor=AccountDraft(name:String(profile.name.prefix(80)),accountID:id)
+                            } label: {
+                                Label("Add to profile",systemImage:"person.crop.circle.badge.plus")
+                            }
+                            .buttonStyle(.borderless)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Copy Account ID")
                     }
                 }
             }
