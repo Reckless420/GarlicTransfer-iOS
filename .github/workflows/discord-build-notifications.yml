@@ -21,6 +21,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess, time, urllib.request, urllib.error
+          from datetime import datetime, timezone
 
           token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
           recipients = os.environ.get("DISCORD_USER_IDS", "").strip() or os.environ.get("LEGACY_DISCORD_USER_ID", "")
@@ -41,6 +42,11 @@ jobs:
           sha = run.get("head_sha", "")[:7]
           run_label = f'#{run["run_number"]} · attempt {attempt}'
           base = f"repos/{repo}/actions/runs/{rid}"
+          event_time = run.get("run_started_at") if event["action"] == "in_progress" else run.get("updated_at")
+          try:
+              timestamp = int(datetime.fromisoformat(event_time.replace("Z", "+00:00")).timestamp())
+          except (AttributeError, ValueError, TypeError):
+              timestamp = int(datetime.now(timezone.utc).timestamp())
 
           def gh(path, paginate=False, raw=False):
               args = ["gh", "api", path]
@@ -155,7 +161,7 @@ jobs:
           payload = {
               "embeds": [{
                   "title": title,
-                  "description": "GarlicTransfer iOS",
+                  "description": f"GarlicTransfer iOS\n<t:{timestamp}:f>",
                   "color": color,
                   "fields": fields,
                   "footer": {"text": f"Build run {run_label} · Commit {sha or 'Unknown'}"},

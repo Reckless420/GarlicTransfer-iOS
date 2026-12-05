@@ -41,6 +41,8 @@ struct Item: Codable, Identifiable {
     // The leader's local UUID identifies all members of one accepted remote job.
     var remoteBatchID: UUID?
     var completedAt: Date?
+    // Preserve completed resign batch identity separately from live remote jobs.
+    var completedRemoteBatchID: UUID?
 }
 @MainActor final class Model: ObservableObject {
     @Published var credentials = Keychain.load(origin:OnlineNetworkSettings.savedOrigin)
@@ -1698,6 +1700,7 @@ struct Item: Codable, Identifiable {
         for index in items.indices where ids.contains(items[index].id) {
             items[index].phase="done";items[index].completedAt=completed
             items[index].output=items[index].id.uuidString+"/result-resign.zip"
+            items[index].completedRemoteBatchID=leader.id
             items[index].remoteBatchID=nil
         }
         do {try persist()} catch {items=previous;throw error}
@@ -2770,10 +2773,15 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let accounts=model.psnAccounts.accounts
         func accountID(_ item:Item)->String? {
-            guard let id=item.ownerID?.lowercased(),AccountID.valid(id),id != "0000000000000000" else{return nil}
+            let value=item.operation == .resign ? item.account : item.ownerID
+            guard let id=value?.lowercased(),AccountID.valid(id),id != "0000000000000000" else{return nil}
             return id
         }
         let grouped=Dictionary(grouping:entries){item -> String in
+            if item.operation == .resign {
+                // The destination account owns the resigned result, not the original console user.
+                return accountID(item).map{"account:"+$0} ?? "unknown:"+item.id.uuidString
+            }
             let original=item.sourceResultID.flatMap{originals[$0]}
             if let original {
                 // Match the Originals user grouping. Reading a save's Account
@@ -2789,7 +2797,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             let original=sources.first(where:{$0.ownerName?.isEmpty==false}) ?? sources.first
             let account=items.compactMap{accountID($0)}.first
             let saved=account.flatMap{value in accounts.first(where:{$0.accountID.lowercased()==value})}
-            let name=original?.displayOwner ?? saved?.name ?? account ?? model.localized("Unknown user")
+            let name=(items.first?.operation == .resign ? nil : original?.displayOwner) ?? saved?.name ?? account ?? model.localized("Unknown user")
             return ResultOwnerGroup(id:id,name:name,entries:items)
         }.sorted{lhs,rhs in
             let order=lhs.name.localizedStandardCompare(rhs.name)
@@ -2799,6 +2807,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func resultDateGroups(_ entries:[Item])->[ResultDateGroup] {
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let grouped=Dictionary(grouping:entries){item -> String in
+            if item.operation == .resign {
+                if let batch=item.completedRemoteBatchID {return "remote:"+batch.uuidString}
+                // Older combined results share the exact persisted completion time.
+                if let batch=item.batchID,let date=item.completedAt {
+                    return batch.uuidString+":"+String(date.timeIntervalSinceReferenceDate)
+                }
+                return item.id.uuidString
+            }
             let original=item.sourceResultID.flatMap{originals[$0]}
             let selection=original.map{file in
                 file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
@@ -2816,20 +2832,20 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             return a==b ? lhs.id<rhs.id : a>b
         }
     }
-    private func resultOwnerKey(_ game:String,_ owner:String)->String {"result:decrypt:"+game+":owner:"+owner}
+    private func resultOwnerKey(_ game:String,_ owner:String)->String {"result:"+model.operation.rawValue+":"+game+":owner:"+owner}
     private func resultDateKey(_ game:String,_ owner:String,_ date:String)->String {resultOwnerKey(game,owner)+":date:"+date}
     private func resultExpansionKeys(_ game:String,entries:[Item])->[String] {
         resultOwnerGroups(entries).flatMap{owner in
             [resultOwnerKey(game,owner.id)]+resultDateGroups(owner.entries).map{resultDateKey(game,owner.id,$0.id)}
         }
     }
-    @ViewBuilder private func datedDecryptedRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
+    @ViewBuilder private func datedResultRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
         let visible=Set(group.entries.map(\.id))
         let owners=resultOwnerGroups(all)
         ForEach(Array(owners.enumerated()),id:\.element.id){index,owner in
             if owner.entries.contains(where:{visible.contains($0.id)}) {
                 DisclosureGroup(isExpanded:groupExpansion(resultOwnerKey(group.id,owner.id))) {
-                    decryptedOwnerDates(game:group,owner:owner,visible:visible)
+                    resultOwnerDates(game:group,owner:owner,visible:visible)
                 } label:{
                     VStack(alignment:.leading,spacing:3) {
                         if privacyMode {Text("User \(index+1)").font(.subheadline.weight(.semibold))}
@@ -2840,23 +2856,39 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
-    @ViewBuilder private func decryptedOwnerDates(game:SaveGameGroup<Item>,owner:ResultOwnerGroup,visible:Set<UUID>)->some View {
+    @ViewBuilder private func resultOwnerDates(game:SaveGameGroup<Item>,owner:ResultOwnerGroup,visible:Set<UUID>)->some View {
         ForEach(resultDateGroups(owner.entries)){session in
             let matching=session.entries.filter{visible.contains($0.id)}
             if !matching.isEmpty {
                 let ids=Set(session.entries.map(\.id))
                 DisclosureGroup(isExpanded:groupExpansion(resultDateKey(game.id,owner.id,session.id))) {
-                    Button("Encrypt all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
-                        .buttonStyle(.borderless).disabled(model.busy)
-                    Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
-                        Label("Export all",systemImage:"square.and.arrow.up.on.square")
-                    }.buttonStyle(.borderless).disabled(model.busy || model.publishingFiles)
+                    if model.operation == .decrypt {
+                        Button("Encrypt all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
+                            .buttonStyle(.borderless).disabled(model.busy)
+                        Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
+                            Label("Export all",systemImage:"square.and.arrow.up.on.square")
+                        }.buttonStyle(.borderless).disabled(model.busy || model.publishingFiles)
+                    } else {
+                        let urls=session.entries.compactMap{model.resultURL($0)}
+                        if !urls.isEmpty {
+                            ShareLink(items:urls){Label("Export all",systemImage:"square.and.arrow.up.on.square")}.buttonStyle(.borderless)
+                        }
+                    }
                     ForEach(matching){item in completedSaveRow(item)}
                 } label:{
                     VStack(alignment:.leading,spacing:3) {
                         if let date=session.date {Text(date.formatted(date:.abbreviated,time:.standard)).font(.subheadline.weight(.semibold))}
-                        else {Text("Decryption date unavailable").font(.subheadline.weight(.semibold))}
+                        else {Text(model.operation == .decrypt ? "Decryption date unavailable" : "Unknown date").font(.subheadline.weight(.semibold))}
                         (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                    .contextMenu {
+                        if model.operation == .resign {
+                            Button(role:.destructive){
+                                requestGroupDeletion(ids,title:game.title,scope:model.localized("Resign")+" "+model.localized("Completed results"))
+                            } label:{Label("Delete batch",systemImage:"trash")}
+                            .disabled(!model.canManageSaves)
+                        }
                     }
                 }
             }
@@ -2871,11 +2903,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         let all=Dictionary(uniqueKeysWithValues:resultGameGroups(search:"").map{($0.id,$0.entries)})
         if !groups.isEmpty {groupControls(groups.flatMap{group in
-            [prefix+group.id]+(model.operation == .decrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : [])
+            [prefix+group.id]+(model.operation != .encrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : [])
         })}
         ForEach(groups){group in
             DisclosureGroup(isExpanded:groupExpansion(prefix+group.id)) {
-                if model.operation == .decrypt {datedDecryptedRows(group,all:all[group.id] ?? group.entries)}
+                if model.operation != .encrypt {datedResultRows(group,all:all[group.id] ?? group.entries)}
                 else {ForEach(group.entries){item in completedSaveRow(item)}}
             } label:{
                 gameGroupLabel(group.title,id:group.id,count:group.entries.count)
@@ -2919,8 +2951,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(GarlicCore.Operation.allCases,id:\.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
                 }.pickerStyle(.segmented).disabled(model.busy)
                 if model.operation == .decrypt {Text("Decrypt encrypted images into editable save files.").font(.caption).foregroundStyle(.secondary)}
-                else if model.operation == .encrypt {Text("Encrypt decrypted saves for the selected account.").font(.caption).foregroundStyle(.secondary)}
-                else {Text("Resign encrypted saves without decrypting them first. For decrypted saves, use Encrypt.").font(.caption).foregroundStyle(.secondary)}
                 if model.operation != .decrypt {
                     Picker(selection:Binding<UUID?>(get:{ model.psnAccounts.selectedID },set:{ model.selectAccount($0) })) {
                         Text("Enter manually").tag(nil as UUID?)
