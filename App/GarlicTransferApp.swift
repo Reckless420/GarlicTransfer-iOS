@@ -2762,19 +2762,19 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Group {
                 Section {
-                    Link(destination:URL(string:"https://ko-fi.com/earthonion")!) {
-                        settingsRow("earthonion on Ko-fi",symbol:"heart.fill",external:true)
-                    }
                     Link(destination:URL(string:"https://garlicsaves.com/donate/priority")!) {
                         settingsRow("GarlicSaves priority queue",symbol:"bolt.fill",external:true)
+                    }
+                    Link(destination:URL(string:"https://github.com/earthonion/GarlicTransfer")!) {
+                        settingsRow("Original GarlicTransfer project",symbol:"chevron.left.forwardslash.chevron.right",external:true)
+                    }
+                    Link(destination:URL(string:"https://ko-fi.com/earthonion")!) {
+                        settingsRow("earthonion on Ko-fi",symbol:"heart.fill",external:true)
                     }
                 } header:{settingsHeader("Original project")}
                 Section {
                     Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!) {
                         settingsRow("GarlicTransfer iOS GitHub",symbol:"iphone",external:true)
-                    }
-                    Link(destination:URL(string:"https://github.com/earthonion/GarlicTransfer")!) {
-                        settingsRow("Original GarlicTransfer project",symbol:"chevron.left.forwardslash.chevron.right",external:true)
                     }
                     Link(destination:URL(string:"https://github.com/Rival99900/GarlicTransferEnhanced")!) {
                         settingsRow("GarlicTransfer Enhanced",symbol:"arrow.up.right",external:true)
