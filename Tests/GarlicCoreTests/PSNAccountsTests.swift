@@ -52,6 +52,14 @@ final class PSNAccountsTests: XCTestCase {
         XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA00003",source:"PPSA00001",index:index))
         XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA99999",source:"PPSA00001",index:index))
     }
+    func testRegionWarningsRequireConfirmationWithoutBlockingValidIDs() {
+        for match in [DestinationTitles.RegionMatch.review,.unverified,.differentGame] {
+            XCTAssertFalse(match.allowsConversion(confirmed:false))
+            XCTAssertTrue(match.allowsConversion(confirmed:true))
+        }
+        XCTAssertTrue(DestinationTitles.RegionMatch.matching.allowsConversion(confirmed:false))
+        XCTAssertFalse(DestinationTitles.RegionMatch.invalid.allowsConversion(confirmed:true))
+    }
     func testRegionConceptAndLocalizedNames() {
         let index=GameTitleIndex(tsv:"PPSA01547\tGrand Theft Auto VI\nPPSA29660\tグランド・セフト・オートVI\nPPSA00001\tDifferent Game\nPPSA00002\tGrand Theft Auto VI Soundtrack")
         let data=Data(#"{"PPSA01547":{"concept":"10000730","name":"Grand Theft Auto VI","locale":"en-GB"},"PPSA29660":{"concept":"10000730","name":"Grand Theft Auto VI","locale":"ja-JP"},"PPSA00001":{"concept":"99","name":"Different Game","locale":"en-US"},"PPSA00002":{"concept":"10000730","name":"Soundtrack","locale":"en-US"}}"#.utf8)

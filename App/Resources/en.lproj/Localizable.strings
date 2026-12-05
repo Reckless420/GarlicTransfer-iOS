@@ -681,3 +681,6 @@
 "Possible regional variant. Verify the game and destination ID." = "Possible regional variant. Verify the game and destination ID.";
 "I verified the destination title ID" = "I verified the destination title ID";
 "Catalogue could not verify this game. A matching destination sample is required." = "Catalogue could not verify this game. A matching destination sample is required.";
+"Title not verified by the catalogue. Double-check the destination ID." = "Title not verified by the catalogue. Double-check the destination ID.";
+"This title may be a different game or edition. Verify the destination before continuing." = "This title may be a different game or edition. Verify the destination before continuing.";
+"Choose a different regional title ID and verify any catalogue warning." = "Choose a different regional title ID and verify any catalogue warning.";

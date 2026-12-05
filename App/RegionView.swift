@@ -53,16 +53,8 @@ import GarlicCore
         guard let sourceInfo else{return .invalid}
         return GameTitles.regionMatch(normalized,source:sourceInfo.titleID)
     }
-    private var matchingSample:Bool {
-        useDestinationSample && sampleChoice != nil && loadedSample==sampleChoice && sampleInfo?.titleID==normalized
-    }
     private var validDestination:Bool {
-        switch destinationMatch {
-        case .matching:return true
-        case .review:return confirmedDestination
-        case .unverified:return confirmedDestination && matchingSample
-        case .invalid,.differentGame:return false
-        }
+        destinationMatch.allowsConversion(confirmed:confirmedDestination)
     }
     private var ready:Bool {
         guard let source,loadedSource==source,let sourceInfo,sourceInfo.titleID != normalized,
@@ -88,7 +80,7 @@ import GarlicCore
         let key=useDestinationSample ? selectedKey : nil
         guard !useDestinationSample || key != nil else{return}
         model.operation = .encrypt
-        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key,regionConfirmed:confirmedDestination,regionSampleTitle:matchingSample ? sampleInfo?.titleID : nil)
+        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key,regionConfirmed:confirmedDestination)
         onQueued()
     }
     var body:some View {
@@ -117,10 +109,11 @@ import GarlicCore
                             Text("Possible regional variant. Verify the game and destination ID.").font(.caption).foregroundStyle(.orange)
                             Toggle("I verified the destination title ID",isOn:$confirmedDestination)
                         case .unverified:
-                            Text("Catalogue could not verify this game. A matching destination sample is required.").font(.caption).foregroundStyle(.orange)
-                            if matchingSample {Toggle("I verified the destination title ID",isOn:$confirmedDestination)}
+                            Text("Title not verified by the catalogue. Double-check the destination ID.").font(.caption).foregroundStyle(.orange)
+                            Toggle("I verified the destination title ID",isOn:$confirmedDestination)
                         case .differentGame:
-                            Text("Choose a different known title ID for the same game.").font(.caption).foregroundStyle(.red)
+                            Text("This title may be a different game or edition. Verify the destination before continuing.").font(.caption).foregroundStyle(.orange)
+                            Toggle("I verified the destination title ID",isOn:$confirmedDestination)
                         case .invalid:
                             Text("Choose a different regional title ID.").font(.caption).foregroundStyle(.orange)
                         }
@@ -154,7 +147,7 @@ import GarlicCore
                     Text("Create a save in the destination game, download and decrypt it, then choose it here. The original save is not replaced.").font(.caption).foregroundStyle(.secondary)
                     DisclosureGroup("Advanced",isExpanded:$advanced) {
                         Button("Choose destination keystone") {importingZIP=false;importing=true}
-                            .disabled(destinationMatch == .invalid || destinationMatch == .differentGame || destinationMatch == .unverified)
+                            .disabled(destinationMatch == .invalid)
                         if manualKey != nil && manualKeyTitle==normalized {Label("Manual keystone selected",systemImage:"checkmark.circle.fill").foregroundStyle(.green)}
                         Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").font(.caption)
                     }

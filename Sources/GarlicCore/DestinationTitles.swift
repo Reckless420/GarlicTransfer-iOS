@@ -22,6 +22,13 @@ public enum DestinationTitles {
     }
     public enum RegionMatch:Equatable,Sendable {
         case invalid, differentGame, matching, review, unverified
+        public func allowsConversion(confirmed:Bool)->Bool {
+            switch self {
+            case .invalid:return false
+            case .matching:return true
+            case .differentGame,.review,.unverified:return confirmed
+            }
+        }
     }
     /// Store concepts may include bonus applications and editions. A matching
     /// concept is useful evidence but never proof of save compatibility.
@@ -38,7 +45,7 @@ public enum DestinationTitles {
         }
         if sameName {return .matching}
         // With incomplete metadata, don't infer that localized names refer
-        // to different games. The caller must require a destination sample.
+        // to different games. Ask the user to verify the destination ID.
         if sourceName != nil || destinationName != nil {return .unverified}
         return .unverified
     }

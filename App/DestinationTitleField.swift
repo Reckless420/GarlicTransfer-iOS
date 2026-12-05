@@ -36,7 +36,7 @@ import GarlicCore
     @State private var search=""
     private func allowed(_ ids:[String])->[String] {
         guard let sourceTitle else{return strictRelated ? [] : ids}
-        if showAll && !strictRelated {return ids}
+        if showAll {return strictRelated ? DestinationTitles.normalized(ids).filter{$0 != sourceTitle} : ids}
         if strictRelated {
             return DestinationTitles.normalized(ids).filter {
                 let match=GameTitles.regionMatch($0,source:sourceTitle)
@@ -53,7 +53,7 @@ import GarlicCore
         List {
             if sourceTitle != nil {
                 Section {
-                    if !strictRelated {Toggle("Show all games",isOn:$showAll)}
+                    Toggle("Show all games",isOn:$showAll)
                     Text("Matching game names are suggestions only. Verify the destination version.").font(.caption).foregroundStyle(.secondary)
                 }
             }

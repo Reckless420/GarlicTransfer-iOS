@@ -681,3 +681,6 @@
 "Possible regional variant. Verify the game and destination ID." = "可能是地区版本。请核实游戏及目标 ID。";
 "I verified the destination title ID" = "我已核实目标标题 ID";
 "Catalogue could not verify this game. A matching destination sample is required." = "目录无法验证此游戏。需要匹配的目标存档样本。";
+"Title not verified by the catalogue. Double-check the destination ID." = "目录未验证此标题。请仔细检查目标 ID。";
+"This title may be a different game or edition. Verify the destination before continuing." = "此标题可能属于其他游戏或版本。请在继续前核实目标。";
+"Choose a different regional title ID and verify any catalogue warning." = "请选择不同的地区标题 ID，并核实目录中的任何警告。";

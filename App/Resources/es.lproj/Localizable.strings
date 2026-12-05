@@ -681,3 +681,6 @@
 "Possible regional variant. Verify the game and destination ID." = "Posible variante regional. Verifica el juego y el ID de destino.";
 "I verified the destination title ID" = "He verificado el ID del título de destino";
 "Catalogue could not verify this game. A matching destination sample is required." = "El catálogo no pudo verificar este juego. Se requiere una partida de muestra del destino coincidente.";
+"Title not verified by the catalogue. Double-check the destination ID." = "El catálogo no ha verificado este título. Comprueba el ID de destino.";
+"This title may be a different game or edition. Verify the destination before continuing." = "Este título puede ser de otro juego o edición. Verifica el destino antes de continuar.";
+"Choose a different regional title ID and verify any catalogue warning." = "Elige otro ID de título regional y verifica cualquier advertencia del catálogo.";
