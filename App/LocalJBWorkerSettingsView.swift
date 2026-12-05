@@ -14,6 +14,9 @@ import GarlicCore
     @AppStorage("localJBWorkerManual") private var savedManual=false
     @State private var manualFirmware=""
     @State private var checks:[LocalJBPortResult]=[]
+    @State private var detailedChecks:[DiagnosticCheck]=[]
+    @State private var checkedAt:Date?
+    @Environment(\.openURL) private var openURL
     @State private var confirmDirect=false
     @State private var draft=""
     @State private var manualIP=""
@@ -65,20 +68,33 @@ import GarlicCore
                 }
                 Text("This selection is independent of your regular transfer PS5.").font(.caption).foregroundStyle(.secondary)
             }
-            Section("Local worker") {
-                Button("Test worker connection"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
+            Section("Local JB Worker diagnostics") {
+                Text("Read-only checks. No helper is deployed and no save data is sent.").font(.caption).foregroundStyle(.secondary)
+                if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
+                Button("Run all JB diagnostics"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
+                ForEach(detailedChecks){check in DiagnosticCheckRow(check:check)}
+                if checks.isEmpty {
+                    Text("TCP \(loaderPort) · Payload listener")
+                    Text("TCP 9022 · Local Oracle")
+                    Text("TCP 9023 · Local worker")
+                    Text("TCP 9024 · Helper shutdown")
+                }
                 ForEach(checks){check in
                     VStack(alignment:.leading,spacing:4){
                         Label("\(check.service) · TCP \(check.port)",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
                         Text(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if !checks.isEmpty {
+                if !checks.isEmpty || !detailedChecks.isEmpty {
                     ShareLink(item:diagnosticReport){Label("Share worker diagnostics",systemImage:"square.and.arrow.up")}
                     Button("Copy diagnostic report"){UIPasteboard.general.string=diagnosticReport}
                 }
                 if running {ProgressView()}
                 if !message.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).font(.caption).foregroundStyle(.secondary)}
+                Button("Open iOS app settings"){if let url=URL(string:UIApplication.openSettingsURLString){openURL(url)}}
+                Text("A successful response confirms network access; missing replies do not prove permission was denied. Oracle and shutdown TCP checks do not execute operations.").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Local worker controls") {
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
                 Stepper("Payload port: \(loaderPort)",value:$loaderPort,in:1...65535).disabled(blocked)
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(model.busy || running)
@@ -98,13 +114,13 @@ import GarlicCore
         .onChange(of:savedFirmware){_,_ in model.localConfigurationChanged()}
         .onChange(of:limit){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedManual){_,_ in model.localConfigurationChanged()}
-        .onChange(of:loaderPort){_,_ in checks=[];model.localConfigurationChanged()}
+        .onChange(of:loaderPort){_,_ in checks=[];detailedChecks=[];checkedAt=nil;model.localConfigurationChanged()}
     }
-    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[]}
+    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil}
     private func scan(){
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         let cached=savedIP
-        running=true;results=[];checks=[];message=""
+        running=true;results=[];checks=[];detailedChecks=[];checkedAt=nil;message=""
         Task {
             defer{running=false}
             do {
@@ -114,9 +130,11 @@ import GarlicCore
         }
     }
     private var diagnosticReport:String {
-        if privacyMode {return "Diagnostic details hidden in Privacy Mode."}
-        return (["GarlicTransfer local JB diagnostics","No payload sent. TCP reachability is not proof of jailbreak support."] +
-          checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+$0.detail}).joined(separator:"\n")
+        let header=["GarlicTransfer local JB diagnostics","Build: "+AppBuild.display,"iOS "+UIDevice.current.systemVersion,
+                    "Checked: "+(checkedAt?.formatted(date:.abbreviated,time:.standard) ?? "Not run"),
+                    "No payload sent. TCP reachability is not proof of jailbreak support."]
+        return (header + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
+          checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+(privacyMode ? ($0.passed ? "Reachable" : "Not verified") : $0.detail)}).joined(separator:"\n")
     }
     private func direct(){
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -130,11 +148,53 @@ import GarlicCore
     private func runChecks(ip:String,firmware:String?){
         guard let port=UInt16(exactly:loaderPort),port>0 else{message="Invalid payload port.";return}
         let deploy=autoDeploy
-        running=true;checks=[];message=""
+        let enteredFirmware=firmware ?? (manualFirmware.isEmpty ? savedFirmware : manualFirmware)
+        let maximum=limit
+        let selectedHost=savedHostID
+        let selectedIP=savedIP
+        running=true;checks=[];detailedChecks=[];message=""
         Task {
-            defer{running=false}
+            defer{running=false;checkedAt=Date()}
+            let result=await Task.detached(priority:.userInitiated){ () -> ([DiagnosticCheck],[LocalJBPortResult]) in
+                var rows:[DiagnosticCheck]=[]
+                let helper=LocalJBSession.bundledHelperStatus()
+                rows.append(.init(title:"Bundled helper",state:helper.0 ? "Pass" : "Fail",detail:helper.1))
+                rows.append(.init(title:"Auto-deploy",state:"Info",detail:deploy ? "Enabled" : "Disabled"))
+                let entered=JBFirmware(enteredFirmware)
+                rows.append(.init(title:"Entered firmware eligibility",state:entered == nil ? "Not tested" : (JBFirmware.eligible(enteredFirmware,limit:maximum) ? "Pass" : "Fail"),detail:(entered?.description ?? "Not provided")+" / maximum "+maximum+" (user input; not proof of JB support)"))
+                do {
+                    let (local,mask)=try LANDiscovery.wifi()
+                    rows.append(.init(title:"Private IPv4 Wi-Fi",state:"Pass",detail:"Supported local Wi-Fi interface available."))
+                    guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else{
+                        rows.append(.init(title:"PS5 address / subnet",state:"Fail",detail:"Enter a different private IPv4 address on the same subnet."))
+                        return (rows,[])
+                    }
+                    rows.append(.init(title:"PS5 address / subnet",state:"Pass",detail:"Address is on the supported local subnet; reachability not yet verified."))
+                }catch{
+                    rows.append(.init(title:"Private IPv4 Wi-Fi",state:"Fail",detail:"No supported private Wi-Fi interface."))
+                    return (rows,[])
+                }
+                var sonyReply=false
+                do{
+                    let found=try LANDiscovery.scan(manualIP:ip,cachedIP:nil,responseWindow:6)
+                    if let console=found.first{
+                        sonyReply=true
+                        rows.append(.init(title:"Sony UDP discovery",state:"Pass",detail:"PS5 response received."))
+                        rows.append(.init(title:"Reported firmware",state:JBFirmware.eligible(console.info.firmware,limit:maximum) ? "Pass" : "Fail",detail:(JBFirmware(console.info.firmware)?.description ?? "Unrecognized")+" / maximum "+maximum))
+                        if ip==selectedIP && !selectedHost.isEmpty {
+                            let match=console.info.hostID.caseInsensitiveCompare(selectedHost) == .orderedSame
+                            rows.append(.init(title:"Saved console identity",state:match ? "Pass" : "Fail",detail:match ? "Matches saved console" : "Console identity changed; select it again."))
+                        }
+                    }else{rows.append(.init(title:"Sony UDP discovery",state:"Warning",detail:"No response; direct IP can still work."))}
+                }catch{rows.append(.init(title:"Sony UDP discovery",state:"Warning",detail:"Discovery failed; check Local Network permission."))}
+                let ports=(try? LocalJBSession.diagnostics(ip:ip,loaderPort:port)) ?? []
+                let network=sonyReply || ports.contains{$0.passed}
+                rows.append(.init(title:"Local Network access / reachability",state:network ? "Pass" : "Warning",detail:network ? "At least one PS5 service responded." : "No verified response. Check iOS Local Network permission, IP, PS5 state and router isolation. Permission itself cannot be read directly."))
+                if ports.isEmpty{rows.append(.init(title:"Worker port checks",state:"Not tested",detail:"Network prerequisites changed or connection checks could not start."))}
+                return (rows,ports)
+            }.value
+            detailedChecks=result.0;checks=result.1
             do {
-                checks=try await Task.detached(priority:.userInitiated){try LocalJBSession.diagnostics(ip:ip,loaderPort:port)}.value
                 let worker=checks.contains{$0.service=="Local worker" && $0.passed}
                 let listener=checks.contains{$0.service=="Payload listener" && $0.passed}
                 if let firmware,worker || (deploy && listener){
@@ -143,7 +203,7 @@ import GarlicCore
                 if worker {message="Compatible helper detected."}
                 else if listener {message=deploy ? "Payload listener reachable. Start local helper to verify compatibility." : "Payload listener reachable. Enable automatic deployment or start the compatible helper manually."}
                 else {message="No compatible worker or payload listener detected. Check the IP, local network access and PS5 listener."}
-            } catch{message="Worker test failed: "+error.localizedDescription}
+            }
         }
     }
 }

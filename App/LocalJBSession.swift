@@ -34,6 +34,19 @@ struct LocalJBPortResult:Identifiable,Sendable {
     var id:String {"\(port)-\(service)"}
 }
 final class LocalJBSession:@unchecked Sendable {
+    static func bundledHelperStatus() -> (Bool,String) {
+        do {
+            _ = try bundledHelperBytes()
+            return (true,"Bundled helper size and SHA-256 match")
+        } catch {return (false,error.localizedDescription)}
+    }
+    private static func bundledHelperBytes() throws -> Data {
+        guard let url=Bundle.main.url(forResource:"garlic-local-worker",withExtension:"elf") else{throw WorkerError.invalid("Local helper is missing from this build.")}
+        let bytes=try Data(contentsOf:url)
+        let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
+        guard bytes.count==230672,hash=="69d553d2c24a9152bfed9e7dcdb843c85ff63748043f7f60aaf5b41e08740f4d" else{throw WorkerError.invalid("Local helper checksum mismatch.")}
+        return bytes
+    }
     static func diagnostics(ip:String,loaderPort:UInt16)throws->[LocalJBPortResult] {
         let (local,mask)=try LANDiscovery.wifi()
         guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else {
@@ -47,8 +60,9 @@ final class LocalJBSession:@unchecked Sendable {
                 let fd=try session.connect(port,deadline:end)
                 defer {Darwin.close(fd)}
                 if service=="Local worker" {
-                    _=try session.greeting(fd,deadline:end)
-                    return LocalJBPortResult(port:port,service:service,passed:true,detail:"Compatible helper detected")
+                    let hello=try session.greeting(fd,deadline:end)
+                    let caps=(hello["capabilities"] as? [String] ?? []).filter{$0.utf8.count<=48 && $0.utf8.allSatisfy{(48...57).contains($0)||(65...90).contains($0)||(97...122).contains($0)||$0==95||$0==45}}.prefix(12).joined(separator:", ")
+                    return LocalJBPortResult(port:port,service:service,passed:true,detail:"garlic-local-v1 / ps5; capabilities: "+(caps.isEmpty ? "none advertised" : caps))
                 }
                 return LocalJBPortResult(port:port,service:service,passed:true,detail:"TCP reachable (service identity not verified)")
             } catch {
@@ -133,10 +147,7 @@ final class LocalJBSession:@unchecked Sendable {
     }
     private func deploy()throws {
         guard configuration.autoDeploy else{throw WorkerError.invalid("Start the PS5 helper manually or enable automatic deployment.")}
-        guard let url=Bundle.main.url(forResource:"garlic-local-worker",withExtension:"elf") else{throw WorkerError.invalid("Local helper is missing from this build.")}
-        let bytes=try Data(contentsOf:url)
-        let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
-        guard bytes.count==230672,hash=="69d553d2c24a9152bfed9e7dcdb843c85ff63748043f7f60aaf5b41e08740f4d" else{throw WorkerError.invalid("Local helper checksum mismatch.")}
+        let bytes=try Self.bundledHelperBytes()
         let fd=try connect(configuration.loaderPort,deadline:Date().addingTimeInterval(5))
         defer{Darwin.close(fd)}
         try NativePairing.send(fd,data:bytes,deadline:Date().addingTimeInterval(30))

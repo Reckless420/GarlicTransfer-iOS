@@ -2189,7 +2189,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ObservedObject var model: Model
     @ObservedObject private var updates=UpdateMonitor.shared
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,support}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,diagnostics,language,background,files,experimental,support}
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
@@ -3214,6 +3214,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.network) {
                     settingsRow("Networking",symbol:"network")
                 }
+                NavigationLink(value:SettingsPage.diagnostics) {
+                    settingsRow("Diagnostics",symbol:"stethoscope")
+                }
                 NavigationLink(value:SettingsPage.language) {
                     settingsRow("Language",symbol:"globe")
                 }
@@ -3250,6 +3253,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .accounts: accountSettings
         case .appearance: appearanceSettings
         case .network: networkSettings
+        case .diagnostics: NetworkDiagnosticsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         case .background: backgroundSettings
         case .files: filesSettings
@@ -3511,7 +3515,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 OnlineProxyView(model:model)
             }
             Section("Diagnostics") {
-                NavigationLink {NetworkDiagnosticsView()} label:{Label("Network Diagnostics",systemImage:"network")}
+                NavigationLink(value:SettingsPage.diagnostics) label:{Label("Network Diagnostics",systemImage:"network")}
                     .disabled(model.busy)
                 Text("Run socket and port diagnostics only when you are not transferring files.").font(.caption).foregroundStyle(.secondary)
             }
