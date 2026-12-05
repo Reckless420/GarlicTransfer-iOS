@@ -32,7 +32,7 @@ public enum GameCoverCatalog {
         public var fallbackCover:URL? {cover.flatMap(GameCoverIndex.trustedURL)}
     }
     public static func decode(_ data:Data)->[String:Title] {
-        guard data.count<=4*1024*1024,let values=try? JSONDecoder().decode([String:Title].self,from:data) else{return [:]}
+        guard data.count<=8*1024*1024,let values=try? JSONDecoder().decode([String:Title].self,from:data) else{return [:]}
         return values.filter {id,title in
             SaveGameGrouping.titleID(id)==id &&
             title.concept.range(of:"^[0-9]{1,15}$",options:.regularExpression) != nil &&
