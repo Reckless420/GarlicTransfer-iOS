@@ -1,0 +1,180 @@
+name: GarlicBuild Discord notifications
+on:
+  workflow_run:
+    workflows: ["Build GarlicTransfer iOS"]
+    types: [in_progress, completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send private build updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_USER_IDS: ${{ secrets.DISCORD_USER_IDS }}
+          LEGACY_DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, time, urllib.request, urllib.error
+
+          token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
+          recipients = os.environ.get("DISCORD_USER_IDS", "").strip() or os.environ.get("LEGACY_DISCORD_USER_ID", "")
+          ids = list(dict.fromkeys(re.split(r"[\s,]+", recipients.strip())))
+          ids = [i for i in ids if re.fullmatch(r"[0-9]{17,20}", i)]
+          if not token or not ids:
+              print("::notice::Discord notifications are not configured.")
+              raise SystemExit(0)
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              event = json.load(f)
+          run = event["workflow_run"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          rid = run["id"]
+          attempt = run.get("run_attempt", 1)
+          url = run["html_url"]
+          branch = run.get("head_branch", "main")
+          sha = run.get("head_sha", "")[:7]
+          run_label = f'#{run["run_number"]} · attempt {attempt}'
+          base = f"repos/{repo}/actions/runs/{rid}"
+
+          def gh(path, paginate=False, raw=False):
+              args = ["gh", "api", path]
+              if paginate:
+                  args += ["--paginate", "--slurp"]
+              try:
+                  p = subprocess.run(args, capture_output=True, timeout=25)
+                  if p.returncode:
+                      return None
+                  data = p.stdout.decode("utf-8", errors="replace")
+                  return data if raw else json.loads(data)
+              except (subprocess.SubprocessError, ValueError, OSError):
+                  return None
+
+          def scrub(text):
+              # GitHub masks registered secrets in its logs. Also redact common
+              # credential formats and suppress lines that look like secret assignments.
+              for secret in (token, os.environ.get("GH_TOKEN", "")):
+                  if secret:
+                      text = text.replace(secret, "[redacted]")
+              text = re.sub(r"(?i)\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]+", "[redacted]", text)
+              text = re.sub(r"(?i)(?:https?://)?(?:discord(?:app)?\.com/api/webhooks/)[^\s]+", "[redacted webhook]", text)
+              text = re.sub(r"(?i)\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{20,}\b", "[redacted]", text)
+              text = re.sub(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9+/=_\-.]+", "[redacted authorization]", text)
+              text = re.sub(r"(?i)(?:https?://)[^\s/@]+:[^\s/@]+@", "[redacted credentials]@", text)
+              text = re.sub(r"(?i)(?:[?&](?:token|key|signature|sig|password|secret)=)[^\s&]+", "[redacted query]", text)
+              return text.replace(chr(96), "'")
+
+          def error_excerpt(job):
+              raw = gh(f'repos/{repo}/actions/jobs/{job["id"]}/logs', raw=True)
+              if not raw:
+                  return "Error details unavailable; open the job log."
+              lines = []
+              for line in raw.splitlines():
+                  line = re.sub(r"^\d{4}-\d{2}-\d{2}T\S+\s+", "", line)
+                  line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line)
+                  if not re.search(r"(?i)(?:##\[error\]|(?:^|\s)(?:fatal )?error\s*:|assertion failed|test case .* failed|fatal:|xcodebuild: error|gh: |process completed with exit code)", line):
+                      continue
+                  if re.search(r"(?i)(?:token|password|secret|authorization|api[_-]?key|credential)\s*[:=]", line):
+                      continue
+                  line = scrub(line.replace("##[error]", "").strip())
+                  if line and line not in lines:
+                      lines.append(line[:350])
+              if not lines:
+                  return "No explicit error line found; open the job log."
+              # Preserve the first actionable error and the final failure summary.
+              return "\n".join(lines[:4] + (lines[-2:] if len(lines) > 4 else []))[:900]
+
+          fields = [
+              {"name": "Build run", "value": run_label, "inline": True},
+              {"name": "Branch", "value": branch[:100], "inline": True},
+              {"name": "Commit", "value": sha or "Unknown", "inline": True},
+          ]
+          status = run.get("conclusion")
+          title, color = "🔵 Build started", 0x3498DB
+          if event["action"] == "completed":
+              title, color = {
+                  "success": ("🟢 Build successful", 0x23A559),
+                  "failure": ("🔴 Build failed", 0xED4245),
+                  "cancelled": ("⚪ Build cancelled", 0x747F8D),
+                  "timed_out": ("🔴 Build timed out", 0xED4245),
+              }.get(status, (f"Build {status or 'finished'}", 0x747F8D))
+              pages = gh(f"{base}/attempts/{attempt}/jobs?per_page=100", paginate=True) or []
+              jobs = [j for page in pages for j in page.get("jobs", [])]
+              failed = [j for j in jobs if j.get("conclusion") in ("failure", "timed_out", "action_required")]
+              for job in failed[:3]:
+                  steps = [s["name"] for s in job.get("steps", []) if s.get("conclusion") in ("failure", "timed_out")]
+                  name = scrub(job["name"])
+                  step = scrub(", ".join(steps) or "Runner or job setup")
+                  fields.append({"name": f"Failed: {name}"[:256], "value": f'{step[:250]}\n[Full job log]({job["html_url"]})', "inline": False})
+                  excerpt = error_excerpt(job)
+                  fields.append({"name": "Error message", "value": excerpt[:950], "inline": False})
+              if status == "failure" and not failed:
+                  fields.append({"name": "Error details", "value": "Job information unavailable. Open the Actions run for the full log.", "inline": False})
+              build_ok = any(j.get("name") == "build" and j.get("conclusion") == "success" for j in jobs)
+              if status == "success" or build_ok:
+                  artifacts = gh(f"{base}/artifacts?per_page=100") or {}
+                  available = [a for a in artifacts.get("artifacts", []) if not a.get("expired") and a.get("name", "").startswith("GarlicTransfer-iOS-")]
+                  raw = next((a for a in available if a["name"].endswith(".ipa")), None)
+                  artifact = raw or next(iter(available), None)
+                  if artifact:
+                      link = f'https://github.com/{repo}/actions/runs/{rid}/artifacts/{artifact["id"]}'
+                      fields.append({"name": "IPA", "value": f'[{artifact["name"]}]({link})\nGitHub sign-in may be required.', "inline": False})
+              if status == "success" and any(j.get("name") == "ipa-release" and j.get("conclusion") == "success" for j in jobs):
+                  releases = gh(f"repos/{repo}/releases?per_page=30") or []
+                  release = next((r for r in releases if not r.get("draft") and re.search(rf"Actions run: {rid}\b", r.get("body") or "")), None)
+                  if release:
+                      pre = release.get("prerelease")
+                      title, color = ("🟡 Prerelease published", 0xF0B232) if pre else ("🟣 Stable release published", 0x9B59B6)
+                      fields.append({"name": "Public release", "value": f'[{release["tag_name"]}]({release["html_url"]})', "inline": False})
+                      asset = next((a for a in release.get("assets", []) if a["name"].endswith(".ipa")), None)
+                      if asset:
+                          fields.append({"name": "Public IPA", "value": f'[Download {asset["name"]}]({asset["browser_download_url"]})', "inline": False})
+                  else:
+                      title, color = "🟣 Public release published", 0x9B59B6
+                      fields.append({"name": "Release", "value": f'[View releases](https://github.com/{repo}/releases)', "inline": False})
+          payload = {
+              "embeds": [{"title": title, "description": "GarlicTransfer iOS", "url": url, "color": color, "fields": fields, "footer": {"text": "GarlicBuild · GitHub Actions"}}],
+              "allowed_mentions": {"parse": []},
+          }
+
+          def discord(path, body):
+              req = urllib.request.Request(
+                  "https://discord.com/api/v10/" + path,
+                  data=json.dumps(body).encode(),
+                  headers={"Authorization": "Bot " + token, "Content-Type": "application/json", "User-Agent": "DiscordBot (https://github.com/" + repo + ", 1.0)"},
+                  method="POST",
+              )
+              for n in range(3):
+                  try:
+                      with urllib.request.urlopen(req, timeout=15) as response:
+                          return json.load(response)
+                  except urllib.error.HTTPError as e:
+                      if e.code == 429 and n < 2:
+                          try:
+                              delay = float(json.load(e).get("retry_after", 1))
+                          except (ValueError, TypeError):
+                              delay = 1
+                          if delay <= 15:
+                              time.sleep(max(0.5, delay))
+                              continue
+                      raise RuntimeError(f"Discord HTTP {e.code}") from None
+                  except (OSError, ValueError):
+                      raise RuntimeError("Discord connection or response error") from None
+
+          sent = 0
+          for i, recipient in enumerate(ids, 1):
+              try:
+                  channel = discord("users/@me/channels", {"recipient_id": recipient})
+                  discord("channels/" + channel["id"] + "/messages", payload)
+                  sent += 1
+              except (RuntimeError, KeyError, TypeError) as e:
+                  print(f"::warning::Could not DM recipient #{i}: {e}")
+          print(f"Discord notifications delivered: {sent}/{len(ids)}")
+          if sent != len(ids):
+              raise SystemExit(1)
+          PY
