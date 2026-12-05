@@ -633,3 +633,13 @@
 "Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected." = "Supprime automatiquement les journaux d’activité de plus de trois heures ou conserve-les jusqu’à leur suppression manuelle. L’historique des envois et les sauvegardes ne sont pas affectés.";
 
 "Up to date · Dev Build" = "À jour · Dev Build";
+
+"Jobs in last 7 days" = "Tâches des 7 derniers jours";
+"Weekly active users" = "Utilisateurs actifs hebdomadaires";
+"Completed jobs" = "Tâches terminées";
+"Failed jobs" = "Tâches échouées";
+"API statistics" = "Statistiques de l’API";
+"Historical activity is not included in the current API." = "L’API actuelle ne fournit pas l’historique d’activité.";
+"Retired notice" = "Avis de retrait";
+"Save swap" = "Échange de sauvegardes";
+"Quick Codes" = "Codes rapides";

@@ -633,3 +633,13 @@
 "Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected." = "自动删除超过三小时的活动日志，或保留至手动清除。上传历史和存档不受影响。";
 
 "Up to date · Dev Build" = "已是最新 · 开发版";
+
+"Jobs in last 7 days" = "过去 7 天的任务";
+"Weekly active users" = "每周活跃用户";
+"Completed jobs" = "已完成任务";
+"Failed jobs" = "失败任务";
+"API statistics" = "API 统计";
+"Historical activity is not included in the current API." = "当前 API 不包含历史活动数据。";
+"Retired notice" = "停用通知";
+"Save swap" = "存档交换";
+"Quick Codes" = "快捷代码";

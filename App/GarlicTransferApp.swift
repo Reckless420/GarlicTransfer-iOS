@@ -2556,7 +2556,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .environment(\.defaultMinListRowHeight,44)
         .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         .navigationTitle(model.localized("Settings"))
-        .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard()}
+        .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
             Button("Bug Report") {openFeedback(bug:true)}
             Button("Other") {openFeedback(bug:false)}

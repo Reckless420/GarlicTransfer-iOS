@@ -633,3 +633,13 @@
 "Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected." = "Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected.";
 
 "Up to date · Dev Build" = "Up to date · Dev Build";
+
+"Jobs in last 7 days" = "Jobs in last 7 days";
+"Weekly active users" = "Weekly active users";
+"Completed jobs" = "Completed jobs";
+"Failed jobs" = "Failed jobs";
+"API statistics" = "API statistics";
+"Historical activity is not included in the current API." = "Historical activity is not included in the current API.";
+"Retired notice" = "Retired notice";
+"Save swap" = "Save swap";
+"Quick Codes" = "Quick Codes";

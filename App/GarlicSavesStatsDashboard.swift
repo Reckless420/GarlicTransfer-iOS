@@ -4,16 +4,16 @@ import GarlicCore
 
 @MainActor private final class GarlicStatsStore:ObservableObject {
     static let shared=GarlicStatsStore()
-    private static let cacheKey="garlic.stats.snapshot.v1"
-    private static let attemptKey="garlic.stats.lastAttempt.v1"
-    private let url=URL(string:"https://garlicsaves.com/stats")!
+    private static let cacheKey="garlic.stats.api.snapshot.v2"
+    private static let attemptKey="garlic.stats.api.lastAttempt.v2"
+    private let url=URL(string:"https://garlicsaves.com/api/v1/stats")!
     @Published private(set) var snapshot:GarlicStatsSnapshot?
     @Published private(set) var loading=false
     @Published private(set) var unavailable=false
     private var lastAttempt:Date?
     private init(){
         if let data=UserDefaults.standard.data(forKey:Self.cacheKey) {
-            snapshot=try? JSONDecoder().decode(GarlicStatsSnapshot.self,from:data)
+            snapshot=try? GarlicStatsSnapshot.parse(data)
         }
         lastAttempt=UserDefaults.standard.object(forKey:Self.attemptKey) as? Date
     }
@@ -42,11 +42,11 @@ import GarlicCore
             guard let http=response as? HTTPURLResponse,http.statusCode==200,
                   http.url?.scheme=="https",
                   ["garlicsaves.com","www.garlicsaves.com"].contains(http.url?.host?.lowercased() ?? ""),
-                  http.url?.path=="/stats" || http.url?.path=="/stats/",
-                  data.count<=2*1024*1024,let html=String(data:data,encoding:.utf8) else{
+                  http.url?.path=="/api/v1/stats" || http.url?.path=="/api/v1/stats/",
+                  data.count<=2*1024*1024 else{
                 unavailable=true;return
             }
-            let result=try await Task.detached(priority:.utility){try GarlicStatsSnapshot.parse(html)}.value
+            let result=try await Task.detached(priority:.utility){try GarlicStatsSnapshot.parse(data)}.value
             try Task.checkCancellation()
             snapshot=result
             if let encoded=try? JSONEncoder().encode(result){UserDefaults.standard.set(encoded,forKey:Self.cacheKey)}
@@ -55,49 +55,82 @@ import GarlicCore
 }
 
 @MainActor struct GarlicSavesStatsDashboard:View {
+    let accent:Color
+    let surface:Color
+    let background:Color
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject private var store=GarlicStatsStore.shared
-    @State private var showHistory=false
     @State private var now=Date()
     private let timer=Timer.publish(every:15,on:.main,in:.common).autoconnect()
-    private let columns=[GridItem(.adaptive(minimum:100),spacing:8)]
+    private var columns:[GridItem] {
+        Array(repeating:GridItem(.flexible(),spacing:8),count:dynamicTypeSize.isAccessibilitySize ? 1 : 3)
+    }
+    private struct Metric:Identifiable {
+        let label:String
+        let value:String
+        let icon:String
+        var id:String {label}
+    }
+    private func metrics(_ s:GarlicStatsSnapshot)->[Metric] {
+        [
+            .init(label:"Queued",value:s.queued.formatted(),icon:"square.stack"),
+            .init(label:"Workers online",value:s.workersOnline.formatted(),icon:"cpu"),
+            .init(label:"Total users",value:s.totalUsers.formatted(),icon:"person.2"),
+            .init(label:"Online now",value:s.onlineNow.formatted(),icon:"waveform.path"),
+            .init(label:"Users / day",value:s.usersPerDay.formatted(.number.precision(.fractionLength(1))),icon:"person.crop.circle"),
+            .init(label:"Jobs in last 7 days",value:s.weeklyJobs.formatted(),icon:"calendar"),
+            .init(label:"Saves / min",value:s.stats.spm.formatted(.number.precision(.fractionLength(1))),icon:"bolt.fill"),
+            .init(label:"Success rate",value:s.stats.rate,icon:"checkmark.shield"),
+            .init(label:"Total jobs",value:s.stats.total.formatted(),icon:"externaldrive"),
+            .init(label:"Weekly active users",value:s.wau.formatted(),icon:"person.2.wave.2"),
+            .init(label:"Completed jobs",value:s.stats.done.formatted(),icon:"checkmark.circle"),
+            .init(label:"Failed jobs",value:s.stats.failed.formatted(),icon:"exclamationmark.circle")
+        ]
+    }
+    private func operationLabel(_ operation:String)->String {
+        switch operation {
+        case "ppr_derive":return "PPR Derive"
+        case "decrypt":return "Decrypt"
+        case "encrypt":return "Encrypt"
+        case "resign":return "Resign"
+        case "convert":return "Convert"
+        case "createsave":return "Create Save"
+        case "reregion":return "ReRegion"
+        case "retired_notice":return "Retired notice"
+        case "save-swap":return "Save swap"
+        case "quickcodes":return "Quick Codes"
+        default:return operation
+        }
+    }
+    private var panelShape:RoundedRectangle {RoundedRectangle(cornerRadius:14)}
     var body:some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
-                    if let snapshot=store.snapshot {
-                        LazyVGrid(columns:columns,spacing:8) {
-                            ForEach(GarlicStatsSnapshot.Metric.allCases,id:\.rawValue){metric in
-                                VStack(alignment:.leading,spacing:5) {
-                                    Text(snapshot.value(metric) ?? "—").font(.headline.monospacedDigit()).foregroundStyle(Color.accentColor)
-                                        .minimumScaleFactor(0.65).lineLimit(1)
-                                    Text(LocalizedStringKey(metric.rawValue)).font(.caption).foregroundStyle(.secondary)
-                                }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
-                                    .background(.thinMaterial,in:RoundedRectangle(cornerRadius:12))
-                            }
-                        }
-                        LabeledContent("Last checked") {Text(snapshot.fetchedAt,style:.relative)}
-                            .font(.caption).foregroundStyle(.secondary)
-                        if now.timeIntervalSince(snapshot.fetchedAt)>=300 {
+                    if let s=store.snapshot {
+                        HStack {
+                            Label(store.unavailable ? "Cached statistics" : "API statistics",systemImage:store.unavailable ? "clock" : "chart.bar.xaxis").foregroundStyle(accent)
+                            Spacer()
+                            Text(s.updatedAt,style:.relative)
+                        }.font(.caption).foregroundStyle(.secondary)
+                        if now.timeIntervalSince(s.updatedAt)>=300 {
                             Label("Cached statistics",systemImage:"clock").font(.caption).foregroundStyle(.secondary)
                         }
-                        if !snapshot.operations.isEmpty {
-                            Text("Jobs by operation").font(.headline)
-                            Chart(Array(snapshot.operations.sorted{$0.total>$1.total}.prefix(10))) {op in
-                                BarMark(x:.value("Total jobs",op.total),y:.value("Operation",op.name))
-                                    .foregroundStyle(Color.accentColor)
-                            }.frame(height:CGFloat(min(10,snapshot.operations.count))*34+38)
-                            Text("Stats by operation").font(.headline)
-                            ForEach(snapshot.operations){op in
-                                VStack(alignment:.leading,spacing:4) {
-                                    HStack {Text(op.name);Spacer();Text(op.total,format:.number).monospacedDigit()}
-                                    HStack {
-                                        Text("Done: \(op.done.formatted())")
-                                        Spacer()
-                                        Text("Failed: \(op.failed.formatted())")
-                                    }.font(.caption).foregroundStyle(.secondary)
-                                }.padding(10).background(.thinMaterial,in:RoundedRectangle(cornerRadius:9))
+                        LazyVGrid(columns:columns,spacing:8) {
+                            ForEach(metrics(s)){metric in
+                                VStack(alignment:.leading,spacing:6) {
+                                    Image(systemName:metric.icon).font(.caption).foregroundStyle(accent).accessibilityHidden(true)
+                                    Text(metric.value).font(.headline.monospacedDigit()).foregroundStyle(accent)
+                                        .minimumScaleFactor(0.6).lineLimit(1)
+                                    Text(LocalizedStringKey(metric.label)).font(.caption).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal:false,vertical:true)
+                                }.frame(maxWidth:.infinity,minHeight:88,alignment:.leading)
+                                    .padding(10).background(surface,in:panelShape).accessibilityElement(children:.combine)
                             }
+                        }
+                        if !s.opStats.isEmpty {
+                            operationPanel(s)
                         }
                     } else if store.loading {
                         ProgressView("Loading statistics…").frame(maxWidth:.infinity).padding()
@@ -108,20 +141,45 @@ import GarlicCore
                         Text("Unable to load statistics. Cached values are kept when available.").font(.caption).foregroundStyle(.orange)
                     }
                     Button {Task{await store.refresh()}} label:{
-                        Label("Refresh statistics",systemImage:"arrow.clockwise").frame(maxWidth:.infinity)
+                        Label("Refresh statistics",systemImage:"arrow.clockwise").frame(maxWidth:.infinity).padding(.vertical,5)
                     }.buttonStyle(.bordered).disabled(!store.refreshAllowed(at:now))
                     Text("Refresh available every 5 minutes. No background polling.").font(.caption).foregroundStyle(.secondary)
-                    Button {showHistory=true} label:{
-                        Label("View historical activity",systemImage:"chart.bar.xaxis").frame(maxWidth:.infinity)
-                    }.buttonStyle(.bordered)
-                    Link("Open official statistics",destination:URL(string:"https://garlicsaves.com/stats")!)
-                        .font(.caption)
-                }.padding()
-            }.navigationTitle("GarlicSaves Stats").navigationBarTitleDisplayMode(.inline)
+                        .frame(maxWidth:.infinity)
+                    Text("Historical activity is not included in the current API.").font(.caption).foregroundStyle(.secondary)
+                    Link("View historical activity",destination:URL(string:"https://garlicsaves.com/stats")!).font(.caption)
+                }.padding(14).frame(maxWidth:650).frame(maxWidth:.infinity)
+            }.background(background.ignoresSafeArea())
+                .navigationTitle("GarlicSaves Stats").navigationBarTitleDisplayMode(.inline)
                 .toolbar{ToolbarItem(placement:.cancellationAction){Button("Done"){dismiss()}}}
-                .sheet(isPresented:$showHistory){GarlicSavesStatsBrowser()}
                 .task{await store.refresh()}
                 .onReceive(timer){now=$0}
-        }
+        }.tint(accent)
+    }
+    private func operationPanel(_ s:GarlicStatsSnapshot)->some View {
+        let maxCount=CGFloat(max(1,s.opStats.map(\.totalCount).max() ?? 1))
+        return VStack(alignment:.leading,spacing:14) {
+            Text("Jobs by operation").font(.headline)
+            ForEach(s.opStats.sorted{$0.totalCount>$1.totalCount}){op in
+                VStack(alignment:.leading,spacing:5) {
+                    HStack {
+                        Text(LocalizedStringKey(operationLabel(op.operation))).font(.subheadline)
+                        Spacer()
+                        Text(op.totalCount,format:.number).font(.caption.monospacedDigit()).foregroundStyle(accent)
+                    }
+                    GeometryReader {geo in
+                        ZStack(alignment:.leading) {
+                            Capsule().fill(accent.opacity(0.12))
+                            Capsule().fill(accent).frame(width:geo.size.width*CGFloat(op.totalCount)/maxCount)
+                        }
+                    }.frame(height:8).accessibilityHidden(true)
+                    HStack {
+                        Text("Done: \(op.doneCount.formatted())")
+                        Spacer()
+                        Text("Failed: \(op.failedCount.formatted())")
+                        Text(op.rate).monospacedDigit().foregroundStyle(accent)
+                    }.font(.caption2).foregroundStyle(.secondary)
+                }.accessibilityElement(children:.combine)
+            }
+        }.padding(14).background(surface,in:panelShape)
     }
 }
