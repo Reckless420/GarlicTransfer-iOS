@@ -158,6 +158,11 @@ struct ReportLine: Codable, Identifiable {
                     Text("The live API test reads the authorized account only. The preview does not change your real account or queue speed.")
                 }
             }
+            Section("Batch resigning") {
+                Toggle("Batch resigning (Experimental)",isOn:Binding(get:{model.experimentalBatchResign},set:{model.setExperimentalBatchResign($0)}))
+                    .disabled(model.busy || model.useLocalWorker)
+                Text("Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job.").font(.caption).foregroundStyle(.secondary)
+            }
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {
                     ForEach(QueueProcessingMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
