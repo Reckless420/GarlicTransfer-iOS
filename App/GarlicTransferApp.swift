@@ -40,6 +40,7 @@ struct Item: Codable, Identifiable {
     var targetTitleID: String?
     // The leader's local UUID identifies all members of one accepted remote job.
     var remoteBatchID: UUID?
+    var remoteEncryptImage: SaveWorkspace.EncryptionBatchImage?
     var completedAt: Date?
 }
 @MainActor final class Model: ObservableObject {
@@ -987,7 +988,7 @@ struct Item: Codable, Identifiable {
         let old=items
         let ids=queueRemovalGroup(item)
         for index in items.indices where ids.contains(items[index].id) {
-            items[index].phase="pending";items[index].job=nil;items[index].remoteBatchID=nil
+            items[index].phase="pending";items[index].job=nil;items[index].remoteBatchID=nil;items[index].remoteEncryptImage=nil
         }
         do {
             try persist()
@@ -1726,14 +1727,18 @@ struct Item: Codable, Identifiable {
         var independentJobs=false
         var id:UUID {leader.id}
     }
-    // Presentation only: the worker still receives independent encrypt jobs.
-    var groupEncryptionDisplay:Bool {batchEncryptEnabled || decryptFolderExperimentEnabled}
+    // Show only genuine submitted batches, never visually combine unrelated jobs.
+    var groupEncryptionDisplay:Bool {batchEncryptEnabled || items.contains{$0.operation == .encrypt && $0.remoteBatchID != nil}}
     func encryptionDisplayGroups(_ entries:[Item])->[QueueDisplayGroup] {
-        EncryptionQueueGrouping.groups(entries.map{.init(id:$0.id,account:$0.account)}).compactMap { ids in
-                let members=ids.compactMap { id in entries.first(where:{$0.id==id}) }
-                guard let leader=members.first else{return nil}
-                return QueueDisplayGroup(leader:leader,members:members,planned:false,independentJobs:true)
+        var seen=Set<UUID>()
+        var groups:[QueueDisplayGroup]=[]
+        for item in entries where !seen.contains(item.id) {
+            let members=item.remoteBatchID.map{leader in entries.filter{$0.remoteBatchID==leader}} ?? [item]
+            let leader=members.first(where:{$0.id==item.remoteBatchID}) ?? item
+            seen.formUnion(members.map(\.id))
+            groups.append(.init(leader:leader,members:members,planned:false))
         }
+        return groups
     }
     func queueDisplayGroups(_ op:GarlicCore.Operation)->[QueueDisplayGroup] {
         let pending=pendingQueue(op)
@@ -1769,12 +1774,35 @@ struct Item: Codable, Identifiable {
         try await waitForSubmissionWindow()
         try Task.checkCancellation()
         let item=items[i]
-        let ids=Set(item.operation == .resign ? batchResignIDs(item) : batchDecryptIDs(item))
-        let members=items.filter{ids.contains($0.id)}
+        var ids=Set(item.operation == .resign ? batchResignIDs(item) : batchDecryptIDs(item))
         var file=directory.appendingPathComponent(item.localPath)
         var bundle:URL?
-        defer{if let bundle {try? FileManager.default.removeItem(at:bundle)}}
-        if members.count>1 {
+        var encryptStaging:URL?
+        var encryptImages:[UUID:SaveWorkspace.EncryptionBatchImage]=[:]
+        defer {
+            if let bundle {try? FileManager.default.removeItem(at:bundle)}
+            if let encryptStaging {try? FileManager.default.removeItem(at:encryptStaging)}
+        }
+        if item.operation == .encrypt && batchEncryptEnabled && item.targetTitleID==nil && AccountID.valid(item.account) {
+            let peers=pendingQueue(.encrypt).filter{
+                $0.id != id && $0.phase=="pending" && $0.job==nil && $0.remoteBatchID==nil &&
+                $0.targetTitleID==nil && $0.account.lowercased()==item.account.lowercased()
+            }
+            if !peers.isEmpty {
+                let folder=try makeSaveIOStaging()
+                encryptStaging=folder
+                let staged=folder.appendingPathComponent("encrypt-batch.zip")
+                let candidates=([item]+Array(peers.prefix(BatchDecryptPolicy.maxCount-1))).map{(id:$0.id,url:directory.appendingPathComponent($0.localPath))}
+                let limit=saveInputLimit
+                let work=Task.detached(priority:.utility){try SaveWorkspace.prepareEncryptionBatch(candidates,in:folder,to:staged,limit:limit)}
+                encryptImages=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                if encryptImages.count>1 {
+                    ids=Set(encryptImages.keys);file=staged
+                }
+            }
+        }
+        let members=items.filter{ids.contains($0.id)}
+        if members.count>1 && item.operation != .encrypt {
             let staged=file.deletingLastPathComponent().appendingPathComponent("batch-"+UUID().uuidString+".zip")
             let entries=members.map {member in
                 let url=directory.appendingPathComponent(member.localPath)
@@ -1795,12 +1823,13 @@ struct Item: Codable, Identifiable {
         for index in items.indices where ids.contains(items[index].id) {
             items[index].phase="submitting"
             items[index].remoteBatchID=members.count>1 ? id : nil
+            items[index].remoteEncryptImage=encryptImages[items[index].id]
         }
         do {try persist()} catch {items=before;throw error}
         reportQueueItem(id,members.count>1 ? "Submitting batch of \(members.count) saves…" : "Submitting…")
         func resetSubmission()throws {
             for index in items.indices where ids.contains(items[index].id) {
-                items[index].phase="pending";items[index].remoteBatchID=nil
+                items[index].phase="pending";items[index].remoteBatchID=nil;items[index].remoteEncryptImage=nil
             }
             try persist()
         }
@@ -1840,7 +1869,7 @@ struct Item: Codable, Identifiable {
         try Task.checkCancellation()
         guard let item=items.first(where:{$0.id==id}),item.job != nil else{throw WorkerError.invalid("Accepted job unavailable.")}
         if item.remoteBatchID==id {
-            if item.operation == .resign {try await completeResignBatch(item,staged:staged,total:total)}
+            if item.operation == .resign || item.operation == .encrypt {try await completeImageBatch(item,staged:staged,total:total)}
             else {try await completeDecryptBatch(item,staged:staged,total:total)}
             return
         }
@@ -1850,14 +1879,22 @@ struct Item: Codable, Identifiable {
         try fm.moveItem(at:staged,to:outputURL)
         try await finalizeQueueItem(id,op:op,total:total)
     }
-    private func completeResignBatch(_ leader:Item,staged:URL,total:Int)async throws {
-        let members=remoteBatchMembers(leader)
-        guard members.count>1,members.allSatisfy({$0.operation == .resign && $0.phase=="known" && $0.account.lowercased()==leader.account.lowercased()}) else{throw WorkerError.invalid("Invalid accepted resign batch.")}
+    private func completeImageBatch(_ leader:Item,staged:URL,total:Int)async throws {
+        let members=remoteBatchMembers(leader),op=leader.operation
+        guard op == .resign || op == .encrypt,
+              members.count>1,members.allSatisfy({$0.operation == op && $0.phase=="known" && $0.account.lowercased()==leader.account.lowercased()}) else{throw WorkerError.invalid("Invalid accepted image batch.")}
         let expected=try members.map { item -> (id:UUID,name:String,size:Int,output:URL) in
-            let input=directory.appendingPathComponent(item.localPath)
-            let size=try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-            guard size>4096,BatchDecryptPolicy.safeName(input.lastPathComponent) else{throw WorkerError.invalid("Batch original unavailable.")}
-            return (item.id,input.lastPathComponent,size,directory.appendingPathComponent(item.id.uuidString+"/result-resign.zip"))
+            let name:String,size:Int
+            if op == .encrypt {
+                guard let image=item.remoteEncryptImage else{throw WorkerError.invalid("Accepted encryption batch metadata unavailable.")}
+                name=image.name;size=image.size
+            } else {
+                let input=directory.appendingPathComponent(item.localPath)
+                name=input.lastPathComponent
+                size=try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            }
+            guard size>4096,BatchDecryptPolicy.safeName(name) else{throw WorkerError.invalid("Batch original unavailable.")}
+            return (item.id,name,size,directory.appendingPathComponent(item.id.uuidString+"/result-"+op.rawValue+".zip"))
         }
         let folder=try makeSaveIOStaging()
         let fm=FileManager.default
@@ -1887,18 +1924,18 @@ struct Item: Codable, Identifiable {
         let previous=items,ids=Set(members.map(\.id)),completed=Date()
         for index in items.indices where ids.contains(items[index].id) {
             items[index].phase="done";items[index].completedAt=completed
-            items[index].output=items[index].id.uuidString+"/result-resign.zip"
+            items[index].output=items[index].id.uuidString+"/result-"+op.rawValue+".zip"
             items[index].remoteBatchID=nil
         }
         do {try persist()} catch {items=previous;throw error}
         for member in members {reportQueueItem(member.id,"Completed")}
-        let done=currentBatch(.resign).filter{$0.phase=="done"}.count
-        workLease.progress(done:done,total:total,subtitle:"Resign queue")
-        status="Resign: \(done) of \(total) completed"
+        let done=currentBatch(op).filter{$0.phase=="done"}.count
+        workLease.progress(done:done,total:total,subtitle:op.rawValue.capitalized+" queue")
+        status="\(op.rawValue.capitalized): \(done) of \(total) completed"
         if UIApplication.shared.isProtectedDataAvailable {
             for item in items.filter({ids.contains($0.id)}) {await publishResult(item)}
         }
-        recordLog("Queue","Separated \(members.count) validated images from one resign job.")
+        recordLog("Queue","Separated \(members.count) validated images from one \(op.rawValue) job.")
     }
     private func completeDecryptBatch(_ leader:Item,staged:URL,total:Int)async throws {
         let members=remoteBatchMembers(leader)
@@ -3441,7 +3478,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if titles.count==1,let title=titles.first,group.members.allSatisfy({$0.filename.hasPrefix(title+" / ")}) {
                     Text(title).garlicFont(.headline)
                 } else {Text("Encrypt batch").garlicFont(.headline)}
-                Text("\(group.members.count) saves · separate jobs").garlicFont(.caption).foregroundStyle(.secondary)
+                Text(group.leader.job == nil ? "\(group.members.count) saves · 1 submission" : "\(group.members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)
                 let done=group.members.filter{$0.phase=="done"}.count
                 ProgressView(value:Double(done),total:Double(group.members.count)).tint(.green)
                 Text("\(done) of \(group.members.count) completed").garlicFont(.caption).foregroundStyle(.secondary)
