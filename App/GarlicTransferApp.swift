@@ -41,6 +41,8 @@ struct Item: Codable, Identifiable {
     // The leader's local UUID identifies all members of one accepted remote job.
     var remoteBatchID: UUID?
     var remoteEncryptImage: SaveWorkspace.EncryptionBatchImage?
+    // Explicit retry after a confirmed batch failure must not repeat the same archive.
+    var retryEncryptIndividually: Bool?
     var completedAt: Date?
 }
 @MainActor final class Model: ObservableObject {
@@ -983,17 +985,23 @@ struct Item: Codable, Identifiable {
             QueueRecovery.canRetryFailed(phase:$0.phase,hasJob:$0.job != nil,hasOutput:$0.output != nil)
         }
     }
+    func retryUsesSingleEncryption(_ id:UUID)->Bool {
+        guard let item=items.first(where:{$0.id==id}),item.operation == .encrypt else{return false}
+        return remoteBatchMembers(item).count>1
+    }
     func retryFailedBatch(_ id:UUID) {
         guard let item=items.first(where:{$0.id==id}),canRetryFailedBatch(item) else{return}
         let old=items
         let ids=queueRemovalGroup(item)
+        let individual=retryUsesSingleEncryption(id)
         for index in items.indices where ids.contains(items[index].id) {
             items[index].phase="pending";items[index].job=nil;items[index].remoteBatchID=nil;items[index].remoteEncryptImage=nil
+            if individual {items[index].retryEncryptIndividually=true}
         }
         do {
             try persist()
             for member in ids {queueMessages.removeValue(forKey:member)}
-            status="Failed saves requeued. Tap Start / resume queue."
+            status=individual ? "Failed encryption batch requeued as individual saves. Tap Start / resume queue." : "Failed saves requeued. Tap Start / resume queue."
             recordLog("Queue","Requeued \(ids.count) saves after confirmed worker failure. Original files retained.")
         } catch {items=old;status="Recovery failed: "+error.localizedDescription}
     }
@@ -1783,10 +1791,10 @@ struct Item: Codable, Identifiable {
             if let bundle {try? FileManager.default.removeItem(at:bundle)}
             if let encryptStaging {try? FileManager.default.removeItem(at:encryptStaging)}
         }
-        if item.operation == .encrypt && batchEncryptEnabled && item.targetTitleID==nil && AccountID.valid(item.account) {
+        if item.operation == .encrypt && batchEncryptEnabled && item.retryEncryptIndividually != true && item.targetTitleID==nil && AccountID.valid(item.account) {
             let peers=pendingQueue(.encrypt).filter{
                 $0.id != id && $0.phase=="pending" && $0.job==nil && $0.remoteBatchID==nil &&
-                $0.targetTitleID==nil && $0.account.lowercased()==item.account.lowercased()
+                $0.retryEncryptIndividually != true && $0.targetTitleID==nil && $0.account.lowercased()==item.account.lowercased()
             }
             if !peers.isEmpty {
                 let folder=try makeSaveIOStaging()
@@ -2177,6 +2185,10 @@ struct Item: Codable, Identifiable {
                             }
                             do {try persist()} catch {items=previous;throw error}
                             reportQueueItem(id,"Failed")
+                            if item.operation == .encrypt && ids.count>1 {
+                                experimentalBatchEncrypt=false
+                                recordLog("Queue","Experimental batch encryption disabled after confirmed server failure. Retry failed batch to requeue individual saves. No automatic resubmission.")
+                            }
                             recordLog("Queue","Worker confirmed job failure: "+failure.localizedDescription)
                         } else {
                             reportQueueItem(id,"Paused, accepted job retained")
@@ -2681,13 +2693,13 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if let id=cancelQueueID {
                 Button("Cancel batch locally",role:.destructive) {cancelQueueID=nil;Task{await model.cancelQueueBatch(id)}}
             } else if let id=retryQueueID {
-                Button("Retry batch") {model.retryFailedBatch(id);retryQueueID=nil}
+                Button(LocalizedStringKey(model.retryUsesSingleEncryption(id) ? "Retry individually" : "Retry batch")) {model.retryFailedBatch(id);retryQueueID=nil}
             } else {
                 Button("Remove",role:.destructive) {model.removeQueueItems(queueRemovalIDs);queueRemovalIDs=[]}
             }
             Button("Keep batch",role:.cancel){queueRemovalIDs=[];retryQueueID=nil;cancelQueueID=nil}
         } message:{
-            Text(model.localized(cancelQueueID != nil ? "Pause processing and remove this batch from the local queue. Other saves remain queued. An accepted server job may continue. Original files are kept." : (retryQueueID != nil ? "The server confirmed this batch failed. Requeue its saves for a new attempt? Original files are kept." : model.queueRemovalDescription(queueRemovalIDs))))
+            Text(model.localized(cancelQueueID != nil ? "Pause processing and remove this batch from the local queue. Other saves remain queued. An accepted server job may continue. Original files are kept." : (retryQueueID != nil ? ((retryQueueID.map{model.retryUsesSingleEncryption($0)} ?? false) ? "The server rejected this encryption batch. Requeue each save as an individual encryption job instead? Original files are kept." : "The server confirmed this batch failed. Requeue its saves for a new attempt? Original files are kept.") : model.queueRemovalDescription(queueRemovalIDs))))
         }
         .alert("Cannot import yet",isPresented:Binding(get:{importAlert != nil},set:{if !$0 {importAlert=nil}})) {
             Button("OK",role:.cancel){
@@ -3507,7 +3519,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private func queueBatchMenu(_ item:Item)->some View {
         let isBatch=model.remoteBatchMembers(item).count>1
         if model.canRetryFailedBatch(item) {
-            Button {retryQueueID=item.id} label:{Label(LocalizedStringKey(isBatch ? "Retry batch" : "Retry save"),systemImage:"arrow.clockwise")}
+            Button {retryQueueID=item.id} label:{Label(LocalizedStringKey(model.retryUsesSingleEncryption(item.id) ? "Retry individually" : (isBatch ? "Retry batch" : "Retry save")),systemImage:"arrow.clockwise")}
         }
         if QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
             Link(destination:model.workerDashboard){Label("Check GarlicSaves dashboard",systemImage:"safari")}
@@ -3524,7 +3536,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private func queueRemoveButton(_ item:Item)->some View {
         if item.phase != "done" {
             if model.canRetryFailedBatch(item) {
-                Button("Retry batch"){retryQueueID=item.id}.buttonStyle(.borderless)
+                Button(LocalizedStringKey(model.retryUsesSingleEncryption(item.id) ? "Retry individually" : "Retry batch")){retryQueueID=item.id}.buttonStyle(.borderless)
             } else if !model.busy && QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
                 Text("Upload interrupted. Check the dashboard before removing this batch.").garlicFont(.caption).foregroundStyle(.secondary)
                 Link("Check GarlicSaves dashboard",destination:model.workerDashboard)
