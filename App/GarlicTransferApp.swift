@@ -1728,8 +1728,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ObservedObject var model: Model
     @StateObject private var updates=UpdateMonitor()
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,about,support}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,support}
     @State private var settingsPath:[SettingsPage]=[]
+    @State private var showGarlicSavesStats=false
     @State private var showManual = false
     @State private var accountEditor: AccountDraft?
     @State private var deleteAccount: SavedPSNAccount?
@@ -2451,14 +2452,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     .listRowInsets(EdgeInsets(top:12,leading:20,bottom:12,trailing:20))
             }
             Section {
-                NavigationLink(value:SettingsPage.about) {
-                    settingsRow("About GarlicTransfer",symbol:"info.circle")
-                }
                 NavigationLink(value:SettingsPage.support) {
                     settingsRow("Support the project",symbol:"heart")
                 }
                 NavigationLink(value:SettingsPage.updates) {
-                    settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:updates.updateAvailable ? model.localized("Available") : nil,detailColor:accent)
+                    settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:AppBuild.installed?.version ?? model.localized("Unknown version"),detailColor:updates.updateAvailable ? accent : .secondary)
+                }
+                Button {showGarlicSavesStats=true} label:{
+                    settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
                 }
                 Button {showFeedbackOptions=true} label: {
                     settingsRow("Submit Feedback",symbol:"bubble.left.and.exclamationmark.bubble.right",external:true)
@@ -2507,6 +2508,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .environment(\.defaultMinListRowHeight,44)
         .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         .navigationTitle(model.localized("Settings"))
+        .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsBrowser().ignoresSafeArea()}
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
             Button("Bug Report") {openFeedback(bug:true)}
             Button("Other") {openFeedback(bug:false)}
@@ -2526,7 +2528,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .background: backgroundSettings
         case .files: filesSettings
         case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
-        case .about: aboutSettings
         case .support: supportProjectSettings
         }
     }
@@ -2788,19 +2789,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 } footer:{Text("Support is optional. GarlicSaves priority is managed by GarlicSaves, not by this app.")}
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Support the project")
-    }
-    private var aboutSettings:some View {
-        List {
-            Group {
-            Section("About") {
-                Text("GarlicTransfer iOS • \(AppBuild.display)")
-                Link("GarlicTransfer iOS GitHub",destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!)
-                Link("Original GarlicTransfer project",destination:URL(string:"https://github.com/earthonion/GarlicTransfer")!)
-                Text("PS5 downloads, editable workspaces and experimental uploads. Keep original backups.").font(.caption).foregroundStyle(.secondary)
-            }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("About GarlicTransfer")
-
     }
 
 }
