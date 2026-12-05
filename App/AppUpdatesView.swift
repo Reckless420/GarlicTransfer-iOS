@@ -442,7 +442,7 @@ private enum UpdateTokenStore {
                     monitor.hideDeveloperUpdates()
                 }.disabled(monitor.busy)
             }
-            if monitor.hasLegacyToken {
+            if monitor.hasLegacyToken && monitor.canPublish {
             Section("Public publishing") {
                 if monitor.hasLegacyToken {
                     if monitor.checkingPublishingAccess {
