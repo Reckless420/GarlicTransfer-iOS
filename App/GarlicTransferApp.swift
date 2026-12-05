@@ -91,11 +91,12 @@ struct Item: Codable, Identifiable {
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
     @Published private(set) var experimentalBatchEncrypt=false
     var batchEncryptEnabled:Bool {
-        experimentalBatchEncrypt && UpdateMonitor.shared.developerUpdatesEnabled && usesOfficialLoadPolicy
+        experimentalBatchEncrypt && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
     }
+    func resetDeveloperExperiments(){experimentalBatchEncrypt=false}
     func setExperimentalBatchEncrypt(_ enabled:Bool) {
         guard !busy else{return}
-        experimentalBatchEncrypt=enabled && UpdateMonitor.shared.developerUpdatesEnabled && usesOfficialLoadPolicy
+        experimentalBatchEncrypt=enabled && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
     }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
@@ -2466,8 +2467,18 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if phase == .active {
                 model.publishExistingFiles()
                 updates.checkOnStartup()
-                Task{await updates.refreshReadAccess()}
             }
+        }
+        .task(id:scenePhase) {
+            guard scenePhase == .active else{return}
+            await updates.refreshReadAccess(force:true)
+            while !Task.isCancelled {
+                do {try await Task.sleep(for:.seconds(60))} catch{return}
+                await updates.refreshReadAccess()
+            }
+        }
+        .onChange(of:updates.readAccessVerified){_,verified in
+            if !verified {model.resetDeveloperExperiments()}
         }
         .confirmationDialog("Forget PS5?",isPresented:Binding(get:{consoleToForget != nil},set:{if !$0 {consoleToForget=nil}}),titleVisibility:.visible,presenting:consoleToForget) { result in
             Button("Forget PS5",role:.destructive){model.forgetConsole(result);consoleToForget=nil}
@@ -3579,7 +3590,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     settingsRow("Background Work",symbol:"clock.arrow.circlepath")
                 }
                 NavigationLink(value:SettingsPage.experimental) {
-                    settingsRow("Experimental Features",symbol:"flask",detail:updates.developerUpdatesEnabled ? model.localized("Developer mode open") : nil,detailColor:.green)
+                    settingsRow("Experimental Features",symbol:"flask",detail:updates.developerAccessGranted ? model.localized("Developer mode open") : nil,detailColor:.green)
                 }
             } header: {settingsHeader("Features")}
             Section {

@@ -148,7 +148,7 @@ private struct TesterReportDocument:FileDocument {
                         Text("Run all diagnostics on the previous screen to collect network results.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if updates.developerUpdatesEnabled && !privacyMode {
+                if updates.developerAccessGranted && !privacyMode {
                     Section("Live diagnostic log"){
                         ForEach(Array(store.lines.enumerated()),id:\.offset){entry in Text(entry.element).font(.system(.caption,design:.monospaced)).textSelection(.enabled)}
                         if store.lines.isEmpty {Text("No events yet.")}

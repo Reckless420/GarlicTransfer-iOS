@@ -109,7 +109,7 @@ struct ReportLine: Codable, Identifiable {
     var body:some View {
         List {
             Group {
-            if updates.developerUpdatesEnabled {
+            if updates.developerAccessGranted {
                 Section {
                     HStack(spacing:8) {
                         Text("Developer mode")
@@ -135,7 +135,7 @@ struct ReportLine: Codable, Identifiable {
                         Text("Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                     Button {
-                        Task {await model.refreshAccountStatus(force:true)}
+                        Task {guard updates.developerAccessGranted else{return};await model.refreshAccountStatus(force:true)}
                     } label:{
                         HStack {
                             Label("Test supporter API",systemImage:"antenna.radiowaves.left.and.right")
@@ -172,7 +172,7 @@ struct ReportLine: Codable, Identifiable {
                         .garlicFont(.caption).foregroundStyle(.orange)
                     Text("Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
-                if !model.useLocalWorker && updates.developerUpdatesEnabled {
+                if !model.useLocalWorker && updates.developerAccessGranted {
                     if updates.canOverrideFast {
                         Label("Developer Fast override available",systemImage:"checkmark.shield").garlicFont(.caption).foregroundStyle(.green)
                     } else if updates.checkingReadAccess {
