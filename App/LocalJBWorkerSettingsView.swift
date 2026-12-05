@@ -21,6 +21,9 @@ import GarlicCore
     @State private var draft=""
     @State private var manualIP=""
     @State private var results:[LocatedConsole]=[]
+    @State private var workerAddresses:[String]=[]
+    @State private var locating=false
+    @State private var discoveryRows:[DiagnosticCheck]=[]
     @State private var running=false
     @State private var message=""
     @AppStorage("localJBAutoDeploy") private var autoDeploy=true
@@ -48,7 +51,11 @@ import GarlicCore
                     Button("Clear selection",role:.destructive){clearSelection();message=""}.disabled(blocked)
                 }
                 PrivacyTextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(blocked)
-                Button("Locate JB PS5"){scan()}.disabled(blocked)
+                Button(locating ? "Locating JB PS5…" : "Locate JB PS5"){scan()}.disabled(blocked)
+                if locating {
+                    ProgressView("Checking Sony discovery and compatible workers")
+                    Text("Only private local addresses are checked. No payloads are sent.").garlicFont(.caption).foregroundStyle(.secondary)
+                }
                 TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(blocked)
                 Button("Connect directly by IP"){confirmDirect=true}.disabled(blocked || manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || !JBFirmware.eligible(manualFirmware,limit:limit))
                 Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -60,12 +67,34 @@ import GarlicCore
                             VStack(alignment:.leading){
                                 Text(ConsoleInfo.privacyDisplayName(console.info.name,enabled:privacyMode))
                                 Text((privacyMode ? "Hidden" : console.ip)+" · "+(JBFirmware(console.info.firmware)?.description ?? "Unknown")).font(.caption).foregroundStyle(.secondary)
+                                Text(workerAddresses.contains(console.ip) ? "Sony discovery + compatible worker" : "Sony discovery · worker not verified").garlicFont(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if savedIP==console.ip && savedHostID==console.info.hostID {Image(systemName:"checkmark")}
                         }
                     }.disabled(blocked || !JBFirmware.eligible(console.info.firmware,limit:limit))
                 }
+                ForEach(workerAddresses.filter{ip in !results.contains(where:{$0.ip==ip})},id:\.self){ip in
+                    Button {
+                        if manualIP.trimmingCharacters(in:.whitespacesAndNewlines) != ip {
+                            manualFirmware=ip==savedIP ? (JBFirmware(savedFirmware)?.description ?? "") : ""
+                        }
+                        manualIP=ip
+                        if JBFirmware.eligible(manualFirmware,limit:limit){confirmDirect=true}
+                        else{message="Compatible worker found. Enter its firmware, then connect directly."}
+                    }label:{
+                        HStack {
+                            VStack(alignment:.leading){
+                                Label("Compatible PS5 worker",systemImage:"checkmark.circle")
+                                Text((privacyMode ? "Hidden" : ip)+" · Firmware confirmation required").garlicFont(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if savedIP==ip && savedManual{Image(systemName:"checkmark")}
+                        }
+                    }.disabled(blocked)
+                }
+                ForEach(discoveryRows){check in DiagnosticCheckRow(check:check)}
+                Text("Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.").garlicFont(.caption).foregroundStyle(.secondary)
                 Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local JB Worker diagnostics") {
@@ -85,8 +114,8 @@ import GarlicCore
                         Text(model.localized(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail)).garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
-                if !checks.isEmpty || !detailedChecks.isEmpty {
-                    Text(TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)).garlicFont(.subheadline).foregroundStyle(.secondary)
+                if !discoveryRows.isEmpty || !checks.isEmpty || !detailedChecks.isEmpty {
+                    if !checks.isEmpty || !detailedChecks.isEmpty {Text(TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)).garlicFont(.subheadline).foregroundStyle(.secondary)}
                     ShareLink(item:diagnosticReport){Label("Share worker diagnostics",systemImage:"square.and.arrow.up")}
                     Button("Copy diagnostic report"){UIPasteboard.general.string=diagnosticReport}
                 }
@@ -123,24 +152,55 @@ import GarlicCore
         .onChange(of:savedManual){_,_ in model.localConfigurationChanged()}
         .onChange(of:loaderPort){_,_ in checks=[];detailedChecks=[];checkedAt=nil;model.localConfigurationChanged()}
     }
-    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil}
+    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;workerAddresses=[];results=[];discoveryRows=[]}
     private func scan(){
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         let cached=savedIP
-        running=true;results=[];checks=[];detailedChecks=[];checkedAt=nil;message=""
+        let started=Date()
+        running=true;locating=true;results=[];workerAddresses=[];discoveryRows=[];checks=[];detailedChecks=[];checkedAt=nil;message=""
+        TesterDiagnosticsStore.shared.add("Combined Sony and local worker discovery started")
         Task {
-            defer{running=false}
-            do {
-                results=try await Task.detached(priority:.userInitiated){try LANDiscovery.scan(manualIP:ip.isEmpty ? nil : ip,cachedIP:cached.isEmpty ? nil : cached,responseWindow:6)}.value
-                message=results.isEmpty ? "No Sony discovery response. Try Connect directly by IP with your PS5 firmware." : (results.contains{JBFirmware.eligible($0.info.firmware,limit:limit)} ? "Choose an eligible console." : "No console is within the firmware limit.")
-            } catch{message=error.localizedDescription}
+            defer{running=false;locating=false;checkedAt=Date()}
+            let result=await Task.detached(priority:.userInitiated){ () -> ([LocatedConsole],[String],[DiagnosticCheck]) in
+                let manual=ip.isEmpty ? nil : ip
+                let preferred=cached.isEmpty ? nil : cached
+                var sony:[LocatedConsole]=[]
+                var workers:[String]=[]
+                var rows:[DiagnosticCheck]=[]
+                do{
+                    sony=try LANDiscovery.scan(manualIP:manual,cachedIP:preferred,responseWindow:6)
+                    rows.append(.init(title:"Sony discovery",state:sony.isEmpty ? "Warning" : "Pass",detail:"\(sony.count) response(s); worker discovery runs separately."))
+                }catch{
+                    rows.append(.init(title:"Sony discovery",state:"Warning",detail:PrivacyText.redact(error.localizedDescription)))
+                }
+                TesterDiagnosticsStore.emit("Sony discovery finished with \(sony.count) response(s); checking compatible workers")
+                do{
+                    let result=try LocalJBSession.discoverWorkers(manualIP:manual,cachedIP:preferred,sonyIPs:sony.map(\.ip))
+                    workers=result.addresses
+                    rows.append(.init(title:"Compatible worker discovery",state:workers.isEmpty ? "Warning" : "Pass",detail:"\(workers.count) valid worker greeting(s) across \(result.attempted) local address(es)."))
+                }catch{
+                    rows.append(.init(title:"Compatible worker discovery",state:"Fail",detail:PrivacyText.redact(error.localizedDescription)))
+                }
+                return (sony,workers,rows)
+            }.value
+            results=result.0;workerAddresses=result.1;discoveryRows=result.2
+            TesterDiagnosticsStore.shared.capture("Local JB discovery",rows:discoveryRows,started:started)
+            if !workerAddresses.isEmpty {
+                message="Compatible worker found. Choose your console and confirm firmware if required."
+            }else if results.contains(where:{JBFirmware.eligible($0.info.firmware,limit:limit)}) {
+                message="Sony discovery found an eligible console. Select it, then test the worker."
+            }else if !results.isEmpty {
+                message="No Sony-discovered console is within the firmware limit."
+            }else{
+                message="No Sony reply or compatible worker found. If the ELF listener is running, enter the PS5 IP and firmware and use Connect directly by IP."
+            }
         }
     }
     private var diagnosticReport:String {
         let header=["GarlicTransfer local JB diagnostics","Build: "+AppBuild.display,"iOS "+UIDevice.current.systemVersion,
                     "Checked: "+(checkedAt?.formatted(date:.abbreviated,time:.standard) ?? "Not run"),
                     "No payload sent. TCP reachability is not proof of jailbreak support."]
-        return (header + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
+        return (header + discoveryRows.map{"\($0.title): \($0.state) — "+$0.detail} + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
           checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+(privacyMode ? ($0.passed ? "Reachable" : "Not verified") : $0.detail)}).joined(separator:"\n")
     }
     private func direct(){

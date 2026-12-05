@@ -1,4 +1,5 @@
 import Foundation
+import Dispatch
 import Darwin
 import CryptoKit
 import GarlicCore
@@ -46,6 +47,32 @@ final class LocalJBSession:@unchecked Sendable {
         let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
         guard bytes.count==230672,hash=="69d553d2c24a9152bfed9e7dcdb843c85ff63748043f7f60aaf5b41e08740f4d" else{throw WorkerError.invalid("Local helper checksum mismatch.")}
         return bytes
+    }
+    // Discovery never sends jobs, keys, save data or payloads.
+    // Only a valid PS5 worker greeting counts; an open TCP socket alone does not.
+    static func discoverWorkers(manualIP:String?,cachedIP:String?,sonyIPs:[String])throws->(addresses:[String],attempted:Int) {
+        let (local,mask)=try LANDiscovery.wifi()
+        let manual=manualIP.flatMap(IPv4DiscoveryScope.parse)
+        if manualIP != nil && manual == nil {throw WorkerError.invalid("Enter a valid PS5 IPv4 address.")}
+        let targets=IPv4DiscoveryScope.workerTargets(local:local,mask:mask,manual:manual,preferred:cachedIP.flatMap(IPv4DiscoveryScope.parse),discovered:sonyIPs.compactMap(IPv4DiscoveryScope.parse))
+        guard !targets.isEmpty else{throw WorkerError.invalid("No eligible private Wi-Fi addresses to check.")}
+        let lanes=min(16,targets.count)
+        let lock=NSLock()
+        var matches:[UInt32]=[]
+        DispatchQueue.concurrentPerform(iterations:lanes){lane in
+            for index in stride(from:lane,to:targets.count,by:lanes) {
+                let target=targets[index]
+                let ip=IPv4DiscoveryScope.text(target)
+                let session=LocalJBSession(configuration:.init(ip:ip,hostID:"",manual:true,limit:JBFirmware.defaultLimit,loaderPort:9021,autoDeploy:false))
+                do {
+                    let fd=try session.connect(9023,deadline:Date().addingTimeInterval(manualIP == nil ? 1 : 4))
+                    defer{Darwin.close(fd)}
+                    _=try session.greeting(fd,deadline:Date().addingTimeInterval(2))
+                    lock.lock();matches.append(target);lock.unlock()
+                }catch {continue}
+            }
+        }
+        return (matches.sorted().map(IPv4DiscoveryScope.text),targets.count)
     }
     static func diagnostics(ip:String,loaderPort:UInt16)throws->[LocalJBPortResult] {
         let (local,mask)=try LANDiscovery.wifi()

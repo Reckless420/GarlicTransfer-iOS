@@ -79,7 +79,7 @@ private struct TesterReportDocument:FileDocument {
     @State private var checkTask:Task<Void,Never>?
     private var blocked:Bool {running || model.busy || model.searching || model.pairing}
     private var reportGroups:[String] {
-        localJB ? ["Local JB","Disposable save"] : ["Network","Feature tests","Live pairing"]
+        localJB ? ["Local JB discovery","Local JB","Disposable save"] : ["Network","Feature tests","Live pairing"]
     }
     private var report:String {
         var lines=[
@@ -137,6 +137,7 @@ private struct TesterReportDocument:FileDocument {
                 environmentSection
                 if localJB {
                     Section("Connection check results") {
+                        previousResults("Local JB discovery")
                         previousResults("Local JB")
                         Text("Run all JB diagnostics on the previous screen first. Rerun after changing the console or payload port.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
