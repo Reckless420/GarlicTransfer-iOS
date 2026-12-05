@@ -372,6 +372,7 @@ private enum UpdateTokenStore {
     }
 }
 @MainActor struct AppUpdatesView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @AppStorage("uiLanguage") private var uiLanguage="auto"
     private func localized(_ message:String)->String {AppLocalization.message(message,language:uiLanguage)}
@@ -408,6 +409,7 @@ private enum UpdateTokenStore {
     }
     var body:some View {
         List {
+            Group {
             if monitor.developerUpdatesEnabled {
             Section("Developer updates") {
                 HStack(spacing:8) {
@@ -562,7 +564,8 @@ private enum UpdateTokenStore {
                 }
                 if !monitor.message.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
             }
-        }.navigationTitle("Updates")
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Updates")
         .onAppear {monitor.refreshPublishingAccess()}
         .background {
             IPADocumentHandoff(file:handoffFile,request:handoffRequest,onUnavailable:{handoffError=true})
