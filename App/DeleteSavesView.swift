@@ -2,6 +2,7 @@ import SwiftUI
 import GarlicCore
 
 @MainActor struct DeleteSavesView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     private struct DeletionRequest:Identifiable {
@@ -25,6 +26,7 @@ import GarlicCore
     private var validSelection:Set<UUID> {selected.intersection(allIDs)}
     var body:some View {
         List {
+            Group {
             Section {
                 Text("Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.").font(.caption).foregroundStyle(.secondary)
                 if !deletionStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : deletionStatus)).font(.caption).textSelection(.enabled)}
@@ -63,7 +65,8 @@ import GarlicCore
                     }
                 }
             }
-        }
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background)
         .privacySearchable(text:$search,prompt:"Find a local save")
         .navigationTitle("Delete Saves")
         .toolbar {
