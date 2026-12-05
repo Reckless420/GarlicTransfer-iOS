@@ -654,3 +654,11 @@
 "Developer Fast override available" = "开发者快速模式覆盖可用";
 "Verifying GitHub read access…" = "正在验证 GitHub 读取权限…";
 "A verified GitHub read token is required for the developer override." = "开发者覆盖需要经过验证的 GitHub 读取令牌。";
+"Accessibility" = "辅助功能";
+"Text size" = "文字大小";
+"System default" = "系统默认";
+"Preview: GarlicTransfer" = "预览：GarlicTransfer";
+"Reset text size" = "重置文字大小";
+"Adjust the app's text size relative to your iPad's system setting." = "相对于 iPad 的系统设置调整应用的文字大小。";
+"Support is always optional." = "支持始终是自愿的。";
+"Priority access is managed by GarlicSaves." = "优先访问权限由 GarlicSaves 管理。";

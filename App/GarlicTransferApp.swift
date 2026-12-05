@@ -1842,16 +1842,38 @@ struct Item: Codable, Identifiable {
 @main struct GarlicTransferApp: App {
     @StateObject private var model = Model()
     var body: some Scene {
-        WindowGroup { ContentView(model:model).preferredColorScheme(model.appearanceMode.preferredScheme).environment(\.locale,model.uiLocale) }
+        WindowGroup {
+            ContentView(model:model)
+                .modifier(IPadTextScaling())
+                .preferredColorScheme(model.appearanceMode.preferredScheme)
+                .environment(\.locale,model.uiLocale)
+        }
+    }
+}
+@MainActor private struct IPadTextScaling: ViewModifier {
+    @AppStorage("ipadTextScale") private var offset=0.0
+    @Environment(\.dynamicTypeSize) private var systemSize
+    private static let sizes:[DynamicTypeSize]=[
+        .xSmall,.small,.medium,.large,.xLarge,.xxLarge,.xxxLarge,
+        .accessibility1,.accessibility2,.accessibility3,.accessibility4,.accessibility5
+    ]
+    private var adjustedSize:DynamicTypeSize {
+        let base=Self.sizes.firstIndex(of:systemSize) ?? 3
+        let step=Int(max(-2,min(3,offset.rounded())))
+        return Self.sizes[max(0,min(Self.sizes.count-1,base+step))]
+    }
+    func body(content:Content)->some View {
+        content.dynamicTypeSize(UIDevice.current.userInterfaceIdiom == .pad ? adjustedSize : systemSize)
     }
 }
 private enum MobileTab: Hashable { case home, saves, activity, settings }
 @MainActor private struct ContentView: View {
     @AppStorage("privacyMode") private var privacyMode=false
+    @AppStorage("ipadTextScale") private var ipadTextScale=0.0
     @ObservedObject var model: Model
     @ObservedObject private var updates=UpdateMonitor.shared
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,support}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,accessibility,network,language,background,files,experimental,support}
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
@@ -2624,6 +2646,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.appearance) {
                     settingsRow("Appearance",symbol:"paintbrush")
                 }
+                if UIDevice.current.userInterfaceIdiom == .pad {
+                    NavigationLink(value:SettingsPage.accessibility) {
+                        settingsRow("Accessibility",symbol:"accessibility")
+                    }
+                }
                 NavigationLink(value:SettingsPage.network) {
                     settingsRow("Networking",symbol:"network")
                 }
@@ -2662,6 +2689,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .localWorker: LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .accounts: accountSettings
         case .appearance: appearanceSettings
+        case .accessibility: accessibilitySettings
         case .network: networkSettings
         case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .background: backgroundSettings
@@ -2842,6 +2870,38 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }.buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+    private var accessibilitySettings:some View {
+        List {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                Section {
+                    VStack(alignment:.leading,spacing:12) {
+                        HStack {
+                            Text("Text size").font(.headline)
+                            Spacer()
+                            Text(ipadTextScale == 0 ? model.localized("System default") : String(format:"%+d",Int(ipadTextScale)))
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Slider(value:$ipadTextScale,in:-2...3,step:1) {
+                            Text("Text size")
+                        } minimumValueLabel: {
+                            Text("A").font(.caption)
+                        } maximumValueLabel: {
+                            Text("A").font(.title2)
+                        }
+                        .accessibilityValue(Text(ipadTextScale == 0 ? model.localized("System default") : String(format:"%+d",Int(ipadTextScale))))
+                        Text("Preview: GarlicTransfer").font(.body)
+                    }
+                    Button("Reset text size"){ipadTextScale=0}
+                        .disabled(ipadTextScale==0)
+                } footer:{
+                    Text("Adjust the app's text size relative to your iPad's system setting.")
+                }
+                .listRowBackground(usesCustomSurfaces ? surface : nil)
+            }
+        }.listStyle(.insetGrouped)
+            .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+            .navigationTitle("Accessibility")
+    }
     private var networkSettings:some View {
         List {
             Group {
@@ -2929,7 +2989,15 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Link(destination:URL(string:"https://ko-fi.com/rival960")!) {
                         settingsRow("Rival960 on Ko-fi",symbol:"heart",external:true)
                     }
-                } footer:{Text("Support is optional. GarlicSaves priority is managed by GarlicSaves, not by this app.")}
+                } footer:{
+                    VStack(spacing:4) {
+                        Text("Support is always optional.")
+                        Text("Priority access is managed by GarlicSaves.")
+                    }.multilineTextAlignment(.center)
+                        .frame(maxWidth:.infinity)
+                        .padding(.vertical,6)
+                        .textCase(nil)
+                }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Support the project")
     }

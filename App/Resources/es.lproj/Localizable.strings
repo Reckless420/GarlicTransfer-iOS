@@ -654,3 +654,11 @@
 "Developer Fast override available" = "Anulación rápida de desarrollador disponible";
 "Verifying GitHub read access…" = "Verificando acceso de lectura de GitHub…";
 "A verified GitHub read token is required for the developer override." = "Se requiere un token de lectura de GitHub verificado para la anulación de desarrollador.";
+"Accessibility" = "Accesibilidad";
+"Text size" = "Tamaño del texto";
+"System default" = "Predeterminado del sistema";
+"Preview: GarlicTransfer" = "Vista previa: GarlicTransfer";
+"Reset text size" = "Restablecer tamaño del texto";
+"Adjust the app's text size relative to your iPad's system setting." = "Ajusta el tamaño del texto de la app con respecto a la configuración del sistema de tu iPad.";
+"Support is always optional." = "El apoyo siempre es opcional.";
+"Priority access is managed by GarlicSaves." = "GarlicSaves gestiona el acceso prioritario.";
