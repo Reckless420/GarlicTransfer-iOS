@@ -49,8 +49,8 @@ private enum UpdateTokenStore {
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private var prefersActions=UserDefaults.standard.bool(forKey:"updateUseActions")
     var useActions:Bool {developerAccessGranted && prefersActions}
-    // The existing developer unlock is persisted locally. Preview state is deliberately
-    // session-only and never passed into the worker or verified account model.
+    // The developer menu visibility is persisted separately from token authorization.
+    // Preview state is session-only and never passed into the worker or verified account model.
     @Published private(set) var supporterPreviewEnabled=false
     @Published var supporterPreviewPlan:SupporterPreviewPlan = .monthly
     @Published var supporterPreviewDays=18
@@ -69,16 +69,10 @@ private enum UpdateTokenStore {
     }
     func hideDeveloperUpdates() {
         guard !busy else{return}
+        // Menu visibility is presentation only. Keep verified access,
+        // the chosen update source and active developer settings intact.
         developerUpdatesEnabled=false
-        resetReadAccess()
-        supporterPreviewEnabled=false
-        supporterPreviewPlan = .monthly
-        supporterPreviewDays=18
-        resetPublishingAccess()
         UserDefaults.standard.set(false,forKey:"developerUpdatesEnabled")
-        prefersActions=false
-        UserDefaults.standard.set(false,forKey:"updateUseActions")
-        check()
     }
     @Published private(set) var checkingReadAccess=false
     @Published private(set) var readAccessVerified=false
@@ -88,7 +82,7 @@ private enum UpdateTokenStore {
     private var readTask:Task<Void,Never>?
     var canOverrideFast:Bool {developerAccessGranted}
     var developerAccessGranted:Bool {
-        guard developerUpdatesEnabled,hasLegacyToken,readAccessVerified,
+        guard hasLegacyToken,readAccessVerified,
               let checked=readCheckedAt,ProcessInfo.processInfo.systemUptime-checked<300,
               let token=UpdateTokenStore.load(),!token.isEmpty else{return false}
         return readFingerprint==Data(SHA256.hash(data:Data(token.utf8)))
@@ -107,7 +101,7 @@ private enum UpdateTokenStore {
         if cachedLatest?.isActionsArtifact==true {cachedLatest=nil}
     }
     func refreshReadAccess(force:Bool=false)async {
-        guard developerUpdatesEnabled,let token=UpdateTokenStore.load(),!token.isEmpty else {
+        guard let token=UpdateTokenStore.load(),!token.isEmpty else {
             if readFingerprint != nil || checkingReadAccess || readAccessVerified {resetReadAccess()}
             return
         }
@@ -125,7 +119,7 @@ private enum UpdateTokenStore {
             catch {}
             guard let self,!Task.isCancelled,self.readGeneration==generation else{return}
             defer{self.checkingReadAccess=false;self.readTask=nil}
-            guard self.developerUpdatesEnabled,UpdateTokenStore.load()==token else{return}
+            guard self.hasLegacyToken,UpdateTokenStore.load()==token else{return}
             self.readCheckedAt=ProcessInfo.processInfo.systemUptime
             self.readAccessVerified=verified
             if verified {
