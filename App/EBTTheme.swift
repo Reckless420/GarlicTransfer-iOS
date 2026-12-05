@@ -1,6 +1,30 @@
 import SwiftUI
 import UIKit
 
+// Shared palette for secondary app screens and sheets. Keep system dialogs
+// and external document pickers native; do not change global UIKit appearance.
+struct GarlicScreenPalette {
+    var card:Color? = nil
+    var background:Color? = nil
+    var button:Color? = nil
+}
+private struct GarlicScreenPaletteKey:EnvironmentKey {
+    static let defaultValue=GarlicScreenPalette()
+}
+extension EnvironmentValues {
+    var garlicScreenPalette:GarlicScreenPalette {
+        get {self[GarlicScreenPaletteKey.self]}
+        set {self[GarlicScreenPaletteKey.self]=newValue}
+    }
+}
+extension View {
+    @ViewBuilder func garlicListBackground(_ color:Color?)->some View {
+        if let color {
+            self.scrollContentBackground(.hidden).background(color.ignoresSafeArea())
+        } else {self}
+    }
+}
+
 // Native interpretation of the EBT v2 desktop skin. No HTML or JavaScript
 // runs on iOS; all existing SwiftUI actions and accessibility remain intact.
 struct EBTColors {
@@ -137,6 +161,7 @@ struct EBTRadar:View {
     }
 }
 struct EBTLibraryAction:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     private var colors:EBTColors {EBTColors(scheme:scheme)}
     var body:some View {
@@ -148,10 +173,11 @@ struct EBTLibraryAction:View {
             }
             Spacer()
             Image(systemName:"chevron.right").foregroundStyle(colors.gold)
-        }.padding(14).modifier(EBTCardStyle(enabled:true,fallback:colors.base,quickAction:true))
+        }.padding(14).modifier(EBTCardStyle(enabled:palette.card==nil,fallback:palette.card ?? colors.base,quickAction:true))
     }
 }
 struct EBTGuide:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     private var colors:EBTColors {EBTColors(scheme:scheme)}
     var body:some View {
@@ -164,7 +190,7 @@ struct EBTGuide:View {
             Divider().overlay(colors.border)
             Text("EBT · PS5 SAVE MANAGEMENT").font(.custom("Rajdhani-SemiBold",size:10,relativeTo:.caption2)).tracking(1).foregroundStyle(colors.muted)
             Text("Based on GarlicTransfer · GPL-3.0").font(.caption2).foregroundStyle(colors.muted)
-        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).modifier(EBTCardStyle(enabled:true,fallback:colors.base))
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).modifier(EBTCardStyle(enabled:palette.card==nil,fallback:palette.card ?? colors.base))
     }
     private func step(_ number:String,_ title:String,_ detail:String)->some View {
         HStack(alignment:.top,spacing:10) {
