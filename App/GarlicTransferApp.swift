@@ -3654,7 +3654,7 @@ private struct HandoffDraft: Identifiable {
     @State private var selected:Set<UUID> = []
     @State private var accountID:UUID?
     @State private var manual=""
-    @State private var expandedGroups:Set<String>=[]
+    @State private var expandedGroups:Set<String> = []
     private struct Choice:Identifiable {
         let id:UUID
         let filename:String
