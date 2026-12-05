@@ -694,3 +694,5 @@
 "Queue this download (%lld)" = "Queue this download (%lld)";
 "Latest download" = "Latest download";
 "Download date unavailable" = "Download date unavailable";
+"Queue all for this user (%lld)" = "Queue all for this user (%lld)";
+"User %lld" = "User %lld";
