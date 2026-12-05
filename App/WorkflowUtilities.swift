@@ -108,9 +108,14 @@ struct ReportLine: Codable, Identifiable {
         List {
             if updates.developerUpdatesEnabled {
                 Section {
-                    LabeledContent("Developer mode") {
-                        Label("Open",systemImage:"lock.open.fill").foregroundStyle(.green)
-                    }
+                    HStack(spacing:8) {
+                        Text("Developer mode")
+                        Spacer(minLength:8)
+                        HStack(spacing:5) {
+                            Image(systemName:"lock.open.fill")
+                            Text("Open")
+                        }.foregroundStyle(.green).fixedSize(horizontal:true,vertical:true)
+                    }.frame(minHeight:24).accessibilityElement(children:.combine)
                     Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
                     if updates.supporterPreviewEnabled {
                         Picker("Preview plan",selection:$updates.supporterPreviewPlan) {

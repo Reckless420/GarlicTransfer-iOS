@@ -340,9 +340,14 @@ private enum UpdateTokenStore {
         List {
             if monitor.developerUpdatesEnabled {
             Section("Developer updates") {
-                LabeledContent("Developer mode") {
-                    Label("Open",systemImage:"lock.open.fill").foregroundStyle(.green)
-                }
+                HStack(spacing:8) {
+                        Text("Developer mode")
+                        Spacer(minLength:8)
+                        HStack(spacing:5) {
+                            Image(systemName:"lock.open.fill")
+                            Text("Open")
+                        }.foregroundStyle(.green).fixedSize(horizontal:true,vertical:true)
+                    }.frame(minHeight:24).accessibilityElement(children:.combine)
                 Text("Developer tools are available in Experimental Features.").font(.caption).foregroundStyle(.secondary)
                 Picker("Source",selection:Binding(get:{monitor.useActions && monitor.hasLegacyToken},set:{monitor.setActions($0)})) {
                     Text("Public releases").tag(false)
@@ -360,6 +365,13 @@ private enum UpdateTokenStore {
                 }.disabled(tokenInput.isEmpty || monitor.busy)
                 Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
                 if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).font(.caption).foregroundStyle(.secondary)}
+                Button("Hide developer menu") {
+                    tokenInput=""
+                    monitor.hideDeveloperUpdates()
+                }.disabled(monitor.busy)
+            }
+            if monitor.hasLegacyToken {
+            Section("Public publishing") {
                 if monitor.hasLegacyToken {
                     if monitor.checkingPublishingAccess {
                         HStack {Text("Checking publishing access…");Spacer();ProgressView()}
@@ -376,13 +388,7 @@ private enum UpdateTokenStore {
                         Label("Refresh publishing access",systemImage:"arrow.clockwise")
                     }.disabled(monitor.busy || monitor.checkingPublishingAccess)
                 }
-                Button("Hide developer menu") {
-                    tokenInput=""
-                    monitor.hideDeveloperUpdates()
-                }.disabled(monitor.busy)
-            }
-            if monitor.canPublish {
-            Section("Public publishing") {
+                if monitor.canPublish {
                 Picker("Release type",selection:$releaseType) {
                     Text("Stable").tag(PublicReleaseType.stable)
                     Text("Prerelease").tag(PublicReleaseType.prerelease)
@@ -401,6 +407,7 @@ private enum UpdateTokenStore {
                 }
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).font(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
+                }
             }
             }
             }

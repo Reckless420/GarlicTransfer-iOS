@@ -607,3 +607,5 @@
 "Refresh available every 5 minutes. No background polling." = "每 5 分钟可刷新一次，不进行后台轮询。";
 "View historical activity" = "查看历史活动";
 "Open official statistics" = "打开官方统计";
+
+"Your plan renews automatically. Manage billing on GarlicSaves." = "你的方案会自动续订。请在 GarlicSaves 管理账单。";
