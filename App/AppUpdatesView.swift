@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Security
 import CryptoKit
 import GarlicCore
@@ -361,7 +362,7 @@ private enum UpdateTokenStore {
                     }
                 }
                 self.latest=result;self.lastChecked=Date()
-                self.message=result == nil ? (self.useActions ? "No eligible Actions build available." : "No public release available yet.") : "Build check complete."
+                self.message=result == nil ? (self.useActions ? "No eligible Actions build available." : "No public release available yet.") : ""
             } catch is CancellationError {self.message=""}
             catch {
                 if !Task.isCancelled {
@@ -378,6 +379,9 @@ private enum UpdateTokenStore {
     private func localized(_ message:String)->String {AppLocalization.message(message,language:uiLanguage)}
     @ObservedObject var monitor:UpdateMonitor
     @State private var signerConfirmation=false
+    @State private var detectedSigners:[DetectedSigner]=[]
+    @AppStorage("preferredUpdateSigner") private var preferredSigner=""
+    @State private var launchSigner:DetectedSigner?
     @State private var tokenInput=""
     @State private var releaseType:PublicReleaseType = .stable
     @State private var confirmPublish=false
@@ -386,6 +390,72 @@ private enum UpdateTokenStore {
     @State private var handoffRequest=0
     @State private var handoffError=false
     @Environment(\.openURL) private var openURL
+    private enum DetectedSigner:String,CaseIterable,Identifiable {
+        case feather,livecontainer,sidestore
+        case altstore="altstore-classic"
+        var id:String {rawValue}
+        var name:String {
+            switch self {
+            case .feather:return "Feather"
+            case .livecontainer:return "LiveContainer"
+            case .sidestore:return "SideStore"
+            case .altstore:return "AltStore Classic"
+            }
+        }
+        var url:URL {URL(string:rawValue+"://")!}
+        var direct:Bool {self == .feather || self == .livecontainer}
+    }
+    private func refreshSigners() {
+        detectedSigners=DetectedSigner.allCases.filter{UIApplication.shared.canOpenURL($0.url)}
+    }
+    private func chooseSigner(_ signer:DetectedSigner,build:AvailableAppBuild) {
+        guard UIApplication.shared.canOpenURL(signer.url) else {
+            refreshSigners();openNativeSigner(build);return
+        }
+        if signer.direct && build.supportsDirectSigner {
+            useLiveContainer=signer == .livecontainer
+            signerConfirmation=true
+        } else {launchSigner=signer}
+    }
+    private func openNativeSigner(_ build:AvailableAppBuild) {
+        monitor.openSigningApp(build){file in handoffFile=file;handoffRequest+=1}
+    }
+    private func openPreferredSigner(_ build:AvailableAppBuild) {
+        refreshSigners()
+        if let signer=detectedSigners.first(where:{$0.rawValue==preferredSigner}) ?? (detectedSigners.count==1 ? detectedSigners.first : nil) {
+            chooseSigner(signer,build:build)
+        } else {openNativeSigner(build)}
+    }
+    @ViewBuilder private func signerOptions(_ build:AvailableAppBuild)->some View {
+        ForEach(detectedSigners){signer in
+            Button {chooseSigner(signer,build:build)} label:{
+                Label(signer.name,systemImage:preferredSigner==signer.rawValue ? "checkmark.circle.fill" : "arrow.up.right.square")
+            }
+        }
+        Button {openNativeSigner(build)} label:{
+            Label("Choose signing app",systemImage:"square.and.arrow.up")
+        }
+        if !preferredSigner.isEmpty {
+            Button("Reset preferred signer"){preferredSigner=""}
+        }
+    }
+    private func signerLabel()->some View {
+        HStack {
+            Label("Open IPA in signing app",systemImage:"arrow.up.right.square")
+            if monitor.openingDirectSigner {Spacer();ProgressView()}
+        }
+    }
+    @ViewBuilder private func signingAppControl(_ build:AvailableAppBuild)->some View {
+        if detectedSigners.count==1 || detectedSigners.contains(where:{$0.rawValue==preferredSigner}) {
+            Menu {
+                signerOptions(build)
+            } label:{signerLabel()} primaryAction:{openPreferredSigner(build)}
+        } else {
+            Menu {
+                signerOptions(build)
+            } label:{signerLabel()}
+        }
+    }
     private var installedStatus:InstalledReleaseStatus {monitor.installedReleaseStatus}
     private var installedColor:Color {monitor.installedVersionColor}
     private var statusLabel:String {
@@ -427,14 +497,15 @@ private enum UpdateTokenStore {
                 }.disabled(monitor.busy)
                 if monitor.hasLegacyToken {
                     Label("GitHub token saved",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
-                    Button("Remove token",role:.destructive){monitor.removeLegacyToken()}.disabled(monitor.busy)
                 }
                 SecureField(monitor.hasLegacyToken ? "Replace GitHub token" : "GitHub token",text:$tokenInput)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(monitor.busy)
                 Button("Save token") {
                     if monitor.saveToken(tokenInput) {tokenInput=""}
                 }.disabled(tokenInput.isEmpty || monitor.busy)
-                Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
+                if monitor.hasLegacyToken {
+                    Button("Remove token",role:.destructive){monitor.removeLegacyToken()}.disabled(monitor.busy)
+                }
                 if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).font(.caption).foregroundStyle(.secondary)}
                 Button("Hide developer menu") {
                     tokenInput=""
@@ -450,14 +521,7 @@ private enum UpdateTokenStore {
                     } else if !monitor.publishingAccessMessage.isEmpty {
                         Label(localized(monitor.publishingAccessMessage),systemImage:monitor.canPublish ? "checkmark.shield" : "info.circle")
                             .font(.caption).foregroundStyle(monitor.canPublish ? Color.green : Color.secondary)
-                        if let date=monitor.publishingAccessCheckedAt {
-                            LabeledContent("Last verified") {Text(date,style:.relative)}
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
                     }
-                    Button {monitor.refreshPublishingAccess(force:true)} label:{
-                        Label("Refresh publishing access",systemImage:"arrow.clockwise")
-                    }.disabled(monitor.busy || monitor.checkingPublishingAccess)
                 }
                 if monitor.canPublish {
                 Picker("Release type",selection:$releaseType) {
@@ -503,45 +567,38 @@ private enum UpdateTokenStore {
                         Button("Cancel download",role:.cancel){monitor.cancelDownload()}
                     }
                     if !monitor.downloadMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).font(.caption).foregroundStyle(.secondary)}
-                    Menu {
-                        Button {
-                            monitor.openSigningApp(latest){file in
-                                handoffFile=file
-                                handoffRequest+=1
-                            }
-                        } label:{
-                            Label("Choose signing app",systemImage:"square.and.arrow.up")
-                        }
-                        if latest.supportsDirectSigner {
-                            Button {
-                                useLiveContainer=false;signerConfirmation=true
-                            } label:{
-                                Label("Feather (direct download)",systemImage:"arrow.down.to.line")
-                            }
-                            Button {
-                                useLiveContainer=true;signerConfirmation=true
-                            } label:{
-                                Label("LiveContainer (direct import)",systemImage:"arrow.down.to.line")
-                            }
-                        }
-                    } label:{
-                        HStack {
-                            Label("Open IPA in signing app",systemImage:"arrow.up.right.square")
-                            if monitor.openingDirectSigner {Spacer();ProgressView()}
-                        }
-                    }.disabled(monitor.busy)
+                    signingAppControl(latest).disabled(monitor.busy)
                     .confirmationDialog(useLiveContainer ? "Import in LiveContainer?" : "Download in Feather?",isPresented:$signerConfirmation,titleVisibility:.visible) {
                         Button(LocalizedStringKey(useLiveContainer ? "Open in LiveContainer" : "Open in Feather")) {
                             let live=useLiveContainer
                             monitor.openDirectSigner(latest,liveContainer:live){url in
                                 openURL(url){accepted in
-                                    if !accepted {Task { @MainActor in monitor.signerUnavailable(liveContainer:live) }}
+                                    Task { @MainActor in
+                                        if accepted {preferredSigner=live ? "livecontainer" : "feather"}
+                                        else {monitor.signerUnavailable(liveContainer:live)}
+                                    }
                                 }
                             }
                         }
                         Button("Cancel",role:.cancel){}
                     } message:{
                         Text(LocalizedStringKey(useLiveContainer ? "LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary IPA download link. Only install trusted builds."))
+                    }
+                    .confirmationDialog("Open signing app?",isPresented:Binding(get:{launchSigner != nil},set:{if !$0 {launchSigner=nil}}),titleVisibility:.visible,presenting:launchSigner) { signer in
+                        Button("Download IPA and open signer") {
+                            launchSigner=nil
+                            monitor.openSigningApp(latest){file in
+                                openURL(signer.url){accepted in
+                                    Task { @MainActor in
+                                        if accepted {preferredSigner=signer.rawValue}
+                                        else {handoffFile=file;handoffRequest+=1;refreshSigners()}
+                                    }
+                                }
+                            }
+                        }
+                        Button("Cancel",role:.cancel){launchSigner=nil}
+                    } message:{_ in
+                        Text("The verified IPA will be saved to Files. Import it from GarlicTransfer → Updates in your signing app.")
                     }
                     if !monitor.signerMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
                     if let file=monitor.localIPA(for:latest) {
@@ -565,7 +622,8 @@ private enum UpdateTokenStore {
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Updates")
-        .onAppear {monitor.refreshPublishingAccess()}
+        .onAppear {monitor.refreshPublishingAccess();refreshSigners()}
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)){_ in refreshSigners()}
         .background {
             IPADocumentHandoff(file:handoffFile,request:handoffRequest,onUnavailable:{handoffError=true})
                 .allowsHitTesting(false)

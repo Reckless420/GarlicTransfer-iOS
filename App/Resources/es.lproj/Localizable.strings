@@ -984,3 +984,7 @@
 "PS5 pairing forgotten on this device." = "Emparejamiento de PS5 eliminado en este dispositivo.";
 "Could not remove console approval from Keychain" = "No se pudo eliminar la aprobación de la consola del llavero";
 "Select your PS5." = "Selecciona tu PS5.";
+"Reset preferred signer" = "Restablecer app de firma preferida";
+"Open signing app?" = "¿Abrir app de firma?";
+"Download IPA and open signer" = "Descargar IPA y abrir app de firma";
+"The verified IPA will be saved to Files. Import it from GarlicTransfer → Updates in your signing app." = "El IPA verificado se guardará en Archivos. Impórtalo desde GarlicTransfer → Updates en tu app de firma.";

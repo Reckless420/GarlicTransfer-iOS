@@ -984,3 +984,7 @@
 "PS5 pairing forgotten on this device." = "此设备已忘记 PS5 配对。";
 "Could not remove console approval from Keychain" = "无法从钥匙串移除主机授权";
 "Select your PS5." = "请选择你的 PS5。";
+"Reset preferred signer" = "重置首选签名应用";
+"Open signing app?" = "打开签名应用？";
+"Download IPA and open signer" = "下载 IPA 并打开签名应用";
+"The verified IPA will be saved to Files. Import it from GarlicTransfer → Updates in your signing app." = "已验证的 IPA 将保存到文件。请在签名应用中从 GarlicTransfer → Updates 导入。";

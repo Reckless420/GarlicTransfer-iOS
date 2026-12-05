@@ -14,6 +14,7 @@ targets:
       properties:
         UIBackgroundModes: [processing]
         UIAppFonts: [Rajdhani-Regular.ttf, Rajdhani-SemiBold.ttf, Rajdhani-Bold.ttf]
+        LSApplicationQueriesSchemes: [feather, livecontainer, sidestore, altstore-classic]
         BGTaskSchedulerPermittedIdentifiers: ["dev.garlictransfer.ios.work.*"]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
