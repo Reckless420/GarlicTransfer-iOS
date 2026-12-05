@@ -99,6 +99,7 @@ struct ReportLine: Codable, Identifiable {
     }
 }
 @MainActor struct ExperimentalView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
@@ -107,6 +108,7 @@ struct ReportLine: Codable, Identifiable {
     @State private var confirmMetadataReset=false
     var body:some View {
         List {
+            Group {
             if updates.developerUpdatesEnabled {
                 Section {
                     HStack(spacing:8) {
@@ -206,7 +208,8 @@ struct ReportLine: Codable, Identifiable {
                 }
                 Text("Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected.").font(.caption).foregroundStyle(.secondary)
             }
-        }.navigationTitle("Experimental")
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Experimental")
         .task(id:scenePhase) {
             guard scenePhase == .active else{return}
             while !Task.isCancelled {
