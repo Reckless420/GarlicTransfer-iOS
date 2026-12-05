@@ -40,6 +40,32 @@ public enum GameCoverCatalog {
             ["en-US","en-GB","ja-JP","en-HK","ko-KR"].contains(title.locale)
         }
     }
+    /// Exact concept lookup returns the concept's own media, rather than
+    /// relying on title search results or their ordering.
+    public static func conceptCoverCandidates(_ data:Data,concept:String)->[URL] {
+        struct Response:Decodable {
+            struct Payload:Decodable {
+                struct Concept:Decodable {
+                    struct Media:Decodable {let role:String?;let type:String?;let url:String?}
+                    let id:String?
+                    let media:[Media]?
+                }
+                let conceptRetrieve:Concept?
+            }
+            let data:Payload?
+        }
+        guard data.count<=2*1024*1024,
+              let response=try? JSONDecoder().decode(Response.self,from:data),
+              let item=response.data?.conceptRetrieve,
+              item.id==nil || item.id==concept,let media=item.media else{return []}
+        var result:[URL]=[]
+        for role in ["PORTRAIT_BANNER","MASTER"] {
+            for image in media where image.role==role && (image.type==nil || image.type=="IMAGE") {
+                if let raw=image.url,let url=GameCoverIndex.trustedURL(raw),!result.contains(url) {result.append(url)}
+            }
+        }
+        return result
+    }
     public static func selectCover(_ data:Data,concept:String)->URL? { coverCandidates(data,concept:concept).first }
     public static func coverCandidates(_ data:Data,concept:String)->[URL] {
         struct Response:Decodable {
