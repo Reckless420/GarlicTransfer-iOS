@@ -1694,13 +1694,22 @@ struct Item: Codable, Identifiable {
         var independentJobs=false
         var id:UUID {leader.id}
     }
-    func queueDisplayGroups(_ op:GarlicCore.Operation)->[QueueDisplayGroup] {
-        let pending=pendingQueue(op)
-        if op == .encrypt && batchEncryptEnabled {
-            return EncryptionQueueGrouping.groups(pending.map{.init(id:$0.id,account:$0.account)}).compactMap { ids in
-                let members=ids.compactMap { id in pending.first(where:{$0.id==id}) }
+    // Presentation only: the worker still receives independent encrypt jobs.
+    var groupEncryptionDisplay:Bool {batchEncryptEnabled || decryptFolderExperimentEnabled}
+    func encryptionDisplayGroups(_ entries:[Item])->[QueueDisplayGroup] {
+        EncryptionQueueGrouping.groups(entries.map{.init(id:$0.id,account:$0.account)}).compactMap { ids in
+                let members=ids.compactMap { id in entries.first(where:{$0.id==id}) }
                 guard let leader=members.first else{return nil}
                 return QueueDisplayGroup(leader:leader,members:members,planned:false,independentJobs:true)
+        }
+    }
+    func queueDisplayGroups(_ op:GarlicCore.Operation)->[QueueDisplayGroup] {
+        let pending=pendingQueue(op)
+        if op == .encrypt && groupEncryptionDisplay {
+            // Group the entire batch first, so completed items do not shift
+            // remaining saves into different groups as the queue progresses.
+            return encryptionDisplayGroups(currentBatch(op)).compactMap { group in
+                group.members.contains(where:{$0.phase != "done"}) ? group : nil
             }
         }
         var candidates=op == .resign ? resignBatchCandidates() : []
@@ -3380,18 +3389,21 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func encryptionBatchRow(_ group:Model.QueueDisplayGroup)->some View {
         DisclosureGroup {
             ForEach(group.members){member in
-                VStack(alignment:.leading,spacing:5) {
-                    Text(member.filename).garlicFont(.subheadline).lineLimit(2)
-                    Text(model.localized(privacyMode ? member.phase.capitalized : model.queueMessage(member)))
-                        .garlicFont(.caption).foregroundStyle(member.phase == "failed" ? Color.red : Color.secondary)
-                }
-                .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-                .contextMenu {queueBatchMenu(member)}
+                activityFileRow(member)
             }
         } label:{
             VStack(alignment:.leading,spacing:5) {
-                Text("Encrypt batch").garlicFont(.headline)
+                let titles=Set(group.members.compactMap { member -> String? in
+                    let parts=member.filename.components(separatedBy:" / ")
+                    return parts.count>1 ? parts.first : nil
+                })
+                if titles.count==1,let title=titles.first,group.members.allSatisfy({$0.filename.hasPrefix(title+" / ")}) {
+                    Text(title).garlicFont(.headline)
+                } else {Text("Encrypt batch").garlicFont(.headline)}
                 Text("\(group.members.count) saves · separate jobs").garlicFont(.caption).foregroundStyle(.secondary)
+                let done=group.members.filter{$0.phase=="done"}.count
+                ProgressView(value:Double(done),total:Double(group.members.count)).tint(.green)
+                Text("\(done) of \(group.members.count) completed").garlicFont(.caption).foregroundStyle(.secondary)
                 if group.members.contains(where:{$0.phase=="failed"}) {
                     Text("Failed").garlicFont(.caption).foregroundStyle(.red)
                 } else if group.members.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
@@ -3471,7 +3483,21 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
                 if model.currentBatch(model.operation).isEmpty { Text("Import files from the Saves tab.").foregroundStyle(.secondary) }
                 queueClearButton
-                ForEach(model.currentBatch(model.operation)) { item in
+                if model.operation == .encrypt && model.groupEncryptionDisplay {
+                    ForEach(model.encryptionDisplayGroups(model.currentBatch(.encrypt))) {group in
+                        if group.members.count>1 {encryptionBatchRow(group)}
+                        else {activityFileRow(group.leader)}
+                    }
+                } else {
+                    ForEach(model.currentBatch(model.operation)) {item in
+                        activityFileRow(item)
+                    }
+                }
+            }
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+        }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
+    }
+    private func activityFileRow(_ item:Item)->some View {
                     VStack(alignment:.leading,spacing:6) {
                         Label(item.filename,systemImage:item.phase == "done" ? "checkmark.circle.fill" : "clock").lineLimit(2)
                         Text("\(model.localized(item.operation.rawValue.capitalized)) · \(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item)))").garlicFont(.caption).foregroundStyle(.secondary)
@@ -3490,10 +3516,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                     .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                     .contextMenu {if item.phase != "done" {queueBatchMenu(item)}}
-                }
-            }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
     }
     @ViewBuilder private func ownerDetails(_ item: Item) -> some View {
         if let id = item.ownerID {
