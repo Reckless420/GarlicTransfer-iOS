@@ -119,6 +119,9 @@ struct ReportLine: Codable, Identifiable {
                             Text("Open")
                         }.foregroundStyle(.green).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
+                    Toggle("Batch encryption (Experimental)",isOn:Binding(get:{model.experimentalBatchEncrypt},set:{model.setExperimentalBatchEncrypt($0)}))
+                        .disabled(model.busy || model.useLocalWorker || model.workerOrigin != OnlineNetworkSettings.defaultOrigin)
+                    Text("Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.").font(.caption).foregroundStyle(.secondary)
                     Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
                     if updates.supporterPreviewEnabled {
                         Picker("Preview plan",selection:$updates.supporterPreviewPlan) {
@@ -159,11 +162,6 @@ struct ReportLine: Codable, Identifiable {
                 } header:{Text("Developer tools")} footer:{
                     Text("The live API test reads the authorized account only. The preview does not change your real account or queue speed.")
                 }
-            }
-            Section("Batch resigning") {
-                Toggle("Batch resigning (Experimental)",isOn:Binding(get:{model.experimentalBatchResign},set:{model.setExperimentalBatchResign($0)}))
-                    .disabled(model.busy || model.useLocalWorker)
-                Text("Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {

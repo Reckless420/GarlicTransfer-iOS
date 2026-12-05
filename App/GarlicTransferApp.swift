@@ -89,11 +89,13 @@ struct Item: Codable, Identifiable {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
     }
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
-    @Published private(set) var experimentalBatchResign=UserDefaults.standard.bool(forKey:"experimentalBatchResign")
-    func setExperimentalBatchResign(_ enabled:Bool) {
+    @Published private(set) var experimentalBatchEncrypt=false
+    var batchEncryptEnabled:Bool {
+        experimentalBatchEncrypt && UpdateMonitor.shared.developerUpdatesEnabled && usesOfficialLoadPolicy
+    }
+    func setExperimentalBatchEncrypt(_ enabled:Bool) {
         guard !busy else{return}
-        experimentalBatchResign=enabled
-        UserDefaults.standard.set(enabled,forKey:"experimentalBatchResign")
+        experimentalBatchEncrypt=enabled && UpdateMonitor.shared.developerUpdatesEnabled && usesOfficialLoadPolicy
     }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
@@ -1602,7 +1604,7 @@ struct Item: Codable, Identifiable {
         return BatchDecryptPolicy.select(candidates,starting:item.id)
     }
     private func resignBatchCandidates()->[BatchDecryptPolicy.Input] {
-        guard experimentalBatchResign,usesOfficialLoadPolicy else{return []}
+        guard usesOfficialLoadPolicy else{return []}
         return pendingQueue(.resign).compactMap { entry -> BatchDecryptPolicy.Input? in
             guard entry.phase=="pending",entry.job==nil,entry.remoteBatchID==nil,
                   AccountID.valid(entry.account) else{return nil}
@@ -1621,10 +1623,18 @@ struct Item: Codable, Identifiable {
         let leader:Item
         let members:[Item]
         let planned:Bool
+        var independentJobs=false
         var id:UUID {leader.id}
     }
     func queueDisplayGroups(_ op:GarlicCore.Operation)->[QueueDisplayGroup] {
         let pending=pendingQueue(op)
+        if op == .encrypt && batchEncryptEnabled {
+            return EncryptionQueueGrouping.groups(pending.map{.init(id:$0.id,account:$0.account)}).compactMap { ids in
+                let members=ids.compactMap { id in pending.first(where:{$0.id==id}) }
+                guard let leader=members.first else{return nil}
+                return QueueDisplayGroup(leader:leader,members:members,planned:false,independentJobs:true)
+            }
+        }
         var candidates=op == .resign ? resignBatchCandidates() : []
         var seen=Set<UUID>()
         var groups:[QueueDisplayGroup]=[]
@@ -2498,6 +2508,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 tab = .saves
                 model.importFiles(urls,operation:request.operation,target:request.target)
             } else if let url=urls.first {
+                if request.mode == .workspace && !model.batchEncryptEnabled {
+                    model.reportImportEvent("Experimental batch encryption is disabled.")
+                    return
+                }
                 model.importWorkspace(url,export:request.mode == .export,target:request.target)
             }
         }
@@ -3039,6 +3053,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section("Import") {
                 Button {openImport(.files)} label: { Label("Import files",systemImage:"folder.badge.plus") }.disabled(model.busy)
+                if model.operation == .encrypt && model.batchEncryptEnabled {
+                    Button {openImport(.workspace)} label:{Label("Import save folder",systemImage:"folder")}
+                        .disabled(model.busy)
+                }
                 if model.operation != .decrypt {
                     Button {openLocalZIPs()} label:{Label("Import local ZIPs",systemImage:"archivebox")}.disabled(model.busy)
                 }
@@ -3067,7 +3085,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(model.queueDisplayGroups(model.operation)) {group in
                         let item=group.leader
                         let members=group.members
-                        if members.count>1 {
+                        if group.independentJobs && members.count>1 {
+                            encryptionBatchRow(group)
+                        } else if members.count>1 {
                             DisclosureGroup {
                                 ForEach(members){member in
                                     Text(member.filename).font(.subheadline).lineLimit(2)
@@ -3143,6 +3163,37 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         if !ids.isEmpty {
             Button(role:.destructive){queueRemovalIDs=ids} label:{
                 Label("Clear pending queue (\(ids.count))",systemImage:"trash")
+            }
+        }
+    }
+    private func encryptionBatchRow(_ group:Model.QueueDisplayGroup)->some View {
+        DisclosureGroup {
+            ForEach(group.members){member in
+                VStack(alignment:.leading,spacing:5) {
+                    Text(member.filename).font(.subheadline).lineLimit(2)
+                    Text(model.localized(privacyMode ? member.phase.capitalized : model.queueMessage(member)))
+                        .font(.caption).foregroundStyle(member.phase == "failed" ? Color.red : Color.secondary)
+                }
+                .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                .contextMenu {queueBatchMenu(member)}
+            }
+        } label:{
+            VStack(alignment:.leading,spacing:5) {
+                Text("Encrypt batch").font(.headline)
+                Text("\(group.members.count) saves · separate jobs").font(.caption).foregroundStyle(.secondary)
+                if group.members.contains(where:{$0.phase=="failed"}) {
+                    Text("Failed").font(.caption).foregroundStyle(.red)
+                } else if group.members.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
+                    Text("Submission unconfirmed").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+            .contextMenu {
+                if group.members.allSatisfy({model.canRemoveQueueItem($0)}) {
+                    Button(role:.destructive){queueRemovalIDs=Set(group.members.map(\.id))} label:{
+                        Label("Delete batch",systemImage:"trash")
+                    }
+                }
             }
         }
     }

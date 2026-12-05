@@ -969,3 +969,9 @@
 "Includes {0} additional linked result(s) or jobs." = "Inclui {0} resultados ou tarefas vinculados adicionais.";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "As tarefas enviadas ao GarlicSaves não são canceladas no servidor.";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "As cópias correspondentes do GarlicTransfer em Arquivos também são excluídas. Saves do PS5 e exportações separadas são mantidos. Não é possível desfazer.";
+"Batch encryption (Experimental)" = "Criptografia em lote (experimental)";
+"Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Importe uma pasta com saves descriptografados. Cada save é criptografado em uma tarefa separada do servidor, agrupada na fila.";
+"Import save folder" = "Importar pasta de saves";
+"Encrypt batch" = "Lote de criptografia";
+"%lld saves · separate jobs" = "%lld saves · tarefas separadas";
+"Experimental batch encryption is disabled." = "A criptografia em lote experimental está desativada.";

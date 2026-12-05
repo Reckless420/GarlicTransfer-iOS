@@ -50,6 +50,15 @@ final class QueueWindowTests:XCTestCase {
             XCTAssertFalse(QueueRecovery.canRetryFailed(phase:phase,hasJob:true,hasOutput:false))
         }
     }
+    func testIndependentEncryptionGroups() {
+        let account="0000000000000001",other="0000000000000002"
+        let ids=(0..<11).map{_ in UUID()}
+        var entries=ids.prefix(9).map{EncryptionQueueGrouping.Entry(id:$0,account:account)}
+        entries.append(.init(id:ids[9],account:other))
+        entries.append(.init(id:ids[10],account:"invalid"))
+        entries.append(entries[0])
+        XCTAssertEqual(EncryptionQueueGrouping.groups(entries),[Array(ids.prefix(8)),[ids[8]],[ids[9]],[ids[10]]])
+    }
     func testRateLimitDelay() {
         XCTAssertEqual(WorkerSubmissionRateLimit(header:"90").retryAfter,90)
         XCTAssertEqual(WorkerSubmissionRateLimit(header:nil).retryAfter,60)

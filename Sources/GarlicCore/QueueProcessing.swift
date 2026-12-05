@@ -120,3 +120,28 @@ public enum BatchDecryptPolicy {
         }
     }
 }
+
+/// Client-side groups only: encryption continues to submit exactly one
+/// complete save root per job. Never combine roots into a shared image.
+public enum EncryptionQueueGrouping {
+    public struct Entry:Sendable {
+        public let id:UUID
+        public let account:String
+        public init(id:UUID,account:String) {self.id=id;self.account=account}
+    }
+    public static func groups(_ entries:[Entry])->[[UUID]] {
+        var groups:[[UUID]]=[],accounts:[String]=[],seen=Set<UUID>()
+        for entry in entries where seen.insert(entry.id).inserted {
+            let account=entry.account.lowercased()
+            if AccountID.valid(account),let index=accounts.indices.last(where:{
+                accounts[$0]==account && groups[$0].count<BatchDecryptPolicy.maxCount
+            }) {
+                groups[index].append(entry.id)
+            } else {
+                groups.append([entry.id])
+                accounts.append(AccountID.valid(account) ? account : "")
+            }
+        }
+        return groups
+    }
+}

@@ -969,3 +969,9 @@
 "Includes {0} additional linked result(s) or jobs." = "包含 {0} 个额外关联结果或任务。";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "已提交的 GarlicSaves 任务不会在服务器上取消。";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "对应的 GarlicTransfer 文件副本也会删除。PS5 存档和单独导出的文件将保留。此操作无法撤销。";
+"Batch encryption (Experimental)" = "批量加密（实验性）";
+"Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "导入包含已解密存档的文件夹。每个存档使用独立的服务器任务加密，并在队列中分组。";
+"Import save folder" = "导入存档文件夹";
+"Encrypt batch" = "加密批次";
+"%lld saves · separate jobs" = "%lld 个存档 · 独立任务";
+"Experimental batch encryption is disabled." = "实验性批量加密已关闭。";

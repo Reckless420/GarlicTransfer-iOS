@@ -969,3 +969,9 @@
 "Includes {0} additional linked result(s) or jobs." = "Includes {0} additional linked result(s) or jobs.";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "Submitted GarlicSaves jobs are not cancelled on the server.";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone.";
+"Batch encryption (Experimental)" = "Batch encryption (Experimental)";
+"Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.";
+"Import save folder" = "Import save folder";
+"Encrypt batch" = "Encrypt batch";
+"%lld saves · separate jobs" = "%lld saves · separate jobs";
+"Experimental batch encryption is disabled." = "Experimental batch encryption is disabled.";
