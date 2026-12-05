@@ -77,6 +77,16 @@ final class QueueWindowTests:XCTestCase {
         entries.append(entries[0])
         XCTAssertEqual(EncryptionQueueGrouping.groups(entries),[Array(ids.prefix(8)),[ids[8]],[ids[9]],[ids[10]]])
     }
+    func testWorkerQueueLabels()throws {
+        func label(_ json:String)throws->String {
+            try JSONDecoder().decode(JobStatus.self,from:Data(json.utf8)).progressLabel
+        }
+        XCTAssertEqual(try label(#"{"status":"running","queue_position":0,"queue_total":0}"#),"Processing…")
+        XCTAssertEqual(try label(#"{"status":"queued","queue_position":0,"queue_total":0}"#),"Queued · waiting for worker")
+        XCTAssertEqual(try label(#"{"status":"queued","queue_position":3,"queue_total":9}"#),"Queued 3 of 9")
+        XCTAssertEqual(try label(#"{"status":"queued","queue_position":3}"#),"Queued · waiting for worker")
+        XCTAssertEqual(try label(#"{"status":"running","queue_position":3,"queue_total":9}"#),"Processing…")
+    }
     func testRateLimitDelay() {
         XCTAssertEqual(WorkerSubmissionRateLimit(header:"90").retryAfter,90)
         XCTAssertEqual(WorkerSubmissionRateLimit(header:nil).retryAfter,60)
