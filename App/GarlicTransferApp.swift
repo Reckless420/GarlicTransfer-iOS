@@ -2507,13 +2507,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         Text(LocalizedStringKey(title)).font(.headline.weight(.semibold)).foregroundStyle(Color(uiColor:.label)).textCase(nil)
             .accessibilityAddTraits(.isHeader)
     }
-    private var settingsVersionColor:Color {
-        switch InstalledReleaseStatus.resolve(installed:AppBuild.installed,latest:updates.latest) {
-        case .outdated:return .red
-        case .current,.prerelease,.devBuild:return .green
-        case .unknown,.newerUnpublished:return .secondary
-        }
-    }
+    private var settingsVersionColor:Color {updates.installedVersionColor}
     private func settingsRow(_ title:String,symbol:String,detail:String?=nil,detailColor:Color = .secondary,external:Bool=false,detailFont:Font = .caption)->some View {
         HStack(spacing:10) {
             Image(systemName:symbol).font(.system(size:19,weight:.medium)).foregroundStyle(accent)

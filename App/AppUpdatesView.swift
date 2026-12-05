@@ -231,6 +231,28 @@ private enum UpdateTokenStore {
     private var downloadTask:Task<Void,Never>?
     private var startupAttempted=false
     private var task:Task<Void,Never>?
+    private var confirmedDevBuildKey:String? {
+        UserDefaults.standard.string(forKey:"confirmedInstalledDevBuild")
+    }
+    private func installedBuildKey(_ build:AppBuildVersion)->String {
+        "\(build.version):\(build.build)"
+    }
+    var installedReleaseStatus:InstalledReleaseStatus {
+        let status=InstalledReleaseStatus.resolve(installed:AppBuild.installed,latest:latest)
+        if status == .unknown,let installed=AppBuild.installed,
+           confirmedDevBuildKey == installedBuildKey(installed) {
+            return .devBuild
+        }
+        return status
+    }
+    var installedVersionColor:Color {
+        switch installedReleaseStatus {
+        case .outdated:return .red
+        case .current:return .green
+        case .prerelease,.devBuild,.newerUnpublished:return .yellow
+        case .unknown:return .secondary
+        }
+    }
     var updateAvailable:Bool {
         guard let latest,let installed=AppBuild.installed else{return false}
         return installed<latest.version
@@ -331,6 +353,13 @@ private enum UpdateTokenStore {
                     result=try await ActionsUpdateCheck.latest(token:token)
                 } else {result=try await AppUpdateCheck.latest()}
                 try Task.checkCancellation()
+                if let result,let installed=AppBuild.installed,result.version==installed {
+                    if result.isActionsArtifact {
+                        UserDefaults.standard.set(self.installedBuildKey(installed),forKey:"confirmedInstalledDevBuild")
+                    } else {
+                        UserDefaults.standard.removeObject(forKey:"confirmedInstalledDevBuild")
+                    }
+                }
                 self.latest=result;self.lastChecked=Date()
                 self.message=result == nil ? (self.useActions ? "No eligible Actions build available." : "No public release available yet.") : "Build check complete."
             } catch is CancellationError {self.message=""}
@@ -356,17 +385,8 @@ private enum UpdateTokenStore {
     @State private var handoffRequest=0
     @State private var handoffError=false
     @Environment(\.openURL) private var openURL
-    private var installedStatus:InstalledReleaseStatus {
-        InstalledReleaseStatus.resolve(installed:AppBuild.installed,latest:monitor.latest)
-    }
-    private var installedColor:Color {
-        switch installedStatus {
-        case .outdated:return .red
-        case .prerelease,.devBuild:return .yellow
-        case .current:return .green
-        case .unknown,.newerUnpublished:return .secondary
-        }
-    }
+    private var installedStatus:InstalledReleaseStatus {monitor.installedReleaseStatus}
+    private var installedColor:Color {monitor.installedVersionColor}
     private var statusLabel:String {
         switch installedStatus {
         case .outdated:return "Update available"
