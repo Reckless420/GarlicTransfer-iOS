@@ -85,10 +85,23 @@ actor PublicSaveLibrary {
         guard alreadyPublished(id,"download") else{return}
         // Legacy receipts only said "published". Resolve the exact batch and
         // compare the bytes before deleting an old collision-prone filename.
-        let parts=["Downloads",clean(game)+" - "+clean(titleID),clean(owner),clean(batch)]
-        guard let parent=try existingPath(parts,category:"Downloads",directory:true) else{return}
-        let names=try matchingNames(in:parent,name:clean(filename))
-        let candidates=try names.compactMap{try existingPath(parts+[$0],category:"Downloads",directory:false)}
+        guard UUID(uuidString:batch) != nil else{throw WorkerError.invalid("Invalid download batch")}
+        let root=documents.appendingPathComponent("Downloads",isDirectory:true)
+        guard fm.fileExists(atPath:root.path) else{return}
+        let rootValues=try root.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+        guard rootValues.isDirectory==true,rootValues.isSymbolicLink != true else{throw WorkerError.invalid("Invalid public downloads folder")}
+        // A catalogue update may have changed the game's display name. The
+        // title ID, owner and original batch UUID remain stable.
+        let suffix=" - "+clean(titleID)
+        let groups=try fm.contentsOfDirectory(atPath:root.path).filter{$0.hasSuffix(suffix)}
+        var candidates:[URL]=[]
+        for group in groups {
+            let parts=["Downloads",group,clean(owner),clean(batch)]
+            guard let parent=try existingPath(parts,category:"Downloads",directory:true) else{continue}
+            for name in try matchingNames(in:parent,name:clean(filename)) {
+                if let url=try existingPath(parts+[name],category:"Downloads",directory:false) {candidates.append(url)}
+            }
+        }
         let matches=candidates.filter{fm.contentsEqual(atPath:$0.path,andPath:source.path)}
         guard matches.count<=1 else{throw WorkerError.invalid("Multiple matching public downloads. Remove the ambiguous copies in Files first.")}
         if let match=matches.first {try rememberLocation(id,"download",match);try removePublished(match,category:"Downloads")}

@@ -685,3 +685,4 @@
 "This title may be a different game or edition. Verify the destination before continuing." = "Ce titre peut correspondre à un autre jeu ou à une autre édition. Vérifiez la destination avant de continuer.";
 "Choose a different regional title ID and verify any catalogue warning." = "Choisissez un autre ID de titre régional et vérifiez tout avertissement du catalogue.";
 "Automatically refreshes every minute while open." = "Actualisation automatique chaque minute tant que la page est ouverte.";
+"Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Supprime les sauvegardes locales, les résultats liés et les copies GarlicTransfer correspondantes dans Fichiers. Les sauvegardes PS5 et les exports séparés sont conservés.";
