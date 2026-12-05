@@ -92,86 +92,138 @@ import GarlicCore
     private var allIDs:Set<UUID> {model.deletableSaveIDs}
     private var validSelection:Set<UUID> {selected.intersection(allIDs)}
     var body:some View {
+        scrollingList
+            .privacySearchable(text:$search,prompt:"Find a local save")
+            .navigationTitle("Delete Saves")
+            .toolbar { selectionToolbar }
+            .onChange(of:allIDs){_,ids in selected.formIntersection(ids)}
+            .confirmationDialog(confirmationTitle,isPresented:requestPresented,titleVisibility:.visible,presenting:request) { chosen in
+                deletionActions(chosen)
+            } message: { chosen in
+                Text(confirmationMessage(chosen))
+            }
+    }
+    private var confirmationTitle:String {
+        if request?.all == true {return "Delete all local saves?"}
+        if request?.category != nil {return "Delete all in this category?"}
+        return "Delete selected saves?"
+    }
+    private var requestPresented:Binding<Bool> {
+        Binding(get:{request != nil},set:{if !$0 {request=nil}})
+    }
+    private func confirmationMessage(_ chosen:DeletionRequest)->String {
+        let category=chosen.category.map{$0+": "+String(chosen.ids.count)+"\n"} ?? ""
+        return category+model.deletionDescription(chosen.ids)
+    }
+    @ViewBuilder private func deletionActions(_ chosen:DeletionRequest)->some View {
+        Button(chosen.all || chosen.category != nil ? "Delete All Saves" : "Delete saves and linked results",role:.destructive) {
+            request=nil
+            Task {
+                await model.deleteLocalSaves(chosen.ids)
+                deletionStatus=model.status
+                selected.formIntersection(model.deletableSaveIDs)
+            }
+        }
+        Button("Cancel",role:.cancel){request=nil}
+    }
+    @ToolbarContentBuilder private var selectionToolbar:some ToolbarContent {
+        ToolbarItem(placement:.topBarTrailing) {
+            Button(selecting ? "Done" : "Select") {
+                selecting.toggle()
+                if !selecting {finishDrag();selected=[]}
+            }.disabled(!selecting && (allIDs.isEmpty || !model.canManageSaves))
+        }
+    }
+    private var scrollingList:some View {
         ScrollViewReader {proxy in
+            saveList
+                .background {listGeometry}
+                .onPreferenceChange(RowFramesKey.self){frames in rowFrames=frames}
+                .onChange(of:dragAnchor){_,anchor in
+                    if anchor != nil {beginAutoScroll(proxy)} else {scrollTask?.cancel();scrollTask=nil}
+                }
+                .onDisappear{finishDrag()}
+        }
+    }
+    private var listGeometry:some View {
+        GeometryReader {geometry in
+            Color.clear
+                .onAppear{listFrame=geometry.frame(in:.global)}
+                .onChange(of:geometry.frame(in:.global)){_,frame in listFrame=frame}
+        }
+    }
+    private var saveList:some View {
         List {
             Group {
-            Section {
-                Text("Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.").font(.caption).foregroundStyle(.secondary)
-                if !deletionStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : deletionStatus)).font(.caption).textSelection(.enabled)}
-                if !model.canManageSaves {Text("Wait for active work to finish or check queue availability before deleting.").font(.caption).foregroundStyle(.secondary)}
-                if selecting {
-                    Text("\(validSelection.count) selected").font(.subheadline.weight(.semibold))
-                    Text("Hold a selection circle and drag to select more saves.").font(.caption).foregroundStyle(.secondary)
-                    Button(visibleIDs.isSubset(of:validSelection) ? "Deselect visible" : "Select all visible") {
-                        if visibleIDs.isSubset(of:validSelection) {selected.subtract(visibleIDs)} else {selected.formUnion(visibleIDs)}
-                    }.disabled(visibleIDs.isEmpty || !model.canManageSaves)
-                    Button("Delete selected (\(validSelection.count))",role:.destructive) {
-                        request=DeletionRequest(ids:validSelection,all:false)
-                    }.disabled(validSelection.isEmpty || !model.canManageSaves)
+                managementSection
+                if originals.isEmpty && completed.isEmpty {
+                    Section {Text("No matching local saves.").foregroundStyle(.secondary)}
                 }
-                Button(role:.destructive) {request=DeletionRequest(ids:allIDs,all:true)} label:{
-                    Label("Delete All Saves (\(allIDs.count))",systemImage:"trash").foregroundStyle(Color.red)
-                }.disabled(allIDs.isEmpty || !model.canManageSaves)
-                Text("Delete All includes every downloaded original and completed result, even those hidden by search. Unlinked unfinished jobs are kept.").font(.caption).foregroundStyle(.secondary)
-            }
-            if originals.isEmpty && completed.isEmpty {
-                Section {Text("No matching local saves.").foregroundStyle(.secondary)}
-            }
-            if !originals.isEmpty || !originalIDs.isEmpty {
-                Section("Downloaded originals") {
-                    categoryDelete(originalIDs,category:model.localized("Downloaded originals"))
-                    ForEach(originals){file in
-                        row(id:file.id,title:file.gameName,detail:file.title+" · "+file.name)
-                    }
+                originalSection
+                ForEach(GarlicCore.Operation.allCases,id:\.self){operation in
+                    resultSection(operation)
                 }
-            }
-            ForEach(GarlicCore.Operation.allCases,id:\.self){operation in
-                let results=completed.filter{$0.operation==operation}
-                if !results.isEmpty || !resultIDs(operation).isEmpty {
-                    Section(operation.rawValue.capitalized+" results") {
-                        categoryDelete(resultIDs(operation),category:model.localized(operation.rawValue.capitalized)+" "+model.localized("results"))
-                        ForEach(results){item in
-                            row(id:item.id,title:item.filename,detail:nil)
-                        }
-                    }
-                }
-            }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background)
-        .background {GeometryReader{geometry in
-            Color.clear.onAppear{listFrame=geometry.frame(in:.global)}
-                .onChange(of:geometry.frame(in:.global)){_,frame in listFrame=frame}
-        }}
-        .onPreferenceChange(RowFramesKey.self){frames in rowFrames=frames}
-        .onChange(of:dragAnchor){_,anchor in
-            if anchor != nil {beginAutoScroll(proxy)} else {scrollTask?.cancel();scrollTask=nil}
-        }
-        .onDisappear{finishDrag()}
-        }
-        .privacySearchable(text:$search,prompt:"Find a local save")
-        .navigationTitle("Delete Saves")
-        .toolbar {
-            ToolbarItem(placement:.topBarTrailing) {
-                Button(selecting ? "Done" : "Select") {
-                    selecting.toggle()
-                    if !selecting {finishDrag();selected=[]}
-                }.disabled(!selecting && (allIDs.isEmpty || !model.canManageSaves))
+    }
+    private var managementSection:some View {
+        Section {
+            Text("Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.").font(.caption).foregroundStyle(.secondary)
+            if !deletionStatus.isEmpty {
+                Text(model.localized(privacyMode ? "Hidden in Privacy mode" : deletionStatus)).font(.caption).textSelection(.enabled)
             }
+            if !model.canManageSaves {
+                Text("Wait for active work to finish or check queue availability before deleting.").font(.caption).foregroundStyle(.secondary)
+            }
+            if selecting {selectionActions}
+            Button(role:.destructive) {request=DeletionRequest(ids:allIDs,all:true)} label:{
+                Label("Delete All Saves (\(allIDs.count))",systemImage:"trash").foregroundStyle(Color.red)
+            }.disabled(allIDs.isEmpty || !model.canManageSaves)
+            Text("Delete All includes every downloaded original and completed result, even those hidden by search. Unlinked unfinished jobs are kept.").font(.caption).foregroundStyle(.secondary)
         }
-        .onChange(of:allIDs){_,ids in selected.formIntersection(ids)}
-        .confirmationDialog(request?.all == true ? "Delete all local saves?" : (request?.category != nil ? "Delete all in this category?" : "Delete selected saves?"),isPresented:Binding(get:{request != nil},set:{if !$0 {request=nil}}),titleVisibility:.visible,presenting:request) { chosen in
-            Button(chosen.all || chosen.category != nil ? "Delete All Saves" : "Delete saves and linked results",role:.destructive){
-                request=nil
-                Task {
-                    await model.deleteLocalSaves(chosen.ids)
-                    deletionStatus=model.status
-                    selected.formIntersection(model.deletableSaveIDs)
+    }
+    @ViewBuilder private var selectionActions:some View {
+        Text("\(validSelection.count) selected").font(.subheadline.weight(.semibold))
+        Text("Hold a selection circle and drag to select more saves.").font(.caption).foregroundStyle(.secondary)
+        Button(visibleIDs.isSubset(of:validSelection) ? "Deselect visible" : "Select all visible") {
+            if visibleIDs.isSubset(of:validSelection) {selected.subtract(visibleIDs)} else {selected.formUnion(visibleIDs)}
+        }.disabled(visibleIDs.isEmpty || !model.canManageSaves)
+        Button("Delete selected (\(validSelection.count))",role:.destructive) {
+            request=DeletionRequest(ids:validSelection,all:false)
+        }.disabled(validSelection.isEmpty || !model.canManageSaves)
+    }
+    @ViewBuilder private var originalSection:some View {
+        if !originals.isEmpty || !originalIDs.isEmpty {
+            Section("Downloaded originals") {
+                categoryDelete(originalIDs,category:model.localized("Downloaded originals"))
+                ForEach(originals){file in
+                    row(id:file.id,title:file.gameName,detail:file.title+" · "+file.name)
                 }
             }
-            Button("Cancel",role:.cancel){request=nil}
-        } message: {chosen in
-            Text((chosen.category.map{$0+": "+String(chosen.ids.count)+"\n"} ?? "")+model.deletionDescription(chosen.ids))
         }
+    }
+    @ViewBuilder private func resultSection(_ operation:GarlicCore.Operation)->some View {
+        let results=completed.filter{$0.operation==operation}
+        let ids=resultIDs(operation)
+        if !results.isEmpty || !ids.isEmpty {
+            Section(operation.rawValue.capitalized+" results") {
+                categoryDelete(ids,category:model.localized(operation.rawValue.capitalized)+" "+model.localized("results"))
+                ForEach(results){item in
+                    row(id:item.id,title:item.filename,detail:nil)
+                }
+            }
+        }
+    }
+    private func selectionGesture(_ id:UUID)->some Gesture {
+        LongPressGesture(minimumDuration:0.25)
+            .sequenced(before:DragGesture(minimumDistance:0,coordinateSpace:.global))
+            .onChanged{value in
+                if case .second(true,let drag)=value {
+                    if let point=drag?.location {updateDrag(at:point,anchor:id)}
+                    else if let frame=rowFrames[id] {updateDrag(at:CGPoint(x:frame.midX,y:frame.midY),anchor:id)}
+                }
+            }
+            .onEnded{_ in finishDrag()}
     }
     private func row(id:UUID,title:String,detail:String?)->some View {
         HStack {
@@ -183,14 +235,7 @@ import GarlicCore
                         Image(systemName:selected.contains(id) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected.contains(id) ? Color.accentColor : Color.secondary)
                             .frame(width:36,height:36).contentShape(Rectangle())
-                            .highPriorityGesture(LongPressGesture(minimumDuration:0.25).sequenced(before:DragGesture(minimumDistance:0,coordinateSpace:.global))
-                                .onChanged{value in
-                                    if case .second(true,let drag)=value {
-                                        if let point=drag?.location {updateDrag(at:point,anchor:id)}
-                                        else if let frame=rowFrames[id] {updateDrag(at:CGPoint(x:frame.midX,y:frame.midY),anchor:id)}
-                                    }
-                                }
-                                .onEnded{_ in finishDrag()})
+                            .highPriorityGesture(selectionGesture(id))
                         rowText(id:id,title:title,detail:detail)
                         Spacer()
                     }.contentShape(Rectangle())

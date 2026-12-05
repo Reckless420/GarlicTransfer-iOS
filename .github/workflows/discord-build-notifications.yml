@@ -6,6 +6,7 @@ on:
     branches: [main]
 permissions:
   actions: read
+  checks: read
   contents: read
 jobs:
   notify:
@@ -75,25 +76,77 @@ jobs:
               text = re.sub(r"(?i)(?:[?&](?:token|key|signature|sig|password|secret)=)[^\s&]+", "[redacted query]", text)
               return text.replace(chr(96), "'")
 
+          def job_log(job):
+              # The logs API issues a redirect to a short-lived download URL.
+              # curl follows it without forwarding Authorization to another host.
+              path = f'repos/{repo}/actions/jobs/{job["id"]}/logs'
+              args = ["curl", "--fail", "--silent", "--show-error", "--location",
+                      "--max-time", "35", "--proto", "=https", "--proto-redir", "=https",
+                      "-H", "Authorization: Bearer " + os.environ["GH_TOKEN"],
+                      "https://api.github.com/" + path]
+              try:
+                  p = subprocess.run(args, capture_output=True, timeout=40)
+                  if p.returncode == 0 and p.stdout:
+                      return p.stdout.decode("utf-8", errors="replace")
+                  print(f"::notice::Job log download failed (curl exit {p.returncode}); trying CLI.")
+              except (subprocess.SubprocessError, OSError):
+                  print("::notice::Job log request timed out; trying CLI.")
+              try:
+                  p = subprocess.run(["gh", "run", "view", str(rid), "--repo", repo,
+                                      "--job", str(job["id"]), "--log"],
+                                     capture_output=True, timeout=30)
+                  if p.returncode == 0 and p.stdout:
+                      return p.stdout.decode("utf-8", errors="replace")
+              except (subprocess.SubprocessError, OSError):
+                  pass
+              return ""
+
           def error_excerpt(job):
-              raw = gh(f'repos/{repo}/actions/jobs/{job["id"]}/logs', raw=True)
-              if not raw:
-                  return "Error details unavailable; open the job log."
-              lines = []
-              for line in raw.splitlines():
-                  line = re.sub(r"^\d{4}-\d{2}-\d{2}T\S+\s+", "", line)
+              diagnostics, general, summaries = [], [], []
+              def add(line):
                   line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line)
-                  if not re.search(r"(?i)(?:##\[error\]|(?:^|\s)(?:fatal )?error\s*:|assertion failed|test case .* failed|fatal:|xcodebuild: error|gh: |process completed with exit code)", line):
-                      continue
+                  line = re.sub(r"^.*?\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d(?:\.\d+)?Z\s+", "", line)
+                  line = line.strip()
+                  # Ignore the echoed shell commands and secret-bearing lines.
+                  if re.match(r"(?i)^(?:echo|printf|#|if |then|fi\b|run:)", line):
+                      return
                   if re.search(r"(?i)(?:token|password|secret|authorization|api[_-]?key|credential)\s*[:=]", line):
-                      continue
+                      return
+                  if not re.search(r"(?i)(?:##\[error\]|(?:^|\s)(?:fatal )?error\s*:|assertion failed|test case .* failed|fatal:|xcodebuild: error|gh: |process completed with exit code|BUILD FAILED)", line):
+                      return
                   line = scrub(line.replace("##[error]", "").strip())
-                  if line and line not in lines:
-                      lines.append(line[:350])
+                  line = re.sub(r"/(?:Users/runner|home/runner)/work/[^/]+/[^/]+/", "", line)
+                  if re.search(r"(?i)\.(?:swift|m|mm|h|c|cpp):\d+(?::\d+)?:\s*(?:fatal )?error:", line):
+                      bucket = diagnostics
+                  elif re.search(r"(?i)process completed with exit code|BUILD FAILED", line):
+                      bucket = summaries
+                  else:
+                      bucket = general
+                  if line and line not in bucket:
+                      bucket.append(line[:400])
+
+              raw = job_log(job)
+              for line in raw.splitlines():
+                  add(line)
+              # Check annotations are a separate source when runner logs are
+              # delayed or missing, and can include exact source locations.
+              if not diagnostics:
+                  pages = gh(f'repos/{repo}/check-runs/{job["id"]}/annotations?per_page=100', paginate=True) or []
+                  for page in pages:
+                      for note in page:
+                          if note.get("annotation_level") == "failure":
+                              path = note.get("path", "")
+                              message = note.get("message", "")
+                              for line in message.splitlines()[:5]:
+                                  add(f'{path}:{note.get("start_line", 1)}: error: {line}')
+              lines = diagnostics + general + summaries
               if not lines:
-                  return "No explicit error line found; open the job log."
-              # Preserve the first actionable error and the final failure summary.
-              return "\n".join(lines[:4] + (lines[-2:] if len(lines) > 4 else []))[:900]
+                  if raw:
+                      return "No explicit error found in the available log. Open the failed job for details."
+                  return "GitHub did not provide job logs or failure annotations. Open the failed job for details."
+              # Prefer actual compiler diagnostics over generic exit codes.
+              excerpt = "\n".join(lines[:6])[:900]
+              return excerpt
 
           details = []
           links = [f"[View GitHub Action]({url})"]
