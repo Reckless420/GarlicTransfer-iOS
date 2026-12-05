@@ -1024,3 +1024,7 @@
 "Locked" = "Locked";
 "An authorized GitHub token is required to unlock developer tools." = "An authorized GitHub token is required to unlock developer tools.";
 "GitHub access verified" = "GitHub access verified";
+"Decrypt to folder (Experimental)" = "Decrypt to folder (Experimental)";
+"Creates an extra standalone folder for each new decrypted save in Files → GarlicTransfer → Exports → Experimental Decrypted. Import a save folder under Encrypt to test it. Normal results are unchanged." = "Creates an extra standalone folder for each new decrypted save in Files → GarlicTransfer → Exports → Experimental Decrypted. Import a save folder under Encrypt to test it. Normal results are unchanged.";
+"Experimental folder import is disabled." = "Experimental folder import is disabled.";
+"Experimental decrypted folder exported." = "Experimental decrypted folder exported.";

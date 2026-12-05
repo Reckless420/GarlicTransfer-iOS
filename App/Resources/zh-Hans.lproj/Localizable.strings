@@ -1024,3 +1024,7 @@
 "Locked" = "已锁定";
 "An authorized GitHub token is required to unlock developer tools." = "需要经过授权的 GitHub 令牌才能解锁开发者工具。";
 "GitHub access verified" = "GitHub 访问权限已验证";
+"Decrypt to folder (Experimental)" = "解密到文件夹（实验性）";
+"Creates an extra standalone folder for each new decrypted save in Files → GarlicTransfer → Exports → Experimental Decrypted. Import a save folder under Encrypt to test it. Normal results are unchanged." = "为每个新解密存档在“文件 → GarlicTransfer → Exports → Experimental Decrypted”中创建额外的独立文件夹。在加密页面导入存档文件夹进行测试。常规结果保持不变。";
+"Experimental folder import is disabled." = "实验性文件夹导入已关闭。";
+"Experimental decrypted folder exported." = "实验性解密文件夹已导出。";

@@ -1024,3 +1024,7 @@
 "Locked" = "Bloqueado";
 "An authorized GitHub token is required to unlock developer tools." = "Um token do GitHub autorizado é necessário para desbloquear as ferramentas de desenvolvimento.";
 "GitHub access verified" = "Acesso ao GitHub verificado";
+"Decrypt to folder (Experimental)" = "Descriptografar para pasta (experimental)";
+"Creates an extra standalone folder for each new decrypted save in Files → GarlicTransfer → Exports → Experimental Decrypted. Import a save folder under Encrypt to test it. Normal results are unchanged." = "Cria uma pasta independente adicional para cada novo save descriptografado em Arquivos → GarlicTransfer → Exports → Experimental Decrypted. Importe uma pasta de save em Criptografar para testar. Os resultados normais não mudam.";
+"Experimental folder import is disabled." = "A importação experimental de pastas está desativada.";
+"Experimental decrypted folder exported." = "Pasta descriptografada experimental exportada.";
