@@ -573,3 +573,11 @@
 "Show full statistics" = "Afficher toutes les statistiques";
 "Show graph only" = "Afficher uniquement le graphique";
 "Statistics options" = "Options des statistiques";
+
+"Convert save regions" = "Convertir les régions de sauvegarde";
+"Open GarlicSaves ReRegion" = "Ouvrir ReRegion GarlicSaves";
+"Choose your account, the original encrypted save and a sample save from the destination region. GarlicSaves handles the conversion. No manual keystone extraction is needed." = "Choisissez votre compte, la sauvegarde chiffrée d’origine et une sauvegarde exemple de la région cible. GarlicSaves effectue la conversion. Aucune extraction manuelle de keystone n’est nécessaire.";
+"Sign in to GarlicSaves in the browser if prompted. Download the finished save when the job completes." = "Connectez-vous à GarlicSaves dans le navigateur si nécessaire. Téléchargez la sauvegarde une fois la tâche terminée.";
+"Recommended" = "Recommandé";
+"Advanced native ReRegion" = "ReRegion natif avancé";
+"Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "Utilisez des sauvegardes déchiffrées et une keystone cible avec la préparation locale expérimentale.";

@@ -573,3 +573,11 @@
 "Show full statistics" = "Mostrar estadísticas completas";
 "Show graph only" = "Mostrar solo gráfico";
 "Statistics options" = "Opciones de estadísticas";
+
+"Convert save regions" = "Convertir regiones de partidas";
+"Open GarlicSaves ReRegion" = "Abrir ReRegion de GarlicSaves";
+"Choose your account, the original encrypted save and a sample save from the destination region. GarlicSaves handles the conversion. No manual keystone extraction is needed." = "Elige tu cuenta, la partida cifrada original y una partida de muestra de la región de destino. GarlicSaves realiza la conversión. No es necesario extraer la keystone manualmente.";
+"Sign in to GarlicSaves in the browser if prompted. Download the finished save when the job completes." = "Inicia sesión en GarlicSaves en el navegador si se solicita. Descarga la partida cuando termine el proceso.";
+"Recommended" = "Recomendado";
+"Advanced native ReRegion" = "ReRegion nativo avanzado";
+"Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "Usa partidas descifradas y una keystone de destino con el flujo experimental de preparación local.";

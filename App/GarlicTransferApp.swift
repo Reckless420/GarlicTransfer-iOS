@@ -1810,7 +1810,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .sheet(item:$accountEditor) { draft in AccountEditorView(draft:draft,model:model) }
         .sheet(item:$handoff) { draft in HandoffView(draft:draft,model:model) { ids,target in model.operation=draft.operation; model.queueHandoff(ids,operation:draft.operation,target:target); tab = .activity } }
         .sheet(isPresented:$showDownload) { DownloadView(model:model,onSaves:{showDownload=false;model.operation = .decrypt;tab = .saves}) }
-        .sheet(isPresented:$showRegion) {RegionView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
+        .sheet(isPresented:$showRegion) {RegionEntryView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
         .sheet(isPresented:$showUpload) {UploadReviewView(model:model)}
         .sheet(item:$filePickRequest) {request in
             SaveDocumentPicker(folders:false,onPick:{urls in
@@ -1996,7 +1996,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     tile("Decrypt",symbol:"lock.open",detail:"Import save",enabled:!model.busy) { choose(.decrypt) }
                     tile("Encrypt",symbol:"lock",detail:"Import decrypted ZIP",enabled:!model.busy) { choose(.encrypt) }
                     tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy) { choose(.resign) }
-                    tile("ReRegion",symbol:"globe",detail:"Prepare a region copy",enabled:!model.busy) {showRegion=true}
+                    tile("ReRegion",symbol:"globe",detail:"Convert save regions",enabled:!model.busy) {showRegion=true}
                 }
                 if usesEBT {
                     Button { tab = .saves } label: { EBTLibraryAction() }.buttonStyle(.plain)

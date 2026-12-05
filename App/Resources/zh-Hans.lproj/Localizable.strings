@@ -573,3 +573,11 @@
 "Show full statistics" = "显示完整统计";
 "Show graph only" = "仅显示图表";
 "Statistics options" = "统计选项";
+
+"Convert save regions" = "转换存档地区";
+"Open GarlicSaves ReRegion" = "打开 GarlicSaves 转区";
+"Choose your account, the original encrypted save and a sample save from the destination region. GarlicSaves handles the conversion. No manual keystone extraction is needed." = "选择账号、原始加密存档和目标地区的示例存档。GarlicSaves 负责转换，无需手动提取 keystone。";
+"Sign in to GarlicSaves in the browser if prompted. Download the finished save when the job completes." = "如有提示，请在浏览器中登录 GarlicSaves。任务完成后下载存档。";
+"Recommended" = "推荐";
+"Advanced native ReRegion" = "高级原生转区";
+"Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "使用解密存档和目标 keystone 进行实验性本地准备。";

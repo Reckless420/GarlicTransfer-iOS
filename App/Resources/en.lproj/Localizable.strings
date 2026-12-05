@@ -573,3 +573,11 @@
 "Show full statistics" = "Show full statistics";
 "Show graph only" = "Show graph only";
 "Statistics options" = "Statistics options";
+
+"Convert save regions" = "Convert save regions";
+"Open GarlicSaves ReRegion" = "Open GarlicSaves ReRegion";
+"Choose your account, the original encrypted save and a sample save from the destination region. GarlicSaves handles the conversion. No manual keystone extraction is needed." = "Choose your account, the original encrypted save and a sample save from the destination region. GarlicSaves handles the conversion. No manual keystone extraction is needed.";
+"Sign in to GarlicSaves in the browser if prompted. Download the finished save when the job completes." = "Sign in to GarlicSaves in the browser if prompted. Download the finished save when the job completes.";
+"Recommended" = "Recommended";
+"Advanced native ReRegion" = "Advanced native ReRegion";
+"Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "Use decrypted saves and a destination keystone with the experimental local preparation workflow.";
