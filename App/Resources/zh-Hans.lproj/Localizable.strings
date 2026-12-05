@@ -694,3 +694,5 @@
 "Queue this download (%lld)" = "将此次下载加入队列 (%lld)";
 "Latest download" = "最近下载";
 "Download date unavailable" = "下载日期不可用";
+"Queue all for this user (%lld)" = "将此用户的全部存档加入队列 (%lld)";
+"User %lld" = "用户 %lld";
