@@ -981,9 +981,6 @@ struct Item: Codable, Identifiable {
         for file in candidates {queueDownloaded(file)}
         status="Queued \(items.count-before) downloaded files for decryption. \(candidates.count-(items.count-before)) could not be queued."
     }
-    func queueAllDownloads() {
-        queueDownloads(Set(downloadedFiles.map(\.id)))
-    }
     func exportResults(_ op:GarlicCore.Operation)->[URL] {
         items.filter{$0.operation==op && $0.phase=="done"}.compactMap{resultURL($0)}
     }
@@ -2545,7 +2542,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var downloadedGameSection:some View {
         Section("Downloaded PS5 Originals") {
             let eligible=Set(model.queueableDownloads.map(\.id))
-            Button("Queue all (\(eligible.count))") {model.queueAllDownloads()}.disabled(!model.canQueueDownloads || eligible.isEmpty)
             let groups=originalGameGroups(search:saveGameSearch)
             let allGroups=Dictionary(grouping:model.downloadedFiles){SaveGameGrouping.titleID($0.title) ?? "imported"}
             if groups.isEmpty {Text("No matching downloaded saves.").font(.caption).foregroundStyle(.secondary)}
