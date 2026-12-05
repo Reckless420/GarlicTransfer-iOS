@@ -166,4 +166,46 @@ final class SaveOwnerTests:XCTestCase {
         let single=try SaveOwner.storedZIP(Array(entries.prefix(4)),limit:65536)
         XCTAssertEqual(try SaveOwner.importDecryptedArchives(single,limit:65536).first?.bytes,single)
     }
+
+    func testAppleDoubleMetadataInDecryptedImports()throws {
+        let metadata=sfo([1,2,3,4,5,6,7,8])
+        let sidecar=Data([0,5,22,7]+Array(repeating:UInt8(0),count:22))
+        var entries:[(String,Data)]=[]
+        for slot in ["batch/slotA/slotA","batch/slotB/slotB"] {
+            entries += [(slot+"/sce_sys/param.sfo",metadata),
+                        (slot+"/sce_sys/keystone",Data([1])),
+                        (slot+"/chives.json",Data("{}".utf8)),
+                        (slot+"/save.dat",Data([9])),
+                        ("__MACOSX/"+slot+"/sce_sys/._param.sfo",sidecar)]
+        }
+        let archive=zip(entries)
+        let imported=try SaveOwner.importDecryptedArchives(archive,limit:65536)
+        XCTAssertEqual(imported.map(\.name),["slotA.zip","slotB.zip"])
+        let fm=FileManager.default
+        let folder=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer{try? fm.removeItem(at:folder)}
+        let source=folder.appendingPathComponent("input.zip")
+        try archive.write(to:source)
+        let stage=folder.appendingPathComponent("stage",isDirectory:true)
+        try fm.createDirectory(at:stage,withIntermediateDirectories:true)
+        let disk=try SaveOwner.importToDisk(source,operation:.encrypt,limit:65536,staging:stage)
+        XCTAssertEqual(disk.map(\.name),["slotA.zip","slotB.zip"])
+        for data in imported.map(\.bytes)+(try disk.map{try Data(contentsOf:$0.url)}) {
+            var files:[String:Data]=[:]
+            try SaveOwner.visitArchiveFiles(data){files[$0]=$1}
+            XCTAssertEqual(files.count,4)
+            XCTAssertEqual(files["sce_sys/param.sfo"],metadata)
+            XCTAssertEqual(files["save.dat"],Data([9]))
+        }
+        let single=try XCTUnwrap(SaveOwner.importDecryptedArchives(zip(Array(entries.prefix(5))),limit:65536).first)
+        var names:[String]=[]
+        try SaveOwner.visitArchiveFiles(single.bytes){name,_ in names.append(name)}
+        XCTAssertEqual(names.count,4)
+        XCTAssertFalse(names.contains(where:{$0.hasPrefix("__MACOSX/")}))
+        XCTAssertThrowsError(try SaveOwner.importDecryptedArchives(zip(entries+[("__MACOSX/batch/._unknown",sidecar)]),limit:65536))
+        var bad=entries
+        bad[4].1=Data(repeating:1,count:26)
+        XCTAssertThrowsError(try SaveOwner.importDecryptedArchives(zip(bad),limit:65536))
+    }
 }
