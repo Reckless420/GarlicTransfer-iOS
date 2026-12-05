@@ -1391,7 +1391,7 @@ struct Item: Codable, Identifiable {
                 }
                 try Task.checkCancellation()
                 if items.contains(where:{
-                    $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==region && $0.phase != "failed" &&
+                    $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==(region ?? (next == .resign ? source?.targetTitleID : nil)) && $0.phase != "failed" &&
                     FileManager.default.contentsEqual(atPath:directory.appendingPathComponent($0.localPath).path,andPath:prepared.url.path)
                 }) {continue}
                 let newID=UUID(), folder=directory.appendingPathComponent(newID.uuidString,isDirectory:true)
@@ -3654,11 +3654,13 @@ private struct HandoffDraft: Identifiable {
     @State private var selected:Set<UUID> = []
     @State private var accountID:UUID?
     @State private var manual=""
+    @State private var expandedGroups:Set<String>=[]
     private struct Choice:Identifiable {
         let id:UUID
         let filename:String
         let kind:String
         let title:String
+        let titleKey:String
         let ownerKey:String
         let ownerName:String
         let account:String?
@@ -3712,17 +3714,17 @@ private struct HandoffDraft: Identifiable {
             let title=titleID.map{GameTitles.name($0)} ?? model.localized("Imported saves")
             let batch=(item.batchID?.uuidString ?? item.id.uuidString)+":"+(source.map{selection($0)} ?? "imported")
             let kind=item.operation == .decrypt ? "Decrypted workspace" : (item.operation == .encrypt ? "Encrypted result" : "Resigned result")
-            return Choice(id:item.id,filename:item.filename,kind:kind,title:title,ownerKey:ownerKey,ownerName:ownerName,account:validAccount,batch:batch,date:item.completedAt ?? fileDate(model.resultURL(item)))
+            return Choice(id:item.id,filename:item.filename,kind:kind,title:title,titleKey:titleID ?? "imported",ownerKey:ownerKey,ownerName:ownerName,account:validAccount,batch:batch,date:item.completedAt ?? fileDate(model.resultURL(item)))
         }
         if draft.operation == .resign {
             choices += model.downloadedFiles.filter{included($0.id) && $0.size>4096 && $0.size<=UInt64(model.saveInputLimit) && BatchDecryptPolicy.safeName($0.name)}.map{file in
-                Choice(id:file.id,filename:file.name,kind:"Encrypted original",title:file.gameName,ownerKey:"console:"+file.owner.lowercased(),ownerName:file.displayOwner,account:nil,batch:selection(file),date:file.downloadedAt ?? fileDate(model.downloadedURL(file)))
+                Choice(id:file.id,filename:file.name,kind:"Encrypted original",title:file.gameName,titleKey:file.title,ownerKey:"console:"+file.owner.lowercased(),ownerName:file.displayOwner,account:nil,batch:selection(file),date:file.downloadedAt ?? fileDate(model.downloadedURL(file)))
             }
         }
         return choices
     }
     private func groups(_ choices:[Choice])->[ChoiceGroup] {
-        Dictionary(grouping:choices){$0.kind+"|"+$0.title+"|"+$0.ownerKey+"|"+$0.batch}.map{id,entries in
+        Dictionary(grouping:choices){$0.kind+"|"+$0.titleKey+"|"+$0.ownerKey+"|"+$0.batch}.map{id,entries in
             ChoiceGroup(id:id,entries:entries.sorted{$0.filename.localizedStandardCompare($1.filename) == .orderedAscending})
         }.sorted{lhs,rhs in
             let a=lhs.entries.first!,b=rhs.entries.first!
@@ -3739,14 +3741,18 @@ private struct HandoffDraft: Identifiable {
                 Button(LocalizedStringKey(ids.isSubset(of:selected) ? "Deselect batch" : "Select batch")) {
                     if ids.isSubset(of:selected) {selected.subtract(ids)} else {selected.formUnion(ids)}
                 }
-                ForEach(group.entries){entry in
-                    Toggle(isOn:Binding(get:{selected.contains(entry.id)},set:{value in if value {selected.insert(entry.id)} else {selected.remove(entry.id)}})) {
-                        VStack(alignment:.leading,spacing:3) {
-                            Text(entry.filename).font(.subheadline)
-                            if !privacyMode,let account=entry.account {Text(account).font(.caption).foregroundStyle(.secondary)}
+                DisclosureGroup(isExpanded:Binding(get:{expandedGroups.contains(group.id)},set:{value in
+                    if value {expandedGroups.insert(group.id)} else {expandedGroups.remove(group.id)}
+                })) {
+                    ForEach(group.entries){entry in
+                        Toggle(isOn:Binding(get:{selected.contains(entry.id)},set:{value in if value {selected.insert(entry.id)} else {selected.remove(entry.id)}})) {
+                            VStack(alignment:.leading,spacing:3) {
+                                Text(entry.filename).font(.subheadline)
+                                if !privacyMode,let account=entry.account {Text(account).font(.caption).foregroundStyle(.secondary)}
+                            }
                         }
                     }
-                }
+                } label:{Text("\(ids.intersection(selected).count) of \(ids.count) selected").font(.subheadline)}
             } header:{
                 VStack(alignment:.leading,spacing:4) {
                     Text(first.title).font(.headline).textCase(nil)
@@ -3754,7 +3760,7 @@ private struct HandoffDraft: Identifiable {
                     if privacyMode {Text("User \(ownerNumbers[first.ownerKey] ?? 1)")}
                     else {Text(first.ownerName).textCase(nil)}
                     if let date=group.date {Text(date.formatted(date:.abbreviated,time:.standard)).textCase(nil)}
-                    else {Text("Decryption date unavailable")}
+                    else {Text("Date unavailable")}
                     Text("\(group.entries.count) saves")
                 }
             }
@@ -3767,6 +3773,14 @@ private struct HandoffDraft: Identifiable {
                 let choices=candidates
                 let ids=Set(choices.map(\.id))
                 let ownerNumbers=Dictionary(uniqueKeysWithValues:Set(choices.map(\.ownerKey)).sorted().enumerated().map{($0.element,$0.offset+1)})
+                Section("Target account") {
+                    Picker("Account",selection:$accountID) {
+                        Text("Enter manually").tag(nil as UUID?)
+                        ForEach(model.psnAccounts.accounts) { account in Text(model.privacyAccountName(account,enabled:privacyMode)).tag(Optional(account.id)) }
+                    }
+                    if accountID==nil { PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual)).textInputAutocapitalization(.never).autocorrectionDisabled() }
+                    else { Text((privacyMode ? model.localized("Hidden in Privacy mode") : target)).font(.system(.caption,design:.monospaced)).textSelection(.enabled) }
+                }
                 Section("Choose results") {
                     Text(LocalizedStringKey(draft.operation == .encrypt ? "Select decrypted workspaces to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign.")).font(.caption).foregroundStyle(.secondary)
                     Button(LocalizedStringKey(!ids.isEmpty && ids.isSubset(of:selected) ? "Deselect all" : "Select all")) {
@@ -3775,14 +3789,6 @@ private struct HandoffDraft: Identifiable {
                 }
                 ForEach(groups(choices)){group in
                     choiceSection(group,ownerNumbers:ownerNumbers)
-                }
-                Section("Target account") {
-                    Picker("Account",selection:$accountID) {
-                        Text("Enter manually").tag(nil as UUID?)
-                        ForEach(model.psnAccounts.accounts) { account in Text(model.privacyAccountName(account,enabled:privacyMode)).tag(Optional(account.id)) }
-                    }
-                    if accountID==nil { PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual)).textInputAutocapitalization(.never).autocorrectionDisabled() }
-                    else { Text((privacyMode ? model.localized("Hidden in Privacy mode") : target)).font(.system(.caption,design:.monospaced)).textSelection(.enabled) }
                 }
                 Section {
                     Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged.")).font(.caption)
