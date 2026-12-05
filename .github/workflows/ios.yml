@@ -101,7 +101,7 @@ jobs:
           printf '\nCorresponding source: https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker\n' >> App/Resources/garlic-local-worker-source.txt
       - name: Retrieve experimental local helper
         if: needs.native-helper.result == 'success'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: experimental-local-helper
           path: ${{ runner.temp }}/local-helper
@@ -247,13 +247,13 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: ipa
       - name: Download stable signing-app source
         if: inputs.release_type == 'stable'
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: sideload-source
           path: source
