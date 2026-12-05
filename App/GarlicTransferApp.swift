@@ -40,6 +40,7 @@ struct Item: Codable, Identifiable {
     var targetTitleID: String?
     // The leader's local UUID identifies all members of one accepted remote job.
     var remoteBatchID: UUID?
+    var completedAt: Date?
 }
 @MainActor final class Model: ObservableObject {
     @Published var credentials = Keychain.load(origin:OnlineNetworkSettings.savedOrigin)
@@ -1430,6 +1431,33 @@ struct Item: Codable, Identifiable {
             }
         }
     }
+    func exportDatedWorkspaces(_ ids:[UUID],name:String) {
+        guard !busy,!publishingFiles,!ids.isEmpty else{return}
+        workspaceExport=nil;workspaceStatus="Creating workspace ZIP…";exportingWorkspace=true
+        launch { [self] in
+            defer{exportingWorkspace=false}
+            do {
+                let staging=try makeSaveIOStaging()
+                defer{try? FileManager.default.removeItem(at:staging)}
+                var workspaces:[(id:UUID,url:URL)]=[]
+                for id in ids {
+                    guard items.contains(where:{$0.id==id && $0.phase=="done" && $0.operation == .decrypt}) else{throw WorkerError.invalid("Selected result unavailable.")}
+                    workspaces.append((id,try await publicLibrary.workspaceURL(id)))
+                }
+                let selected=workspaces,staged=staging.appendingPathComponent("workspace-export.zip")
+                let work=Task.detached(priority:.utility){try SaveWorkspace.archiveSelected(selected,to:staged,limit:128*1024*1024)}
+                try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                try Task.checkCancellation()
+                let target=try await publicLibrary.writeWorkspaceExport(staged,name:name)
+                workspaceExport=target
+                workspaceStatus="ZIP saved in Files → GarlicTransfer → Exports → "+target.lastPathComponent
+                status=workspaceStatus
+            } catch {
+                workspaceStatus=error is CancellationError ? "Workspace export cancelled." : "Workspace export failed: "+error.localizedDescription
+                throw error
+            }
+        }
+    }
     func exportGameWorkspace(_ group:String) {
         let ids=items.filter{$0.phase=="done" && $0.operation == .decrypt && decryptedGroup($0)==group}.map(\.id)
         exportWorkspace { [self] in
@@ -1632,6 +1660,7 @@ struct Item: Codable, Identifiable {
         let ids=Set(members.map(\.id))
         for index in items.indices where ids.contains(items[index].id) {
             items[index].phase="done"
+            items[index].completedAt=Date()
             items[index].output=items[index].id.uuidString+"/result-decrypt.zip"
             items[index].ownerID=owners[items[index].id]
             items[index].ownerChecked=true;items[index].ownerError=nil
@@ -1653,7 +1682,7 @@ struct Item: Codable, Identifiable {
         let relative="\(id.uuidString)/result-\(previous.operation.rawValue).zip"
         let outputURL=directory.appendingPathComponent(relative)
         var completed=previous
-        completed.output=relative;completed.phase="done"
+        completed.output=relative;completed.phase="done";completed.completedAt=Date()
         if completed.operation == .decrypt {
             let metadata=await Task.detached(priority:.utility){Self.readOwner(outputURL)}.value
             completed.ownerID=metadata.0;completed.ownerError=metadata.1;completed.ownerChecked=true
@@ -2589,6 +2618,45 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{originals[$0]}) ?? "imported"
         },title:groupTitle,date:{localDate(model.resultURL($0))},search:search,values:{[$0.filename,$0.ownerID ?? ""]})
     }
+    private struct ResultDateGroup:Identifiable {
+        let id:String
+        let date:Date?
+        let entries:[Item]
+    }
+    private func resultDateGroups(_ entries:[Item])->[ResultDateGroup] {
+        let calendar=Calendar.current
+        let grouped=Dictionary(grouping:entries){item -> String in
+            guard let date=item.completedAt ?? localDate(model.resultURL(item)) else{return "unknown"}
+            return String(calendar.startOfDay(for:date).timeIntervalSinceReferenceDate)
+        }
+        return grouped.map{id,items in
+            ResultDateGroup(id:id,date:Double(id).map{Date(timeIntervalSinceReferenceDate:$0)},entries:items)
+        }.sorted{($0.date ?? .distantPast)>($1.date ?? .distantPast)}
+    }
+    private func resultDateKey(_ game:String,_ date:String)->String {"result:decrypt:"+game+":date:"+date}
+    @ViewBuilder private func datedDecryptedRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
+        let visible=Set(group.entries.map(\.id))
+        ForEach(resultDateGroups(all)){day in
+            let matching=day.entries.filter{visible.contains($0.id)}
+            if !matching.isEmpty {
+                let ids=Set(day.entries.map(\.id))
+                DisclosureGroup(isExpanded:groupExpansion(resultDateKey(group.id,day.id))) {
+                    Button("Queue all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
+                        .buttonStyle(.borderless).disabled(model.busy)
+                    Button {model.exportDatedWorkspaces(day.entries.map(\.id),name:group.title+" - "+(day.date?.formatted(date:.abbreviated,time:.omitted) ?? "Unknown date"))} label:{
+                        Label("Export all",systemImage:"square.and.arrow.up.on.square")
+                    }.buttonStyle(.borderless).disabled(model.busy || model.publishingFiles)
+                    ForEach(matching){item in completedSaveRow(item)}
+                } label:{
+                    VStack(alignment:.leading,spacing:3) {
+                        if let date=day.date {Text(date.formatted(date:.abbreviated,time:.omitted)).font(.subheadline.weight(.semibold))}
+                        else {Text("Download date unavailable").font(.subheadline.weight(.semibold))}
+                        (day.entries.count==1 ? Text("1 save") : Text("\(day.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
     @ViewBuilder private var completedGameGroups:some View {
         let groups=resultGameGroups(search:saveGameSearch)
         let scope=model.operation.rawValue.capitalized+" results"
@@ -2596,10 +2664,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         if groups.isEmpty && !saveGameSearch.isEmpty {
             Text("No matching completed saves.").font(.caption).foregroundStyle(.secondary)
         }
-        if !groups.isEmpty {groupControls(groups.map{prefix+$0.id})}
+        let all=Dictionary(uniqueKeysWithValues:resultGameGroups(search:"").map{($0.id,$0.entries)})
+        if !groups.isEmpty {groupControls(groups.flatMap{group in
+            [prefix+group.id]+(model.operation == .decrypt ? resultDateGroups(all[group.id] ?? group.entries).map{resultDateKey(group.id,$0.id)} : [])
+        })}
         ForEach(groups){group in
             DisclosureGroup(isExpanded:groupExpansion(prefix+group.id)) {
-                ForEach(group.entries){item in completedSaveRow(item)}
+                if model.operation == .decrypt {datedDecryptedRows(group,all:all[group.id] ?? group.entries)}
+                else {ForEach(group.entries){item in completedSaveRow(item)}}
             } label:{
                 gameGroupLabel(group.title,id:group.id,count:group.entries.count)
                     .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
@@ -3421,6 +3493,7 @@ private struct HandoffDraft: Identifiable {
     let id = UUID()
     let operation: GarlicCore.Operation
     var initial: UUID?
+    var scopedIDs: Set<UUID>? = nil
 }
 @MainActor private struct HandoffView: View {
     @AppStorage("privacyMode") private var privacyMode=false
@@ -3431,7 +3504,7 @@ private struct HandoffDraft: Identifiable {
     @State private var selected:Set<UUID> = []
     @State private var accountID:UUID?
     @State private var manual=""
-    private var candidates:[Item] { model.items.filter{$0.phase=="done" && $0.operation == (draft.operation == .encrypt ? .decrypt : .encrypt)} }
+    private var candidates:[Item] { model.items.filter{$0.phase=="done" && $0.operation == (draft.operation == .encrypt ? .decrypt : .encrypt) && (draft.scopedIDs?.contains($0.id) ?? true)} }
     private var target:String { model.psnAccounts.accounts.first{$0.id==accountID}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }
     var body:some View {
         NavigationStack {
