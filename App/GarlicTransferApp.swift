@@ -480,10 +480,11 @@ struct Item: Codable, Identifiable {
         return try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
     }
     func downloadedURL(_ file:DownloadedFile)->URL {directory.appendingPathComponent(file.relativePath)}
+    var saveInputLimit:Int {useLocalWorker ? WorkerClient.maxInput : WorkerClient.maxRemoteInput}
     func queueDownloaded(_ file:DownloadedFile) {
         guard !busy,queueAvailable else {return}
         do {
-            guard file.size>0,file.size<=UInt64(WorkerClient.maxInput),!file.name.isEmpty,file.name != ".",file.name != "..",!file.name.contains("/"),!file.name.contains("\\") else {throw WorkerError.invalid("This file cannot be submitted to the current 80 MiB PS5 worker interface.")}
+            guard file.size>0,file.size<=UInt64(saveInputLimit),!file.name.isEmpty,file.name != ".",file.name != "..",!file.name.contains("/"),!file.name.contains("\\") else {throw WorkerError.invalid("This file exceeds the selected worker's input limit or has an invalid name.")}
             let original=downloadedURL(file)
             guard let size=try original.resourceValues(forKeys:[.fileSizeKey]).fileSize,UInt64(size)==file.size else {throw WorkerError.invalid("Downloaded original missing or size changed.")}
             if items.contains(where:{$0.sourceResultID==file.id && $0.operation == .decrypt}) {status="This download is already queued for decryption.";return}
@@ -884,7 +885,7 @@ struct Item: Codable, Identifiable {
     }
     var queueableDownloads:[DownloadedFile] {
         downloadedFiles.filter{file in
-            file.size>0 && file.size<=UInt64(WorkerClient.maxInput) &&
+            file.size>0 && file.size<=UInt64(saveInputLimit) &&
             !items.contains(where:{$0.sourceResultID==file.id && $0.operation == .decrypt})
         }
     }
@@ -1194,17 +1195,19 @@ struct Item: Codable, Identifiable {
                 for url in urls {
                     try Task.checkCancellation()
                     status="Inspecting "+url.lastPathComponent+" for "+op.rawValue+"…"
+                    let inputLimit=saveInputLimit
                     let work=Task.detached(priority:.utility) {
                         let values=try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey])
-                        guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB. Each worker input must be at most 80 MiB.")}
+                        guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB.")}
+                        guard SaveInputBudget.canBuffer(size,ceiling:WorkerClient.maxRemoteInput) else{throw WorkerError.invalid("Not enough available iOS memory to inspect this save. Close other work or use a desktop client.")}
                         let bytes=try Data(contentsOf:url,options:.mappedIfSafe)
                         let zip=url.pathExtension.lowercased()=="zip" || bytes.starts(with:[80,75,3,4])
                         if op == .encrypt {
                             guard zip else{throw WorkerError.invalid("Encrypt needs a decrypted ZIP or an editable folder. For encrypted images, choose Resign or Decrypt.")}
-                            return try SaveOwner.importDecryptedArchives(bytes,limit:WorkerClient.maxInput)
+                            return try SaveOwner.importDecryptedArchives(bytes,limit:inputLimit)
                         }
-                        if zip {return try SaveOwner.importEncryptedImages(bytes,limit:WorkerClient.maxInput)}
-                        guard bytes.count<=WorkerClient.maxInput else{throw WorkerError.invalid("Each raw save must be at most 80 MiB.")}
+                        if zip {return try SaveOwner.importEncryptedImages(bytes,limit:inputLimit)}
+                        guard bytes.count<=inputLimit else{throw WorkerError.invalid("Save exceeds the selected worker input limit.")}
                         return [SaveOwner.HandoffEntry(name:url.lastPathComponent,bytes:bytes)]
                     }
                     let entries=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
@@ -1244,21 +1247,22 @@ struct Item: Codable, Identifiable {
                     let url = resultURL(source) else { throw WorkerError.invalid("Selected result is unavailable or incompatible.") }
                 status = "Preparing \(source.filename) for \(next.rawValue)"
                 // Read the live editable copy, not the private original ZIP.
-                let edited = next == .encrypt ? try await publicLibrary.workspaceArchive(id) : nil
+                let inputLimit=saveInputLimit
+                let edited = next == .encrypt ? try await publicLibrary.workspaceArchive(id,limit:inputLimit) : nil
                 let prepared = try await Task.detached(priority:.utility) { () throws -> SaveOwner.HandoffEntry in
                     let size = try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-                    guard size>0,size<=128*1024*1024 else { throw WorkerError.invalid("Result exceeds the inspection limit.") }
+                    guard size>0,size<=128*1024*1024,SaveInputBudget.canBuffer(size,ceiling:WorkerClient.maxRemoteInput) else { throw WorkerError.invalid("Result exceeds the inspection limit or available iOS memory.") }
                     let data = try edited ?? Data(contentsOf:url,options:.mappedIfSafe)
                     if next == .encrypt {
                         if let region {
-                            let copy=try SaveOwner.prepareRegion(data,target:region,keystone:keystone,limit:WorkerClient.maxInput)
+                            let copy=try SaveOwner.prepareRegion(data,target:region,keystone:keystone,limit:inputLimit)
                             return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:copy)
                         }
-                        guard data.count<=WorkerClient.maxInput else { throw WorkerError.invalid("Encryption job input exceeds 80 MiB.") }
+                        guard data.count<=inputLimit else { throw WorkerError.invalid("Encryption job input exceeds the selected worker limit.") }
                         try SaveOwner.validateEncryptArchive(data)
                         return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:data)
                     }
-                    return try SaveOwner.encryptedImage(data,limit:WorkerClient.maxInput)
+                    return try SaveOwner.encryptedImage(data,limit:inputLimit)
                 }.value
                 try Task.checkCancellation()
                 if items.contains(where:{
@@ -1334,7 +1338,8 @@ struct Item: Codable, Identifiable {
             var count=0
             for root in roots {
                 try Task.checkCancellation()
-                let bytes=try await Task.detached(priority:.utility){try SaveWorkspace.archive(root)}.value
+                let inputLimit=saveInputLimit
+                let bytes=try await Task.detached(priority:.utility){try SaveWorkspace.archive(root,limit:inputLimit)}.value
                 let id=UUID(),folder=directory.appendingPathComponent(id.uuidString,isDirectory:true)
                 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
                 let local=folder.appendingPathComponent("workspace.zip")
@@ -1367,7 +1372,7 @@ struct Item: Codable, Identifiable {
         let item=items[i]
         let file=directory.appendingPathComponent(item.localPath)
         let size=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-        guard size>0,size<=WorkerClient.maxInput else{throw WorkerError.invalid("Input must be between 1 byte and 80 MiB.")}
+        guard size>0,size<=saveInputLimit else{throw WorkerError.invalid("Input exceeds the selected worker size limit.")}
         // Write submission intent before POST; never repeat an unknown POST.
         items[i].phase="submitting"
         do {try persist()} catch {items[i]=item;throw error}
@@ -1386,6 +1391,9 @@ struct Item: Codable, Identifiable {
             throw error
         } catch let error as WorkerError {
             if case .http(let code,_) = error,[400,401,403,413,415,422].contains(code) {
+                items[i].phase="pending";try persist()
+            } else if case .invalid = error {
+                // submit() only emits invalid before creating a job.
                 items[i].phase="pending";try persist()
             }
             throw error
@@ -2158,7 +2166,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         if let date=try? model.downloadedURL(file).resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
             Text(model.localized("Local file date")+": "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
         }
-        Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(model.busy || file.size==0 || file.size>UInt64(WorkerClient.maxInput))
+        Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(model.busy || file.size==0 || file.size>UInt64(model.saveInputLimit))
         ShareLink(item:model.downloadedURL(file)) {Label("Export original",systemImage:"square.and.arrow.up")}.buttonStyle(.borderless)
         Button(role:.destructive){saveDeletion=SaveDeletionRequest(ids:[file.id],groupTitle:nil,scope:nil)} label:{Label("Delete local save",systemImage:"trash")}.buttonStyle(.borderless).disabled(!model.canDeleteSave(file.id))
         let linked=model.linkedSaveIDs(file.id).count

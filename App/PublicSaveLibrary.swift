@@ -113,8 +113,8 @@ actor PublicSaveLibrary {
         try bytes.write(to:target,options:[.atomic,.completeFileProtection])
         return target
     }
-    func workspaceArchive(_ id:UUID)throws->Data {
-        try SaveWorkspace.archive(workspaceURL(id))
+    func workspaceArchive(_ id:UUID,limit:Int=WorkerClient.maxInput)throws->Data {
+        try SaveWorkspace.archive(workspaceURL(id),limit:limit)
     }
     func publishWorkspace(id:UUID,source:URL,label:String,gameGroup:String,slot:String)throws {
         try initialize()

@@ -58,8 +58,9 @@ public enum SaveWorkspace {
             guard found.count==1,let first=found.first else{throw WorkerError.invalid("Select one save slot or use batch workspace import")}
             base=first
         } else { _=try roots(root);base=root }
+        let memoryLimit=SaveInputBudget.currentBufferedLimit(ceiling:limit)
         var entries:[SaveOwner.HandoffEntry]=[],total=0
-        for url in try files(base,limit:limit) {
+        for url in try files(base,limit:memoryLimit) {
             try Task.checkCancellation()
             let name=try path(url,under:base)
             let v=try kind(url)
@@ -69,7 +70,7 @@ public enum SaveWorkspace {
             total+=size
             entries.append(.init(name:name,bytes:Data(data)))
         }
-        let archive=try SaveOwner.storedZIP(entries,limit:limit)
+        let archive=try SaveOwner.storedZIP(entries,limit:memoryLimit)
         if single {try SaveOwner.validateEncryptArchive(archive)}
         return archive
     }
