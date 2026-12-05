@@ -196,6 +196,22 @@ struct Item: Codable, Identifiable {
     @Published var console = "Not discovered"
     @Published var located: [LocatedConsole] = []
     @Published var selectedConsole: LocatedConsole?
+    // A forgotten console may still be discovered; do not select it again
+    // until the user deliberately chooses it.
+    private var forgottenConsoleHosts=Set(UserDefaults.standard.stringArray(forKey:"forgottenPS5Hosts") ?? [])
+    var canManageConsoles:Bool {!busy && !searching && !pairing && !uploadReviewActive}
+    var discoveredConsoles:[LocatedConsole] {
+        var byHost:[String:LocatedConsole]=[:]
+        for result in located {byHost[result.info.hostID.lowercased()]=result}
+        if let selectedConsole {byHost[selectedConsole.info.hostID.lowercased()]=selectedConsole}
+        return byHost.values.sorted {
+            let left=$0.info.name.localizedStandardCompare($1.info.name)
+            return left == .orderedSame ? $0.info.hostID<$1.info.hostID : left == .orderedAscending
+        }
+    }
+    func isSelectedConsole(_ result:LocatedConsole)->Bool {
+        selectedConsole?.info.hostID.lowercased()==result.info.hostID.lowercased()
+    }
     @Published var searching = false
     @Published var pairing = false
     @Published private(set) var downloading = false
@@ -2161,7 +2177,7 @@ struct Item: Codable, Identifiable {
         } catch { return (nil,error.localizedDescription) }
     }
     func pairConsole() {
-        guard !busy,!searching,let selected=selectedConsole,let key=transferKey else {return}
+        guard canManageConsoles,let selected=selectedConsole,let key=transferKey else {return}
         launch { [self] in
             pairing=true
             defer {pairing=false}
@@ -2184,6 +2200,49 @@ struct Item: Codable, Identifiable {
         }
     }
     func selectConsole(_ result: LocatedConsole) {
+        guard canManageConsoles,let current=discoveredConsoles.first(where:{
+            $0.info.hostID.lowercased()==result.info.hostID.lowercased()
+        }) else{return}
+        let host=current.info.hostID.lowercased()
+        forgottenConsoleHosts.remove(host)
+        UserDefaults.standard.set(Array(forgottenConsoleHosts).sorted(),forKey:"forgottenPS5Hosts")
+        applyConsoleSelection(current)
+    }
+    func pairDiscoveredConsole(_ result:LocatedConsole) {
+        guard canManageConsoles,backendReady else{return}
+        selectConsole(result)
+        guard isSelectedConsole(result) else{return}
+        pairConsole()
+    }
+    func forgetConsole(_ result:LocatedConsole) {
+        guard canManageConsoles else{return}
+        let host=result.info.hostID.lowercased()
+        guard !ConsoleInfo.isTransferSource(hostID:host,name:result.info.name) else{return}
+        do {
+            try ConsoleApprovalStore.remove(host)
+            forgottenConsoleHosts.insert(host)
+            let defaults=UserDefaults.standard
+            defaults.set(Array(forgottenConsoleHosts).sorted(),forKey:"forgottenPS5Hosts")
+            if defaults.string(forKey:"lastPS5HostID")?.lowercased()==host || isSelectedConsole(result) {
+                defaults.removeObject(forKey:"lastPS5HostID")
+                defaults.removeObject(forKey:"lastPS5IPv4")
+            }
+            if defaults.string(forKey:"lastPairedPS5HostID")?.lowercased()==host {
+                defaults.removeObject(forKey:"lastPairedPS5HostID")
+            }
+            if isSelectedConsole(result) {
+                selectedConsole=nil
+                consoleIP=""
+                console="Not connected"
+            }
+            // Refresh all approval-dependent UI even when forgetting an
+            // unselected console; Keychain itself is not observable.
+            located=Array(located)
+            pairingStatus="PS5 pairing forgotten on this device."
+            nextProbe=Date().addingTimeInterval(15)
+        } catch {pairingStatus=error.localizedDescription}
+    }
+    private func applyConsoleSelection(_ result: LocatedConsole) {
         guard !ConsoleInfo.isTransferSource(hostID:result.info.hostID,name:result.info.name) else {
             console="That device is a GarlicTransfer source, not a PS5."
             return
@@ -2200,7 +2259,7 @@ struct Item: Codable, Identifiable {
         nextProbe=Date().addingTimeInterval(15)
     }
     func discover(manual: Bool = false, automatic: Bool = false) {
-        guard !searching,!pairing,!busy,!(automatic && uploadReviewActive) else { return }
+        guard canManageConsoles else { return }
         let manualIP = manual ? consoleIP.trimmingCharacters(in:.whitespacesAndNewlines) : nil
         let cached = UserDefaults.standard.string(forKey:"lastPS5IPv4") ?? selectedConsole?.ip
         let preferred = preferredHost ?? selectedConsole?.info.hostID.lowercased()
@@ -2224,42 +2283,52 @@ struct Item: Codable, Identifiable {
                 }
             }
             do {
-                let results=try await Task.detached(priority:.utility) { () throws -> [LocatedConsole] in
-                    if let manualIP { return try LANDiscovery.scan(manualIP:manualIP,cachedIP:nil) }
-                    if let cached, let fast=try? LANDiscovery.scan(manualIP:cached,cachedIP:nil,responseWindow:2.5), !fast.isEmpty {
+                let (results,complete)=try await Task.detached(priority:.utility) { () throws -> ([LocatedConsole],Bool) in
+                    if let manualIP { return (try LANDiscovery.scan(manualIP:manualIP,cachedIP:nil),false) }
+                    // Explicit Locate always scans the network. Automatic
+                    // probes use the preferred IP between full scans.
+                    if automatic && !fullScan,let cached,
+                       let fast=try? LANDiscovery.scan(manualIP:cached,cachedIP:nil,responseWindow:2.5),!fast.isEmpty {
                         if let preferred {
-                            if fast.contains(where:{$0.info.hostID.lowercased()==preferred}) { return fast }
-                        } else if fast.contains(where:{ConsoleApprovalStore.exists($0.info.hostID)}) { return fast }
-                        else if !automatic { return fast }
+                            if fast.contains(where:{$0.info.hostID.lowercased()==preferred}) {return (fast,false)}
+                        } else if fast.contains(where:{ConsoleApprovalStore.exists($0.info.hostID)}) {return (fast,false)}
                     }
-                    guard fullScan else { return [] }
-                    return try LANDiscovery.scan(manualIP:nil,cachedIP:cached)
+                    return (try LANDiscovery.scan(manualIP:nil,cachedIP:cached),true)
                 }.value
                 guard probeGeneration==gen else {return}
-                if fullScan { lastFullScan=Date() }
-                located=results
-                if let preferred, !manual {
-                    let matches=results.filter{$0.info.hostID.lowercased()==preferred}
+                if complete {
+                    lastFullScan=Date()
+                    located=results
+                } else {
+                    // A single-address probe cannot establish that other
+                    // consoles are offline. Preserve the last full scan.
+                    let hosts=Set(results.map{$0.info.hostID.lowercased()})
+                    let addresses=Set(results.map(\.ip))
+                    located=located.filter{!hosts.contains($0.info.hostID.lowercased()) && !addresses.contains($0.ip)}+results
+                }
+                let eligible=results.filter{!forgottenConsoleHosts.contains($0.info.hostID.lowercased())}
+                if let preferred,!manual,!forgottenConsoleHosts.contains(preferred) {
+                    let matches=eligible.filter{$0.info.hostID.lowercased()==preferred}
                     if matches.count==1,let match=matches.first {
                         if previous?.ip==match.ip && automatic {
                             selectedConsole=match
                             console="\(match.info.name) · \(ConsoleApprovalStore.exists(match.info.hostID) ? "Paired" : "Discovered, not paired")"
-                        } else { selectConsole(match) }
+                        } else { applyConsoleSelection(match) }
                     } else {
                         selectedConsole=nil
                         console=results.isEmpty ? "Saved PS5 offline. \(autoReconnect ? "Retrying automatically…" : "Tap Locate PS5 to retry.")" : "Saved PS5 not found. Select a console manually."
                     }
-                } else if !manual,results.filter({ConsoleApprovalStore.exists($0.info.hostID)}).count==1,
-                          let paired=results.first(where:{ConsoleApprovalStore.exists($0.info.hostID)}) {
-                    selectConsole(paired)
-                } else if results.count==1,let result=results.first {
-                    selectConsole(result)
+                } else if !manual,eligible.filter({ConsoleApprovalStore.exists($0.info.hostID)}).count==1,
+                          let paired=eligible.first(where:{ConsoleApprovalStore.exists($0.info.hostID)}) {
+                    applyConsoleSelection(paired)
+                } else if eligible.count==1,results.count==1,let result=eligible.first {
+                    applyConsoleSelection(result)
                 } else if results.isEmpty {
                     selectedConsole=nil
                     console=manual ? "No physical PS5 found at that address. Check the console's network settings." : "No PS5 found. \(autoReconnect ? "Retrying automatically…" : "Check Wi-Fi and try again.")"
                 } else {
                     selectedConsole=nil
-                    console="\(results.count) consoles found. Select your PS5."
+                    console=results.count==1 ? "Select your PS5." : "\(results.count) consoles found. Select your PS5."
                 }
             } catch {
                 guard probeGeneration==gen else {return}
@@ -2308,6 +2377,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
+    @State private var showConsoleList=false
+    @State private var consoleToForget:LocatedConsole?
     @State private var accountEditor: AccountDraft?
     @State private var deleteAccount: SavedPSNAccount?
     @State private var handoff: HandoffDraft?
@@ -2395,6 +2466,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 updates.checkOnStartup()
                 Task{await updates.refreshReadAccess()}
             }
+        }
+        .confirmationDialog("Forget PS5?",isPresented:Binding(get:{consoleToForget != nil},set:{if !$0 {consoleToForget=nil}}),titleVisibility:.visible,presenting:consoleToForget) { result in
+            Button("Forget PS5",role:.destructive){model.forgetConsole(result);consoleToForget=nil}
+            Button("Cancel",role:.cancel){consoleToForget=nil}
+        } message:{_ in
+            Text("Removes the saved pairing from this device. Downloaded saves, accounts and results are kept.")
         }
         .sheet(item:$accountEditor) { draft in AccountEditorView(draft:draft,model:model) }
         .sheet(item:$handoff) { draft in
@@ -2521,6 +2598,61 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             .padding(16).frame(maxWidth:.infinity,alignment:.leading)
             .modifier(EBTCardStyle(enabled:usesEBT && model.paletteColor("card")==nil,fallback:surface))
     }
+    @ViewBuilder private func consoleActions(_ result:LocatedConsole)->some View {
+        let paired=ConsoleApprovalStore.exists(result.info.hostID)
+        if !model.isSelectedConsole(result) {
+            Button {model.selectConsole(result)} label:{Label("Switch PS5",systemImage:"arrow.left.arrow.right")}
+                .disabled(!model.canManageConsoles)
+        }
+        Button {model.pairDiscoveredConsole(result)} label:{
+            Label(LocalizedStringKey(paired ? "Re-Pair PS5" : "Pair PS5"),systemImage:paired ? "arrow.clockwise" : "link")
+        }.disabled(!model.canManageConsoles || !model.backendReady)
+        if paired {
+            Button(role:.destructive){consoleToForget=result} label:{Label("Forget PS5",systemImage:"trash")}
+                .disabled(!model.canManageConsoles)
+        }
+    }
+    private func discoveredConsoleRow(_ result:LocatedConsole)->some View {
+        let paired=ConsoleApprovalStore.exists(result.info.hostID)
+        let selected=model.isSelectedConsole(result)
+        return Button {model.selectConsole(result)} label:{
+            HStack(spacing:10) {
+                Image(systemName:"gamecontroller").foregroundStyle(accent)
+                VStack(alignment:.leading,spacing:3) {
+                    Text(ConsoleInfo.privacyDisplayName(result.info.name,enabled:privacyMode)).font(.subheadline)
+                    Text(LocalizedStringKey(paired ? "Paired" : "Discovered, not paired"))
+                        .font(.caption).foregroundStyle(paired ? Color.green : Color.secondary)
+                    if !privacyMode {Text(result.ip).font(.caption2).foregroundStyle(.secondary)}
+                }
+                Spacer(minLength:8)
+                if selected {Image(systemName:"checkmark.circle.fill").foregroundStyle(accent)}
+            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canManageConsoles)
+        .contextMenu {consoleActions(result)}
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    @ViewBuilder private var consoleSwitcher:some View {
+        let consoles=model.discoveredConsoles
+        if !consoles.isEmpty {
+            DisclosureGroup(isExpanded:$showConsoleList) {
+                VStack(alignment:.leading,spacing:12) {
+                    ForEach(consoles,id:\.info.hostID){result in
+                        discoveredConsoleRow(result)
+                    }
+                }.padding(.top,8)
+            } label:{
+                HStack {
+                    Label("Discovered PS5s",systemImage:"gamecontroller")
+                    Spacer()
+                    Text(consoles.count,format:.number).font(.caption).foregroundStyle(.secondary)
+                }.font(.subheadline)
+            }
+            .onAppear{if model.selectedConsole==nil {showConsoleList=true}}
+            .onChange(of:model.selectedConsole?.info.hostID){_,host in if host==nil {showConsoleList=true}}
+        }
+    }
     private var home: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:18) {
@@ -2551,34 +2683,24 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Spacer()
                         if model.searching { ProgressView() } else { Image(systemName:"wifi").foregroundStyle(accent) }
                     }
+                    .contentShape(Rectangle())
+                    .contextMenu {if let selected=model.selectedConsole {consoleActions(selected)}}
                     Button { model.discover() } label: {
                         Label(LocalizedStringKey(model.searching ? "Searching…" : "Locate PS5"),systemImage:"magnifyingglass").frame(maxWidth:.infinity)
-                    }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(model.searching || model.pairing)
+                    }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(!model.canManageConsoles)
                     DisclosureGroup("Enter IP manually",isExpanded:$showManual) {
                         PrivacyTextField("192.168.x.x",text:$model.consoleIP).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                        Button("Check address") { model.discover(manual:true) }.disabled(model.searching || model.pairing)
+                        Button("Check address") { model.discover(manual:true) }.disabled(!model.canManageConsoles)
                     }.font(.subheadline)
-                    if !model.located.isEmpty && (model.located.count > 1 || model.selectedConsole == nil) {
-                        ForEach(model.located) { result in
-                            Button {
-                                model.selectConsole(result)
-                            } label: {
-                                HStack {
-                                    Text(ConsoleInfo.privacyDisplayName(result.info.name,enabled:privacyMode)); Spacer()
-                                    Text((privacyMode ? model.localized("Hidden in Privacy mode") : result.ip)).font(.caption)
-                                    if model.selectedConsole?.id == result.id { Image(systemName:"checkmark.circle.fill") }
-                                }
-                            }.disabled(model.pairing)
-                        }
-                    }
+                    consoleSwitcher
                     if usesEBT {
                         Divider().overlay(accent.opacity(0.35))
                         EBTSectionTitle(kicker:"CONSOLE SECURITY",title:"Pairing Status",symbol:"shield.checkered")
                     }
                     if model.selectedConsole != nil {
                         Button { model.pairConsole() } label: {
-                            Label(LocalizedStringKey(model.pairing ? "Pairing…" : "Pair PS5"),systemImage:"link").frame(maxWidth:.infinity)
-                        }.buttonStyle(.bordered).tint(buttonColor).disabled(model.busy || model.searching || !model.backendReady)
+                            Label(LocalizedStringKey(model.pairing ? "Pairing…" : (model.uploadConsolePaired ? "Re-Pair PS5" : "Pair PS5")),systemImage:"link").frame(maxWidth:.infinity)
+                        }.buttonStyle(.bordered).tint(buttonColor).disabled(!model.canManageConsoles || !model.backendReady)
                     }
                     if !model.pairingStatus.isEmpty { Text(model.displayStatus(model.pairingStatus,privateMode:privacyMode)).font(.caption).textSelection(.enabled) }
                     if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }

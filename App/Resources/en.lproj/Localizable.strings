@@ -975,3 +975,12 @@
 "Encrypt batch" = "Encrypt batch";
 "%lld saves · separate jobs" = "%lld saves · separate jobs";
 "Experimental batch encryption is disabled." = "Experimental batch encryption is disabled.";
+"Discovered PS5s" = "Discovered PS5s";
+"Switch PS5" = "Switch PS5";
+"Re-Pair PS5" = "Re-Pair PS5";
+"Forget PS5" = "Forget PS5";
+"Forget PS5?" = "Forget PS5?";
+"Removes the saved pairing from this device. Downloaded saves, accounts and results are kept." = "Removes the saved pairing from this device. Downloaded saves, accounts and results are kept.";
+"PS5 pairing forgotten on this device." = "PS5 pairing forgotten on this device.";
+"Could not remove console approval from Keychain" = "Could not remove console approval from Keychain";
+"Select your PS5." = "Select your PS5.";

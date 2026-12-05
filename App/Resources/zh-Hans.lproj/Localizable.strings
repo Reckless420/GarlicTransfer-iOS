@@ -975,3 +975,12 @@
 "Encrypt batch" = "加密批次";
 "%lld saves · separate jobs" = "%lld 个存档 · 独立任务";
 "Experimental batch encryption is disabled." = "实验性批量加密已关闭。";
+"Discovered PS5s" = "已发现的 PS5";
+"Switch PS5" = "切换 PS5";
+"Re-Pair PS5" = "重新配对 PS5";
+"Forget PS5" = "忘记 PS5";
+"Forget PS5?" = "忘记此 PS5？";
+"Removes the saved pairing from this device. Downloaded saves, accounts and results are kept." = "移除此设备保存的配对。已下载的存档、账户和结果将保留。";
+"PS5 pairing forgotten on this device." = "此设备已忘记 PS5 配对。";
+"Could not remove console approval from Keychain" = "无法从钥匙串移除主机授权";
+"Select your PS5." = "请选择你的 PS5。";

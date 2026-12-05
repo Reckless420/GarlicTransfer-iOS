@@ -975,3 +975,12 @@
 "Encrypt batch" = "Lot de chiffrement";
 "%lld saves · separate jobs" = "%lld sauvegardes · tâches distinctes";
 "Experimental batch encryption is disabled." = "Le chiffrement par lots expérimental est désactivé.";
+"Discovered PS5s" = "PS5 détectées";
+"Switch PS5" = "Changer de PS5";
+"Re-Pair PS5" = "Réappairer la PS5";
+"Forget PS5" = "Oublier la PS5";
+"Forget PS5?" = "Oublier la PS5 ?";
+"Removes the saved pairing from this device. Downloaded saves, accounts and results are kept." = "Supprime l’appairage enregistré sur cet appareil. Les sauvegardes téléchargées, les comptes et les résultats sont conservés.";
+"PS5 pairing forgotten on this device." = "Appairage PS5 oublié sur cet appareil.";
+"Could not remove console approval from Keychain" = "Impossible de supprimer l’autorisation de la console du trousseau";
+"Select your PS5." = "Sélectionnez votre PS5.";
