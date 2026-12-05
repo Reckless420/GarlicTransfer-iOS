@@ -39,6 +39,7 @@ private enum LocalWorkerProbe {
 }
 
 @MainActor struct LocalJBWorkerSettingsView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @AppStorage("maximumJBFirmware") private var limit=JBFirmware.defaultLimit
@@ -56,6 +57,7 @@ private enum LocalWorkerProbe {
     private var blocked:Bool {running || !model.canSwitchBackend}
     var body:some View {
         List {
+            Group {
             Section("Maximum JB firmware") {
                 TextField("13.60",text:$draft).keyboardType(.decimalPad).disabled(blocked)
                 Button("Save firmware limit") {
@@ -102,7 +104,8 @@ private enum LocalWorkerProbe {
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).font(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").font(.caption).foregroundStyle(.secondary)
             }
-        }.navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP}
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP}
         .onChange(of:savedIP){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedHostID){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedFirmware){_,_ in model.localConfigurationChanged()}
