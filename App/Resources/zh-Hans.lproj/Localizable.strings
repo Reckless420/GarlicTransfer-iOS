@@ -701,3 +701,19 @@
 
 "Artwork & Attribution" = "游戏美术与归属声明";
 "All game covers, artwork, logos and trademarks belong to their respective owners. GarlicTransfer iOS displays game artwork for identification purposes and does not claim ownership of these assets." = "所有游戏封面、美术作品、标志和商标均归其各自的权利人所有。GarlicTransfer iOS 仅出于识别游戏的目的展示游戏美术作品，不主张拥有这些素材的所有权。";
+
+"Choose the destination account" = "选择目标账户";
+"No compatible saves available" = "没有可用的兼容存档";
+"Select batch" = "选择批次";
+"Deselect batch" = "取消选择批次";
+"Decrypted workspace" = "已解密工作区";
+"Encrypted original" = "加密原始存档";
+"Encrypted result" = "加密结果";
+"Resigned result" = "重签名结果";
+"Date unavailable" = "日期不可用";
+"Encrypt saves" = "加密存档";
+"Resign encrypted saves" = "重签名加密存档";
+"%lld of %lld selected" = "已选择 %lld / %lld";
+"Select decrypted workspaces to encrypt for the target account." = "选择要为目标账户加密的已解密工作区。";
+"Select encrypted originals or completed encrypted results to resign." = "选择要重签名的加密原始存档或已完成的加密结果。";
+"Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "重签名加密镜像无需重建工作区。批量重签名可以合并兼容镜像。现有文件保持不变。";
