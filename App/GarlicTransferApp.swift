@@ -1873,7 +1873,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ObservedObject var model: Model
     @ObservedObject private var updates=UpdateMonitor.shared
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,accessibility,network,language,background,files,experimental,support}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,support}
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
@@ -2646,11 +2646,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.appearance) {
                     settingsRow("Appearance",symbol:"paintbrush")
                 }
-                if UIDevice.current.userInterfaceIdiom == .pad {
-                    NavigationLink(value:SettingsPage.accessibility) {
-                        settingsRow("Accessibility",symbol:"accessibility")
-                    }
-                }
                 NavigationLink(value:SettingsPage.network) {
                     settingsRow("Networking",symbol:"network")
                 }
@@ -2689,7 +2684,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .localWorker: LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .accounts: accountSettings
         case .appearance: appearanceSettings
-        case .accessibility: accessibilitySettings
         case .network: networkSettings
         case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .background: backgroundSettings
@@ -2788,6 +2782,32 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(AppearanceMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
                 }.pickerStyle(.segmented).accessibilityLabel("Color appearance")
             }
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                Section {
+                    VStack(alignment:.leading,spacing:12) {
+                        HStack {
+                            Text("Text size").font(.headline)
+                            Spacer()
+                            Text(ipadTextScale == 0 ? model.localized("System default") : String(format:"%+d",Int(ipadTextScale)))
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        Slider(value:$ipadTextScale,in:-2...3,step:1) {
+                            Text("Text size")
+                        } minimumValueLabel: {
+                            Text("A").font(.caption)
+                        } maximumValueLabel: {
+                            Text("A").font(.title2)
+                        }
+                        .accessibilityValue(Text(ipadTextScale == 0 ? model.localized("System default") : String(format:"%+d",Int(ipadTextScale))))
+                        Text("Preview: GarlicTransfer").font(.body)
+                    }
+                    Button("Reset text size"){ipadTextScale=0}
+                        .disabled(ipadTextScale==0)
+                } footer:{
+                    Text("Adjust the app's text size relative to your iPad's system setting.")
+                }
+                .listRowBackground(usesCustomSurfaces ? surface : nil)
+            }
             Section {
                 ScrollView(.horizontal) {
                     HStack(spacing:11) {
@@ -2869,38 +2889,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 .overlay {RoundedRectangle(cornerRadius:20).strokeBorder(selected ? accent : Color.clear,lineWidth:2)}
         }.buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-    private var accessibilitySettings:some View {
-        List {
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                Section {
-                    VStack(alignment:.leading,spacing:12) {
-                        HStack {
-                            Text("Text size").font(.headline)
-                            Spacer()
-                            Text(ipadTextScale == 0 ? model.localized("System default") : String(format:"%+d",Int(ipadTextScale)))
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                        Slider(value:$ipadTextScale,in:-2...3,step:1) {
-                            Text("Text size")
-                        } minimumValueLabel: {
-                            Text("A").font(.caption)
-                        } maximumValueLabel: {
-                            Text("A").font(.title2)
-                        }
-                        .accessibilityValue(Text(ipadTextScale == 0 ? model.localized("System default") : String(format:"%+d",Int(ipadTextScale))))
-                        Text("Preview: GarlicTransfer").font(.body)
-                    }
-                    Button("Reset text size"){ipadTextScale=0}
-                        .disabled(ipadTextScale==0)
-                } footer:{
-                    Text("Adjust the app's text size relative to your iPad's system setting.")
-                }
-                .listRowBackground(usesCustomSurfaces ? surface : nil)
-            }
-        }.listStyle(.insetGrouped)
-            .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
-            .navigationTitle("Accessibility")
     }
     private var networkSettings:some View {
         List {
