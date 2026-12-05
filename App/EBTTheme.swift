@@ -26,14 +26,26 @@ extension View {
             .background {if let color {color.ignoresSafeArea()}}
     }
     func garlicCardRowBackground(_ color:Color?,border:Color?,width:CGFloat=1)->some View {
-        listRowBackground(garlicRowFill(color,border:border,width:width))
+        listRowBackground(color == nil && border == nil ? nil : GarlicListRowSurface(color:color,border:border,width:width))
     }
-    private func garlicRowFill(_ color:Color?,border:Color?,width:CGFloat)->AnyView? {
-        if let border {
-            return AnyView((color ?? Color(uiColor:.secondarySystemGroupedBackground))
-                .overlay {RoundedRectangle(cornerRadius:10).strokeBorder(border,lineWidth:width).allowsHitTesting(false)})
-        }
-        return color.map {AnyView($0)}
+}
+
+// Keep one concrete background view across palette changes and navigation.
+// Inset the outline slightly so the system's inset-grouped corner mask
+// does not cut off the first and last row's border on newer iOS versions.
+private struct GarlicListRowSurface:View {
+    let color:Color?
+    let border:Color?
+    let width:CGFloat
+    var body:some View {
+        (color ?? Color(uiColor:.secondarySystemGroupedBackground))
+            .overlay {
+                RoundedRectangle(cornerRadius:16)
+                    .strokeBorder(border ?? Color.clear,lineWidth:width)
+                    .padding(.horizontal,4)
+                    .padding(.vertical,2)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
