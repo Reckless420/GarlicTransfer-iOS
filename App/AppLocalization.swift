@@ -16,6 +16,8 @@ enum AppLocalization {
         "Delete failed: {0}",
         "Recovery failed: {0}",
         "Queue removal failed: {0}",
+        "Queued {0} downloaded saves for decryption.",
+        "Failed adding {0} saves",
         "Cannot read queue: {0}",
         "Workspace export failed: {0}",
         "{0} save(s) waiting to resume.",

@@ -511,9 +511,9 @@ struct Item: Codable, Identifiable {
                 appendToQueue(item)
                 do{try persist()}catch{items.removeLast();throw error}
                 operation = .decrypt
-                status="Downloaded save queued. Start decryption from Saves."
+                status="Queued 1 downloaded save for decryption."
             } catch {try? FileManager.default.removeItem(at:folder);throw error}
-        } catch {status=error.localizedDescription}
+        } catch {status=error.localizedDescription;queueAddFailureCount=1}
     }
     private func restoreDownloadedFiles() {
         struct StoredManifest:Decodable {let files:[DownloadedFile]}
@@ -533,7 +533,8 @@ struct Item: Codable, Identifiable {
     }
     @Published var pairingStatus = "" { didSet { recordLog("Pairing",pairingStatus) } }
     @Published var items: [Item] = []
-    @Published var status = "Ready" { didSet { recordLog("Activity",status) } }
+    @Published private(set) var queueAddFailureCount=0
+    @Published var status = "Ready" { didSet { queueAddFailureCount=0;recordLog("Activity",status) } }
     @Published var busy = false
     @Published private(set) var keepAwake = UserDefaults.standard.object(forKey:"keepAwakeDuringWork") as? Bool ?? true
     @Published private(set) var backgroundWork = UserDefaults.standard.object(forKey:"backgroundWork") as? Bool ?? true
@@ -581,6 +582,9 @@ struct Item: Codable, Identifiable {
         if item.phase=="local-interrupted" {return busy ? "Processing locally…" : "Local job interrupted · restart from input"}
         if item.phase=="known" {return busy ? "Accepted" : "Accepted · resumable"}
         return item.phase.capitalized
+    }
+    var queueAddFailureMessage:String {
+        queueAddFailureCount==1 ? "Failed adding 1 save" : "Failed adding \(queueAddFailureCount) saves"
     }
     var queueDisplayStatus:String {
         let pending=pendingQueue(operation)
@@ -1003,7 +1007,12 @@ struct Item: Codable, Identifiable {
         let candidates=queueableDownloads.filter{ids.contains($0.id)},before=items.count
         guard !candidates.isEmpty else{return}
         for file in candidates {queueDownloaded(file)}
-        status="Queued \(items.count-before) downloaded files for decryption. \(candidates.count-(items.count-before)) could not be queued."
+        let added=items.count-before
+        status=added==1 ? "Queued 1 downloaded save for decryption." : "Queued \(added) downloaded saves for decryption."
+        queueAddFailureCount=max(0,candidates.count-added)
+        if queueAddFailureCount>0 {
+            recordLog("Queue",queueAddFailureCount==1 ? "Failed adding 1 save" : "Failed adding \(queueAddFailureCount) saves")
+        }
     }
     func exportResults(_ op:GarlicCore.Operation)->[URL] {
         items.filter{$0.operation==op && $0.phase=="done"}.compactMap{resultURL($0)}
@@ -2947,7 +2956,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Picker("Operation",selection:$model.operation) {
                     ForEach(GarlicCore.Operation.allCases,id:\.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
                 }.pickerStyle(.segmented).disabled(model.busy)
-                if model.operation == .decrypt {Text("Decrypt encrypted images into editable save files.").font(.caption).foregroundStyle(.secondary)}
                 if model.operation != .decrypt {
                     Picker(selection:Binding<UUID?>(get:{ model.psnAccounts.selectedID },set:{ model.selectAccount($0) })) {
                         Text("Enter manually").tag(nil as UUID?)
@@ -3002,6 +3010,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             let pendingCount=model.currentBatch(model.operation).filter{$0.phase != "done"}.count
             Section {
                 Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                if model.operation == .decrypt && model.queueAddFailureCount>0 {
+                    Text(model.localized(model.queueAddFailureMessage)).font(.caption).foregroundStyle(.red)
+                }
                 if pendingCount>0 {
                     Label("\(pendingCount) save(s) queued",systemImage:"tray.full").font(.caption).foregroundStyle(accent)
                     Button("Start / resume queue") { model.runQueue(model.operation) }.tint(buttonColor).disabled(model.busy || !model.backendReady)
@@ -3137,6 +3148,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Group {
             Section("Processing queue") {
                 Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).font(.callout).textSelection(.enabled)
+                if model.operation == .decrypt && model.queueAddFailureCount>0 {
+                    Text(model.localized(model.queueAddFailureMessage)).font(.caption).foregroundStyle(.red)
+                }
                 Picker("Process",selection:$model.operation) {
                     ForEach(GarlicCore.Operation.allCases,id:\.self) {Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0)}
                 }.pickerStyle(.segmented).disabled(model.busy)
@@ -3144,7 +3158,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ProgressView(value:Double(progress.done),total:Double(progress.total)).tint(.green)
                     Text("\(progress.done) of \(progress.total) in current batch").font(.caption)
                 }
-                Button("Start / resume queue") { model.runQueue() }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(model.busy || !model.currentBatch(model.operation).contains(where:{$0.phase != "done"}) || !model.backendReady)
+                if !model.pendingQueue(model.operation).isEmpty {
+                    Button("Start / resume queue") { model.runQueue() }.tint(buttonColor).disabled(model.busy || !model.backendReady)
+                }
                 NavigationLink("View full activity log") {ReportLogView(model:model)}
                 if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
             }
@@ -3155,7 +3171,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     VStack(alignment:.leading,spacing:6) {
                         Label(item.filename,systemImage:item.phase == "done" ? "checkmark.circle.fill" : "clock").lineLimit(2)
                         Text("\(model.localized(item.operation.rawValue.capitalized)) · \(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item)))").font(.caption).foregroundStyle(.secondary)
-                        queueRemoveButton(item)
                         if let url = model.resultURL(item) { ShareLink(item:url) { Label("Export ZIP",systemImage:"square.and.arrow.up") } }
                         if item.operation == .decrypt && item.phase == "done" { ownerDetails(item) }
                         if item.phase == "done" {
@@ -3169,6 +3184,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             }
                         }
                     }
+                    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                    .contextMenu {if item.phase != "done" {queueBatchMenu(item)}}
                 }
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
