@@ -87,6 +87,55 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertThrowsError(try SaveOwner.encryptedImage(zip([("save.bin",bytes),("second.bin",bytes)]),limit:16))
         XCTAssertThrowsError(try SaveOwner.encryptedImage(zip([("../save.bin",bytes)]),limit:16))
     }
+    private func encryptionBatchSFO(_ title:String)->Data {
+        var b=Data([0,80,83,70])
+        func put(_ value:UInt32,_ count:Int) {
+            for i in 0..<count {b.append(UInt8(truncatingIfNeeded:value >> (8*i)))}
+        }
+        put(0x101,4);put(36,4);put(48,4);put(1,4)
+        put(0,2);put(0x0204,2);put(10,4);put(10,4);put(0,4)
+        b.append(contentsOf:"TITLE_ID".utf8);b.append(Data(repeating:0,count:4))
+        b.append(contentsOf:title.utf8);b.append(0)
+        return b
+    }
+    func testEncryptionBatchPreservesNamedRootsAndRejectsIncompatiblePeers()throws {
+        let fm=FileManager.default
+        let folder=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer{try? fm.removeItem(at:folder)}
+        let stage=folder.appendingPathComponent("stage",isDirectory:true)
+        try fm.createDirectory(at:stage,withIntermediateDirectories:true)
+        func source(_ name:String,title:String,byte:UInt8,size:Int=8192)throws->(id:UUID,url:URL) {
+            let id=UUID()
+            let url=folder.appendingPathComponent(id.uuidString+".zip")
+            let metadata=try JSONSerialization.data(withJSONObject:["schema_version":1,"platform":"PS5","encrypted_name":name,"original_image_size_bytes":size])
+            let archive=try SaveOwner.storedZIP([
+                .init(name:"sce_sys/param.sfo",bytes:encryptionBatchSFO(title)),
+                .init(name:"sce_sys/keystone",bytes:Data([1])),
+                .init(name:"chives.json",bytes:metadata),
+                .init(name:"save.dat",bytes:Data([byte]))
+            ],limit:65536)
+            try archive.write(to:url)
+            return (id,url)
+        }
+        let first=try source("sdimg_slotA",title:"PPSA01547",byte:1)
+        let second=try source("sdimg_slotB",title:"PPSA01547",byte:2)
+        let duplicate=try source("sdimg_slotA",title:"PPSA01547",byte:3)
+        let differentGame=try source("sdimg_slotC",title:"PPSA00001",byte:4)
+        let oversized=try source("sdimg_slotD",title:"PPSA01547",byte:5,size:65536)
+        let target=folder.appendingPathComponent("batch.zip")
+        let expected=try SaveWorkspace.prepareEncryptionBatch([first,duplicate,differentGame,second,oversized],in:stage,to:target,limit:65536)
+        XCTAssertEqual(expected,[first.id:.init(name:"sdimg_slotA",size:8192),second.id:.init(name:"sdimg_slotB",size:8192)])
+        let result=folder.appendingPathComponent("result",isDirectory:true)
+        try fm.createDirectory(at:result,withIntermediateDirectories:true)
+        try SaveOwner.extractArchive(at:target,to:result)
+        XCTAssertEqual(try SaveWorkspace.roots(result).map(\.lastPathComponent),["sdimg_slotA","sdimg_slotB"])
+        XCTAssertEqual(try Data(contentsOf:result.appendingPathComponent("sdimg_slotA/save.dat")),Data([1]))
+        XCTAssertEqual(try Data(contentsOf:result.appendingPathComponent("sdimg_slotB/save.dat")),Data([2]))
+        XCTAssertThrowsError(try BatchDecryptPolicy.validateReturnedNames(expected:expected.values.map(\.name),actual:["sdimg_slotA"]))
+        XCTAssertNoThrow(try BatchDecryptPolicy.validateReturnedNames(expected:expected.values.map(\.name),actual:["sdimg_slotB","sdimg_slotA"]))
+    }
+
     func testCombinedDecryptedWorkspaceImport()throws {
         let metadata=sfo([1,2,3,4,5,6,7,8])
         var entries:[SaveOwner.HandoffEntry]=[]
