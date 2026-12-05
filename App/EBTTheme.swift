@@ -7,6 +7,8 @@ struct GarlicScreenPalette {
     var card:Color? = nil
     var background:Color? = nil
     var button:Color? = nil
+    var border:Color? = nil
+    var showCardBorders:Bool? = nil
 }
 private struct GarlicScreenPaletteKey:EnvironmentKey {
     static let defaultValue=GarlicScreenPalette()
@@ -18,10 +20,19 @@ extension EnvironmentValues {
     }
 }
 extension View {
-    @ViewBuilder func garlicListBackground(_ color:Color?)->some View {
-        if let color {
-            self.scrollContentBackground(.hidden).background(color.ignoresSafeArea())
-        } else {self}
+    func garlicListBackground(_ color:Color?)->some View {
+        self.scrollContentBackground(color == nil ? .automatic : .hidden)
+            .background {if let color {color.ignoresSafeArea()}}
+    }
+    func garlicCardRowBackground(_ color:Color?,border:Color?)->some View {
+        listRowBackground(garlicRowFill(color,border:border))
+    }
+    private func garlicRowFill(_ color:Color?,border:Color?)->AnyView? {
+        if let border {
+            return AnyView((color ?? Color(uiColor:.secondarySystemGroupedBackground))
+                .overlay {RoundedRectangle(cornerRadius:10).strokeBorder(border,lineWidth:1).allowsHitTesting(false)})
+        }
+        return color.map {AnyView($0)}
     }
 }
 
@@ -60,6 +71,7 @@ struct EBTBackdrop:View {
 }
 struct EBTCardStyle:ViewModifier {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.garlicScreenPalette) private var palette
     private var colors:EBTColors {EBTColors(scheme:scheme)}
     let enabled:Bool
     let fallback:Color
@@ -69,10 +81,17 @@ struct EBTCardStyle:ViewModifier {
             if enabled {
                 RoundedRectangle(cornerRadius:18)
                     .fill(LinearGradient(colors:quickAction ? [colors.quickTop,colors.quickBottom] : [colors.panelTop,colors.panelBottom],startPoint:.topLeading,endPoint:.bottomTrailing))
-                    .overlay {RoundedRectangle(cornerRadius:18).strokeBorder(quickAction ? colors.gold.opacity(0.75) : colors.border,lineWidth:1)}
+                    .overlay {
+                        if palette.showCardBorders != false {
+                            RoundedRectangle(cornerRadius:18).strokeBorder(palette.border ?? (quickAction ? colors.gold.opacity(0.75) : colors.border),lineWidth:1).allowsHitTesting(false)
+                        }
+                    }
                     .shadow(color:colors.gold.opacity(quickAction ? 0.10 : 0.04),radius:10)
             } else {
                 RoundedRectangle(cornerRadius:18).fill(fallback)
+                    .overlay {
+                        if let border=palette.border {RoundedRectangle(cornerRadius:18).strokeBorder(border,lineWidth:1).allowsHitTesting(false)}
+                    }
             }
         }
     }
