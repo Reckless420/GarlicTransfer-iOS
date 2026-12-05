@@ -1079,16 +1079,22 @@ struct Item: Codable, Identifiable {
         pruneActivityLogs()
         recordLog("App","Opened")
     }
-    private func commitAccounts(_ next: PSNAccounts) throws {
-        guard !busy, accountsAvailable else { throw WorkerError.invalid("Saved accounts are unavailable or a job is active.") }
+    func canSaveAccount(id:UUID?,allowDownloadSession:Bool=false)->Bool {
+        PSNAccountWritePolicy.allowsSave(accountsAvailable:accountsAvailable,busy:busy,downloading:downloading,phase:downloadPhase,adding:id==nil,allowDownloadSession:allowDownloadSession)
+    }
+    private func commitAccounts(_ next: PSNAccounts,allowDownloadAddition:Bool=false) throws {
+        guard accountsAvailable else {throw WorkerError.invalid("Saved accounts could not be read. Existing data was preserved.")}
+        guard !busy || (allowDownloadAddition && canSaveAccount(id:nil,allowDownloadSession:true)) else {
+            throw WorkerError.invalid("Saved accounts are unavailable or a job is active.")
+        }
         try JSONEncoder().encode(next).write(to:accountsFile,options:[.atomic,.completeFileProtection])
         psnAccounts = next
         accountsError = nil
     }
-    func saveAccount(id: UUID?, name: String, accountID: String) throws {
+    func saveAccount(id: UUID?, name: String, accountID: String,allowDownloadSession:Bool=false) throws {
         var next = psnAccounts
         try next.save(id:id,name:name,accountID:accountID)
-        try commitAccounts(next)
+        try commitAccounts(next,allowDownloadAddition:allowDownloadSession && id==nil)
     }
     func selectAccount(_ id: UUID?) {
         do {
@@ -2906,7 +2912,10 @@ private struct AccountDraft: Identifiable {
                         Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized("Byte-reversed")+": "+reverse)).font(.caption).textSelection(.enabled)
                     }
                 }
-                if let error { Text((privacyMode ? model.localized("Hidden in Privacy mode") : error)).foregroundStyle(.orange) }
+                if let error { Text(privacyMode ? model.localized("Hidden in Privacy mode") : model.localized(error)).foregroundStyle(.orange) }
+                if !model.canSaveAccount(id:draft.id,allowDownloadSession:allowDownloadSession),let message=model.accountsError {
+                    Text(model.localized(message)).foregroundStyle(.orange)
+                }
                 NavigationLink("Find Account ID") { FindingAccountIDView() }
                 Text("The name is a local label. The exact hexadecimal ID is used for save operations, it is not automatically reversed.").font(.caption).foregroundStyle(.secondary)
             }
@@ -2917,10 +2926,10 @@ private struct AccountDraft: Identifiable {
                 ToolbarItem(placement:.confirmationAction) {
                     Button("Save") {
                         do {
-                            try model.saveAccount(id:draft.id,name:name,accountID:accountID)
+                            try model.saveAccount(id:draft.id,name:name,accountID:accountID,allowDownloadSession:allowDownloadSession)
                             dismiss()
                         } catch { self.error = error.localizedDescription }
-                    }.disabled(model.busy && !(allowDownloadSession && model.downloading && (model.downloadPhase == "select" || model.downloadPhase == "finish")))
+                    }.disabled(!model.canSaveAccount(id:draft.id,allowDownloadSession:allowDownloadSession))
                 }
             }
             .onAppear { name = draft.name; accountID = draft.accountID }
@@ -3184,6 +3193,7 @@ private struct HandoffDraft: Identifiable {
                                 Label("Add to profile",systemImage:"person.crop.circle.badge.plus")
                             }
                             .buttonStyle(.borderless)
+                            .disabled(!model.canSaveAccount(id:nil,allowDownloadSession:true))
                         }
                     }
                 }

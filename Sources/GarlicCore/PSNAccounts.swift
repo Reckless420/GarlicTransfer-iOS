@@ -74,3 +74,11 @@ public struct PSNAccounts: Codable, Equatable, Sendable {
         return value
     }
 }
+
+/// New profiles may be appended while a download session is waiting for
+/// selection or completion. Edits, selection and deletion stay locked.
+public enum PSNAccountWritePolicy {
+    public static func allowsSave(accountsAvailable:Bool,busy:Bool,downloading:Bool,phase:String,adding:Bool,allowDownloadSession:Bool)->Bool {
+        accountsAvailable && (!busy || (adding && allowDownloadSession && downloading && ["select","finish"].contains(phase)))
+    }
+}

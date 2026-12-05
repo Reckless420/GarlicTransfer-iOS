@@ -2,6 +2,21 @@ import XCTest
 @testable import GarlicCore
 
 final class PSNAccountsTests: XCTestCase {
+    func testDownloadProfileWritePolicy() {
+        func allowed(_ phase:String,busy:Bool=true,downloading:Bool=true,adding:Bool=true,permitted:Bool=true,available:Bool=true)->Bool {
+            PSNAccountWritePolicy.allowsSave(accountsAvailable:available,busy:busy,downloading:downloading,phase:phase,adding:adding,allowDownloadSession:permitted)
+        }
+        XCTAssertTrue(allowed("select"))
+        XCTAssertTrue(allowed("finish"))
+        XCTAssertFalse(allowed("receiving"))
+        XCTAssertFalse(allowed("closing"))
+        XCTAssertFalse(allowed("select",adding:false))
+        XCTAssertFalse(allowed("select",permitted:false))
+        XCTAssertFalse(allowed("select",downloading:false))
+        XCTAssertFalse(allowed("select",available:false))
+        XCTAssertTrue(allowed("idle",busy:false,downloading:false,adding:false,permitted:false))
+        XCTAssertFalse(allowed("idle",busy:false,available:false))
+    }
     func testSaveSelectAndRoundtrip() throws {
         var store = PSNAccounts()
         try store.save(name:"  Main  ",accountID:" ABCDEF0123456789 ")
