@@ -112,6 +112,10 @@ struct DiagnosticCheckRow:View {
     var body: some View {
         List {
             Group {
+            Section("Tester tools") {
+                NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("Tester diagnostics & bug report",systemImage:"stethoscope")}
+                    .disabled(running || model.busy)
+            }
             Section("Overview") {
                 LabeledContent("App build",value:AppBuild.display)
                 LabeledContent("iOS",value:UIDevice.current.systemVersion)
@@ -177,12 +181,18 @@ struct DiagnosticCheckRow:View {
         let backend=model.useLocalWorker
         let configured=model.localConfig != nil
         let authorized=model.credentials != nil
+        let started=Date()
+        TesterDiagnosticsStore.shared.add("Network checks started")
         running=true;results=[];extra=[];copied=false
         Task {
             defer{running=false;checkedAt=Date()}
             let result=await Task.detached(priority:.userInitiated){ () -> ([PortResult],[DiagnosticCheck]) in
                 var rows:[DiagnosticCheck]=[]
-                let ports=PortProbe.checks.map{$0.run()}
+                let ports=PortProbe.checks.map{probe in
+                    let start=Date();let result=probe.run()
+                    TesterDiagnosticsStore.emit("\(probe.id): \(result.passed ? "PASS" : "FAIL") — \(result.detail) (\(Int(Date().timeIntervalSince(start)*1000)) ms)")
+                    return result
+                }
                 do {
                     let (local,mask)=try LANDiscovery.wifi()
                     rows.append(.init(title:"Private IPv4 Wi-Fi",state:"Pass",detail:"Wi-Fi interface and private IPv4 available."))
@@ -204,6 +214,8 @@ struct DiagnosticCheckRow:View {
                 return (ports,rows)
             }.value
             results=result.0;extra=result.1
+            let rows=extra + results.map{DiagnosticCheck(title:$0.id,state:$0.passed ? "Pass" : "Fail",detail:$0.detail)}
+            TesterDiagnosticsStore.shared.capture("Network",rows:rows,started:started)
         }
     }
     private func resultRow(_ probe:PortProbe) -> some View {

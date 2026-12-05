@@ -55,6 +55,12 @@ final class LocalJBSession:@unchecked Sendable {
         let session=LocalJBSession(configuration:.init(ip:ip,hostID:"",manual:true,limit:JBFirmware.defaultLimit,loaderPort:loaderPort,autoDeploy:false))
         let services:[(UInt16,String)]=[(loaderPort,"Payload listener"),(9022,"Local Oracle"),(9023,"Local worker"),(9024,"Helper shutdown")]
         return services.map { port,service in
+            let started=Date()
+            func result(_ passed:Bool,_ detail:String)->LocalJBPortResult {
+                let timed=detail+" (\(Int(Date().timeIntervalSince(started)*1000)) ms)"
+                TesterDiagnosticsStore.emit("TCP \(port) \(service): \(passed ? "PASS" : "NOT VERIFIED") — "+timed)
+                return LocalJBPortResult(port:port,service:service,passed:passed,detail:timed)
+            }
             do {
                 let end=Date().addingTimeInterval(4)
                 let fd=try session.connect(port,deadline:end)
@@ -62,11 +68,11 @@ final class LocalJBSession:@unchecked Sendable {
                 if service=="Local worker" {
                     let hello=try session.greeting(fd,deadline:end)
                     let caps=(hello["capabilities"] as? [String] ?? []).filter{$0.utf8.count<=48 && $0.utf8.allSatisfy{(48...57).contains($0)||(65...90).contains($0)||(97...122).contains($0)||$0==95||$0==45}}.prefix(12).joined(separator:", ")
-                    return LocalJBPortResult(port:port,service:service,passed:true,detail:"garlic-local-v1 / ps5; capabilities: "+(caps.isEmpty ? "none advertised" : caps))
+                    return result(true,"garlic-local-v1 / ps5; capabilities: "+(caps.isEmpty ? "none advertised" : caps))
                 }
-                return LocalJBPortResult(port:port,service:service,passed:true,detail:"TCP reachable (service identity not verified)")
+                return result(true,"TCP reachable (service identity not verified)")
             } catch {
-                return LocalJBPortResult(port:port,service:service,passed:false,detail:error.localizedDescription)
+                return result(false,error.localizedDescription)
             }
         }
     }

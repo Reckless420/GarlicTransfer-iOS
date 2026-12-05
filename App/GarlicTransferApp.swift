@@ -1281,6 +1281,39 @@ struct Item: Codable, Identifiable {
             if !localImport && !localHelperControl {await self.finishLocalWork()}
         }
     }
+    func diagnosticsQueueCheck()->DiagnosticCheck {
+        guard queueAvailable else{return .init(title:"Queue checkpoint",state:"Fail",detail:"Queue could not be opened. Do not delete queue files.")}
+        do {
+            if FileManager.default.fileExists(atPath:checkpoint.path) {
+                let decoded=try JSONDecoder().decode([Item].self,from:Data(contentsOf:checkpoint))
+                return .init(title:"Queue checkpoint",state:"Pass",detail:"Existing checkpoint decoded; \(decoded.count) entries. Recovery after interruption not simulated.")
+            }
+            return .init(title:"Queue checkpoint",state:items.isEmpty ? "Info" : "Warning",detail:"No persisted checkpoint found.")
+        }catch{return .init(title:"Queue checkpoint",state:"Fail",detail:"Existing queue checkpoint could not be decoded.")}
+    }
+    func diagnosticsPairingCheck()->DiagnosticCheck {
+        guard let selected=selectedConsole else{return .init(title:"Pairing",state:"Not tested",detail:"Select the regular transfer PS5 first.")}
+        let saved=ConsoleApprovalStore.exists(selected.info.hostID)
+        return .init(title:"Pairing",state:saved ? "Pass" : "Warning",detail:saved ? "Saved approval exists; live handshake not verified by this check." : "No saved approval; use the explicit pairing test.")
+    }
+    func diagnosticsLocalSave(_ url:URL){
+        guard !busy,!searching,let config=localConfig else{return}
+        launch(localHelperControl:true){[self] in
+            let start=Date()
+            TesterDiagnosticsStore.shared.add("Disposable local decrypt test started")
+            let access=url.startAccessingSecurityScopedResource()
+            defer{if access{url.stopAccessingSecurityScopedResource()}}
+            do {
+                let session=LocalJBSession(configuration:.init(ip:config.ip,hostID:config.hostID,manual:config.manual,limit:config.limit,loaderPort:config.loaderPort,autoDeploy:false))
+                let result=try await session.process(operation:.decrypt,account:"",file:url,targetTitle:nil)
+                TesterDiagnosticsStore.shared.capture("Disposable save",rows:[.init(title:"Local decrypt",state:"Pass",detail:"Worker returned a ZIP (\(result.count) bytes). Output discarded; in-game validity not tested.")],started:start)
+                status="Disposable diagnostic decrypt passed."
+            }catch{
+                TesterDiagnosticsStore.shared.capture("Disposable save",rows:[.init(title:"Local decrypt",state:error is CancellationError ? "Not tested" : "Fail",detail:error is CancellationError ? "Cancelled" : PrivacyText.redact(error.localizedDescription))],started:start)
+                throw error
+            }
+        }
+    }
     func cancel() {resumeAfterBackground=nil;task?.cancel()}
     private func prepareWorkingFiles(_ batch:[Item])throws {
         // Existing installs used complete protection. Only job data needed

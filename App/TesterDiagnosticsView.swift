@@ -1,0 +1,232 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+import GarlicCore
+
+@MainActor final class TesterDiagnosticsStore:ObservableObject {
+    static let shared=TesterDiagnosticsStore()
+    @Published private(set) var lines:[String]=[]
+    @Published private(set) var groups:[String:[DiagnosticCheck]]=[:]
+    @Published private(set) var timestamps:[String:Date]=[:]
+    @Published private(set) var durations:[String:Int]=[:]
+    func add(_ value:String,date:Date=Date()){
+        lines.append(date.formatted(date:.abbreviated,time:.standard)+" "+PrivacyText.redact(value))
+        if lines.count>300 {lines.removeFirst(lines.count-300)}
+    }
+    nonisolated static func emit(_ value:String){
+        let date=Date()
+        Task{@MainActor in shared.add(value,date:date)}
+    }
+    func capture(_ name:String,rows:[DiagnosticCheck],started:Date){
+        groups[name]=rows.map{.init(title:$0.title,state:$0.state,detail:PrivacyText.redact($0.detail))}
+        timestamps[name]=Date();durations[name]=Int(Date().timeIntervalSince(started)*1000)
+        for row in rows {add("\(name) / \(row.title): \(row.state) — \(row.detail)")}
+        add("\(name) completed in \(durations[name] ?? 0) ms")
+    }
+    func clear(){lines=[]}
+    static func jbAdvice(checks:[LocalJBPortResult],rows:[DiagnosticCheck])->String {
+        if rows.contains(where:{$0.state=="Fail" && ($0.title=="Private IPv4 Wi-Fi" || $0.title=="PS5 address / subnet")}) {return "Fix Wi-Fi or the console IP first; worker tests cannot run."}
+        if rows.contains(where:{$0.title=="Reported firmware" && $0.state=="Fail"}) {return "Reported firmware is not eligible. Verify firmware and the configured limit."}
+        if checks.contains(where:{$0.service=="Local worker" && $0.passed}) {
+            return checks.contains(where:{$0.service=="Local Oracle" && $0.passed}) ? "Worker protocol and Oracle TCP are reachable. A disposable save test can verify processing." : "Worker responds but Oracle TCP is not verified. Review the PS5 helper log."
+        }
+        if checks.contains(where:{$0.service=="Payload listener" && $0.passed}) {return "Payload listener responds but the compatible worker is not verified. Start the helper explicitly and rerun diagnostics."}
+        return "No compatible worker or listener verified. Check the PS5 IP, Local Network permission and payload listener state."
+    }
+}
+
+private struct TesterReportDocument:FileDocument {
+    static var readableContentTypes:[UTType]{[.plainText]}
+    var text:String
+    init(text:String){self.text=text}
+    init(configuration:ReadConfiguration)throws {
+        text=String(decoding:configuration.file.regularFileContents ?? Data(),as:UTF8.self)
+    }
+    func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper {
+        FileWrapper(regularFileWithContents:Data(text.utf8))
+    }
+}
+
+@MainActor struct TesterDiagnosticsView:View {
+    @ObservedObject var model:Model
+    @ObservedObject private var store=TesterDiagnosticsStore.shared
+    @ObservedObject private var updates=UpdateMonitor.shared
+    @Environment(\.garlicScreenPalette) private var palette
+    @AppStorage("privacyMode") private var privacyMode=false
+    @AppStorage("localJBLoaderPort") private var loaderPort=9021
+    @AppStorage("localJBWorkerFirmware") private var firmware=""
+    @AppStorage("maximumJBFirmware") private var maximum=JBFirmware.defaultLimit
+    @State private var install="Unknown"
+    @State private var console="Unknown"
+    @State private var jailbreak=""
+    @State private var jbVersion=""
+    @State private var reportedFirmware=""
+    @State private var connection="Unknown"
+    @State private var description=""
+    @State private var logs=false
+    @State private var running=false
+    @State private var export=false
+    @State private var document=TesterReportDocument(text:"")
+    @State private var exportMessage=""
+    @State private var pairConfirm=false
+    @State private var saveConfirm=false
+    @State private var picker=false
+    @State private var pairingStarted:Date?
+    @State private var checkTask:Task<Void,Never>?
+    private var blocked:Bool {running || model.busy || model.searching || model.pairing}
+    private var report:String {
+        var lines=["GarlicTransfer tester diagnostic report",Date().formatted(date:.abbreviated,time:.standard),"Device: "+FeedbackReport.hardwareModel,"iOS: "+UIDevice.current.systemVersion,"Build: "+AppBuild.display,"Installation: "+install,"PS5 model: "+console,"PS5 network: "+connection,"Jailbreak (tester supplied): "+jailbreak+" "+jbVersion,"Firmware (tester supplied): "+reportedFirmware,"Saved JB firmware: "+(JBFirmware(firmware)?.description ?? "Unknown"),"Firmware limit: "+(JBFirmware.limit(maximum)?.description ?? "Invalid"),"Payload port: \(loaderPort)","Backend: "+(model.useLocalWorker ? "Local" : "Remote"),"Proxy configured: "+(model.proxyAddress.isEmpty ? "No" : "Yes"),"Remote authorization configured: "+(model.credentials == nil ? "No" : "Yes"),"Queued entries: \(model.items.count)"]
+        for name in store.groups.keys.sorted(){
+            lines.append("\n\(name) — "+(store.timestamps[name]?.formatted(date:.abbreviated,time:.standard) ?? "")+" (\(store.durations[name] ?? 0) ms)")
+            lines += (store.groups[name] ?? []).map{"\($0.state) | \($0.title) | \($0.detail)"}
+        }
+        if !description.isEmpty && !privacyMode {lines += ["\nTester description (review before sharing)",description]}
+        if logs && !privacyMode {lines += ["\nDiagnostic events",store.lines.joined(separator:"\n"),"\nRecent activity",model.reportText]}
+        lines.append("\nNot tested means no verified result. No credentials, console addresses, account IDs or save data are intentionally included. Review before sharing.")
+        return PrivacyText.redact(lines.joined(separator:"\n"))
+    }
+    var body:some View {
+        List {
+            Group {
+                Section("Environment"){
+                    LabeledContent("Device",value:FeedbackReport.hardwareModel)
+                    LabeledContent("iOS",value:UIDevice.current.systemVersion)
+                    LabeledContent("Build",value:AppBuild.display)
+                    Picker("Installation method",selection:$install){ForEach(["Unknown","Feather","SideStore","AltStore","Sideloadly","LiveContainer","Other"],id:\.self){Text($0)}}
+                    Picker("PS5 model",selection:$console){ForEach(["Unknown","Fat Digital","Fat Disc","Slim Digital","Slim Disc","Pro","Other"],id:\.self){Text($0)}}
+                    Picker("PS5 connection",selection:$connection){ForEach(["Unknown","Ethernet","Wi-Fi"],id:\.self){Text($0)}}
+                    TextField("Jailbreak name (optional)",text:$jailbreak).autocorrectionDisabled()
+                    TextField("Jailbreak version (optional)",text:$jbVersion).autocorrectionDisabled()
+                    TextField("PS5 firmware (optional)",text:$reportedFirmware).keyboardType(.decimalPad)
+                    LabeledContent("Payload port",value:String(loaderPort))
+                }
+                Section("Feature tests"){
+                    Button(running ? "Testing…" : "Run feature tests"){runFeatures()}.disabled(blocked)
+                    if running {ProgressView();Button("Cancel tests",role:.cancel){checkTask?.cancel()}}
+                    Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(store.groups["Feature tests"] ?? []){DiagnosticCheckRow(check:$0)}
+                    Button("Test live pairing"){pairConfirm=true}.disabled(blocked || model.selectedConsole==nil || !model.backendReady)
+                    ForEach(store.groups["Live pairing"] ?? []){DiagnosticCheckRow(check:$0)}
+                    Button("Test disposable local save"){saveConfirm=true}.disabled(blocked || model.localConfig==nil)
+                    ForEach(store.groups["Disposable save"] ?? []){DiagnosticCheckRow(check:$0)}
+                    if model.busy {Button("Cancel active test or work",role:.cancel){model.cancel()}}
+                    Text("Live pairing uses the normal console approval flow. The disposable local decrypt test requires an already running compatible helper and a raw encrypted save copy; it does not deploy a helper, change the queue or write the result to the PS5.").font(.caption).foregroundStyle(.secondary)
+                }
+                Section("Previous connection results"){
+                    ForEach(["Network","Local JB"],id:\.self){name in
+                        if let rows=store.groups[name] {
+                            Text(name).font(.headline)
+                            ForEach(rows){DiagnosticCheckRow(check:$0)}
+                        }else{LabeledContent(name,value:"Not tested in this session")}
+                    }
+                    Text("Run the regular or JB-specific diagnostics on their own pages; results are collected here.").font(.caption).foregroundStyle(.secondary)
+                }
+                if updates.developerUpdatesEnabled && !privacyMode {
+                    Section("Live diagnostic log"){
+                        ForEach(Array(store.lines.enumerated()),id:\.offset){entry in Text(entry.element).font(.system(.caption,design:.monospaced)).textSelection(.enabled)}
+                        if store.lines.isEmpty {Text("No events yet.")}
+                        Button("Copy logs"){UIPasteboard.general.string=store.lines.joined(separator:"\n")}
+                        Button("Clear diagnostic log",role:.destructive){store.clear()}
+                    }
+                }
+                Section("Bug report"){
+                    if !privacyMode {
+                        TextField("Describe what happened (optional)",text:$description,axis:.vertical).lineLimit(2...6)
+                        Toggle("Include diagnostic and activity logs",isOn:$logs)
+                    }
+                    Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.").font(.caption).foregroundStyle(.secondary)
+                    NavigationLink("Preview report"){ScrollView{Text(report).font(.system(.caption,design:.monospaced)).textSelection(.enabled).padding()}.navigationTitle("Report preview")}
+                    Button("Copy bug report"){UIPasteboard.general.string=report}
+                    ShareLink(item:report){Label("Share bug report",systemImage:"square.and.arrow.up")}
+                    Button("Export bug report (.txt)"){document=TesterReportDocument(text:report);export=true}
+                    if !exportMessage.isEmpty{Text(exportMessage).font(.caption)}
+                }
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Tester Diagnostics")
+        .fileExporter(isPresented:$export,document:document,contentType:.plainText,defaultFilename:"GarlicTransfer-diagnostics"){result in
+            switch result {case .success:exportMessage="Report exported.";case .failure:exportMessage="Could not export report."}
+        }
+        .confirmationDialog("Start live PS5 pairing?",isPresented:$pairConfirm,titleVisibility:.visible){
+            Button("Start pairing"){pairingStarted=Date();model.pairConsole()}
+            Button("Cancel",role:.cancel){}
+        }message:{Text("This runs the real pairing handshake and may save console approval. Follow the normal PS5 transfer instructions.")}
+        .confirmationDialog("Use a disposable encrypted save copy?",isPresented:$saveConfirm,titleVisibility:.visible){
+            Button("Choose test save"){picker=true}
+            Button("Cancel",role:.cancel){}
+        }message:{Text("The local worker will decrypt a selected raw save copy and discard the output. No remote upload is made. Start the compatible local helper first.")}
+        .fileImporter(isPresented:$picker,allowedContentTypes:[.data],allowsMultipleSelection:false){result in
+            if case .success(let files)=result,let file=files.first {model.diagnosticsLocalSave(file)}
+        }
+        .onChange(of:model.pairingStatus){_,_ in
+            if pairingStarted != nil {store.add("Pairing: "+model.pairingStatus)}
+        }
+        .onChange(of:model.busy){_,busy in
+            if !busy,let start=pairingStarted {
+                let success=model.pairingStatus.contains("Pairing capture complete")
+                store.capture("Live pairing",rows:[.init(title:"Live pairing handshake",state:success ? "Pass" : "Warning",detail:success ? "Console approval saved." : PrivacyText.redact(model.pairingStatus))],started:start)
+                pairingStarted=nil
+            }
+        }
+    }
+    private func runFeatures(){
+        guard !blocked else{return}
+        let started=Date()
+        let origin=model.workerOrigin,proxy=OnlineNetworkSettings.savedProxy
+        let queue=model.diagnosticsQueueCheck(),pairing=model.diagnosticsPairingCheck()
+        running=true
+        store.add("Feature tests started")
+        checkTask=Task {
+            defer{running=false;checkTask=nil}
+            var rows=[queue,pairing]
+            let local=await Task.detached(priority:.utility){Self.localChecks()}.value
+            rows += local
+            for row in rows {store.add("\(row.title): \(row.state) — \(row.detail)")}
+            if !Task.isCancelled {
+                let start=Date()
+                do {
+                    try await WorkerClient(origin:origin,proxy:proxy).testConnection()
+                    rows.append(.init(title:"Remote worker reachability",state:"Pass",detail:"HTTP service responded; authentication and job processing not verified."))
+                }catch{rows.append(.init(title:"Remote worker reachability",state:Task.isCancelled ? "Not tested" : "Fail",detail:PrivacyText.redact(error.localizedDescription)))}
+                store.add("Remote worker check: \(Int(Date().timeIntervalSince(start)*1000)) ms")
+            }
+            if !Task.isCancelled {
+                do {
+                    let latest=try await AppUpdateCheck.latest()
+                    rows.append(.init(title:"Public updater metadata",state:latest == nil ? "Warning" : "Pass",detail:latest == nil ? "No public release found." : "Public build metadata available; IPA download and installation not tested."))
+                }catch{rows.append(.init(title:"Public updater metadata",state:Task.isCancelled ? "Not tested" : "Fail",detail:PrivacyText.redact(error.localizedDescription)))}
+            }
+            if Task.isCancelled {rows.append(.init(title:"Test run",state:"Not tested",detail:"Cancelled; remaining tests not run."))}
+            store.capture("Feature tests",rows:rows,started:started)
+        }
+    }
+    nonisolated private static func localChecks()->[DiagnosticCheck] {
+        var rows:[DiagnosticCheck]=[]
+        let fm=FileManager.default,dir=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        defer{try? fm.removeItem(at:dir)}
+        let bytes=Data("GarlicTransfer diagnostic fixture".utf8)
+        do {
+            try fm.createDirectory(at:dir,withIntermediateDirectories:true)
+            let file=dir.appendingPathComponent("fixture.txt")
+            try bytes.write(to:file,options:.atomic)
+            guard try Data(contentsOf:file)==bytes else{throw WorkerError.invalid("Fixture read mismatch")}
+            try fm.removeItem(at:file)
+            rows.append(.init(title:"Storage read/write/delete",state:"Pass",detail:"Temporary fixture round-trip succeeded."))
+        }catch{rows.append(.init(title:"Storage read/write/delete",state:"Fail",detail:"Temporary fixture could not be written, read or removed."));return rows}
+        do {
+            let zip=try SaveOwner.storedZIP([.init(name:"fixture.txt",bytes:bytes)],limit:65536)
+            var matches=false
+            try SaveOwner.visitArchiveFiles(zip){name,data in if name=="fixture.txt" && data==bytes {matches=true}}
+            guard matches else{throw WorkerError.invalid("ZIP fixture mismatch")}
+            rows.append(.init(title:"ZIP creation and extraction",state:"Pass",detail:"Generated archive decoded with matching fixture bytes."))
+        }catch{rows.append(.init(title:"ZIP creation and extraction",state:"Fail",detail:"Archive fixture round-trip failed."))}
+        do {
+            let file=dir.appendingPathComponent("queue-fixture.json")
+            let fixture=[Item(id:UUID(),filename:"fixture",localPath:"fixture",operation:.decrypt,account:"")]
+            try JSONEncoder().encode(fixture).write(to:file,options:.atomic)
+            let decoded=try JSONDecoder().decode([Item].self,from:Data(contentsOf:file))
+            guard decoded.count==1,decoded.first?.id==fixture.first?.id else{throw WorkerError.invalid("Queue fixture mismatch")}
+            rows.append(.init(title:"Queue serialization",state:"Pass",detail:"Isolated queue fixture persisted and reloaded. Real interrupted jobs not simulated."))
+        }catch{rows.append(.init(title:"Queue serialization",state:"Fail",detail:"Isolated checkpoint round-trip failed."))}
+        return rows
+    }
+}

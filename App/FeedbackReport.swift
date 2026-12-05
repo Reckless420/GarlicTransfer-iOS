@@ -81,7 +81,7 @@ import Darwin
         }
     }
 
-    private static var hardwareModel: String {
+    static var hardwareModel: String {
         #if targetEnvironment(simulator)
         let identifier = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] ?? ""
         let name = modelName(identifier) ?? (identifier.isEmpty ? UIDevice.current.model : identifier)

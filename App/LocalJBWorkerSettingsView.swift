@@ -69,6 +69,7 @@ import GarlicCore
                 Text("This selection is independent of your regular transfer PS5.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Local JB Worker diagnostics") {
+                NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("Tester diagnostics & bug report",systemImage:"stethoscope")}.disabled(blocked)
                 Text("Read-only checks. No helper is deployed and no save data is sent.").font(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
                 Button("Run all JB diagnostics"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
@@ -86,6 +87,7 @@ import GarlicCore
                     }
                 }
                 if !checks.isEmpty || !detailedChecks.isEmpty {
+                    Text(TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)).font(.subheadline).foregroundStyle(.secondary)
                     ShareLink(item:diagnosticReport){Label("Share worker diagnostics",systemImage:"square.and.arrow.up")}
                     Button("Copy diagnostic report"){UIPasteboard.general.string=diagnosticReport}
                 }
@@ -152,6 +154,8 @@ import GarlicCore
         let maximum=limit
         let selectedHost=savedHostID
         let selectedIP=savedIP
+        let started=Date()
+        TesterDiagnosticsStore.shared.add("JB checks started; Sony discovery window up to 6 seconds")
         running=true;checks=[];detailedChecks=[];message=""
         Task {
             defer{running=false;checkedAt=Date()}
@@ -194,6 +198,8 @@ import GarlicCore
                 return (rows,ports)
             }.value
             detailedChecks=result.0;checks=result.1
+            let rows=detailedChecks + checks.map{DiagnosticCheck(title:"\($0.service) TCP \($0.port)",state:$0.passed ? "Pass" : "Warning",detail:$0.detail)}
+            TesterDiagnosticsStore.shared.capture("Local JB",rows:rows,started:started)
             do {
                 let worker=checks.contains{$0.service=="Local worker" && $0.passed}
                 let listener=checks.contains{$0.service=="Payload listener" && $0.passed}
