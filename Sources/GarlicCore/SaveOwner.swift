@@ -360,6 +360,39 @@ extension SaveOwner {
         u16(UInt16(files.count),&archive);u16(UInt16(files.count),&archive);u32(UInt32(central.count),&archive);u32(offset,&archive);u16(0,&archive)
         return archive
     }
+    public struct RegionSample: Sendable {
+        public let titleID:String
+        public let keystone:Data
+    }
+    /// Inspect one decrypted workspace without extracting anything to disk.
+    /// The keystone must belong to the same root as the verified title metadata.
+    public static func regionSample(_ data:Data)throws->RegionSample {
+        let b=Array(data)
+        let (entries,offset)=try handoffEntries(b)
+        let metadata=entries.filter{!$0.directory && $0.name.split(separator:"/").suffix(2).map(String.init)==["sce_sys","param.sfo"]}
+        guard metadata.count==1,let sfo=metadata.first else {
+            throw WorkerError.invalid("Choose a ZIP containing exactly one decrypted save.")
+        }
+        let root=String(sfo.name.dropLast("sce_sys/param.sfo".count))
+        guard let key=entries.first(where:{!$0.directory && $0.name==root+"sce_sys/keystone"}),
+              [96,1024].contains(key.size),
+              let manifest=entries.first(where:{!$0.directory && $0.name==root+"chives.json"}) else {
+            throw WorkerError.invalid("The decrypted save is missing its keystone or workspace metadata.")
+        }
+        let sfoBytes=try entryBytes(b,sfo,offset:offset,limit:32768)
+        let (_,title)=try patchRegionSFO(sfoBytes,target:"PPSA00000")
+        let manifestBytes=try entryBytes(b,manifest,offset:offset,limit:1024*1024)
+        guard let json=try JSONSerialization.jsonObject(with:manifestBytes) as? [String:Any],
+              json["title_id"] as? String==title else {
+            throw WorkerError.invalid("Workspace title metadata does not match param.sfo")
+        }
+        return RegionSample(titleID:title,keystone:try entryBytes(b,key,offset:offset,limit:1024))
+    }
+    public static func regionSample(at url:URL)throws->RegionSample {
+        guard let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+              size>0,size<=128*1024*1024 else {throw WorkerError.invalid("Decrypted ZIP exceeds the supported size limit.")}
+        return try regionSample(Data(contentsOf:url,options:.mappedIfSafe))
+    }
     public static func prepareRegion(_ data:Data,target:String,keystone:Data,limit:Int)throws->Data {
         guard validTitle(target),[96,1024].contains(keystone.count),limit>0,limit<=128*1024*1024 else{throw WorkerError.invalid("Choose a target PPSA and its 96- or 1024-byte keystone")}
         try validateEncryptArchive(data)

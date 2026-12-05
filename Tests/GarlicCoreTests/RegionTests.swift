@@ -10,6 +10,31 @@ final class RegionTests:XCTestCase {
         data.append(Data("PPSA12345\0".utf8));data.append(Data(repeating:0,count:2));data.append(Data([1,2,3,4,5,6,7,8]))
         return data
     }
+    func testSampleExtraction()throws {
+        let key=Data(repeating:7,count:1024)
+        let entries:[SaveOwner.HandoffEntry]=[
+            .init(name:"wrapped/sce_sys/param.sfo",bytes:fixture()),
+            .init(name:"wrapped/sce_sys/keystone",bytes:key),
+            .init(name:"wrapped/chives.json",bytes:Data(#"{"title_id":"PPSA12345"}"#.utf8))]
+        let zip=try SaveOwner.storedZIP(entries,limit:65536)
+        let sample=try SaveOwner.regionSample(zip)
+        XCTAssertEqual(sample.titleID,"PPSA12345")
+        XCTAssertEqual(sample.keystone,key)
+        XCTAssertThrowsError(try SaveOwner.regionSample(SaveOwner.storedZIP(Array(entries.dropLast()),limit:65536)))
+        var mismatch=entries
+        mismatch[2] = .init(name:"wrapped/chives.json",bytes:Data(#"{"title_id":"PPSA54321"}"#.utf8))
+        XCTAssertThrowsError(try SaveOwner.regionSample(SaveOwner.storedZIP(mismatch,limit:65536)))
+        var wrongKey=entries
+        wrongKey[1] = .init(name:"other/sce_sys/keystone",bytes:key)
+        XCTAssertThrowsError(try SaveOwner.regionSample(SaveOwner.storedZIP(wrongKey,limit:65536)))
+        wrongKey[1] = .init(name:"wrapped/sce_sys/keystone",bytes:Data([1]))
+        XCTAssertThrowsError(try SaveOwner.regionSample(SaveOwner.storedZIP(wrongKey,limit:65536)))
+    }
+    func testRelatedTitles() {
+        let index=GameTitleIndex(tsv:"PPSA12345\tExample Game\nPPSA54321\tExample Game\nPPSA11111\tAnother Game")
+        XCTAssertEqual(DestinationTitles.related(["PPSA12345","PPSA54321","PPSA11111","PPSA22222"],source:"PPSA12345",index:index),["PPSA54321"])
+        XCTAssertEqual(DestinationTitles.related(["PPSA54321"],source:"PPSA22222",index:index),[])
+    }
     func testRegionCopy()throws {
         let original=fixture()
         let (patched,source)=try SaveOwner.patchRegionSFO(original,target:"PPSA54321")
