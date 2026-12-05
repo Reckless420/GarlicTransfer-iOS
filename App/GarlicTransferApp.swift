@@ -4341,19 +4341,19 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Group {
                 Section("Credits") {
-                    Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!) {
-                        VStack(alignment:.leading,spacing:4) {
-                            Text("GarlicTransfer iOS · jxz4y")
-                            Text("Standalone iOS development").garlicFont(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    Link("GarlicSaves",destination:URL(string:"https://garlicsaves.com")!)
                     Link(destination:URL(string:"https://github.com/earthonion/GarlicTransfer")!) {
                         VStack(alignment:.leading,spacing:4) {
                             Text("GarlicTransfer · earthonion")
                             Text("Original project and contributors").garlicFont(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Link("GarlicSaves",destination:URL(string:"https://garlicsaves.com")!)
+                    Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!) {
+                        VStack(alignment:.leading,spacing:4) {
+                            Text("GarlicTransfer iOS · jxz4y")
+                            Text("Standalone iOS development").garlicFont(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Link(destination:URL(string:"https://github.com/Rival99900/GarlicTransferEnhanced")!) {
                         VStack(alignment:.leading,spacing:4) {
                             Text("GarlicTransfer Enhanced · Rival99900")
