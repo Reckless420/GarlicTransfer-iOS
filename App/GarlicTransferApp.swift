@@ -3563,6 +3563,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         .padding(.vertical,6)
                         .textCase(nil)
                 }
+                Section {
+                    Text("All game covers, artwork, logos and trademarks belong to their respective owners. GarlicTransfer iOS displays game artwork for identification purposes and does not claim ownership of these assets.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal:false,vertical:true)
+                } header:{settingsHeader("Artwork & Attribution")}
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Support the project")
     }
