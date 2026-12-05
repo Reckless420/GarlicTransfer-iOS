@@ -696,3 +696,5 @@
 "Download date unavailable" = "Data do download indisponível";
 "Queue all for this user (%lld)" = "Adicionar todos os arquivos deste usuário à fila (%lld)";
 "User %lld" = "Usuário %lld";
+"Unknown user" = "Usuário desconhecido";
+"Decryption date unavailable" = "Data de descriptografia indisponível";
