@@ -581,3 +581,9 @@
 "Recommended" = "推荐";
 "Advanced native ReRegion" = "高级原生转区";
 "Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "使用解密存档和目标 keystone 进行实验性本地准备。";
+
+"Compatibility" = "兼容性";
+"Use destination sample" = "使用目标示例存档";
+"Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it." = "关闭：修改标题元数据并保留原 keystone。开启：为需要的游戏使用目标地区的 keystone。";
+"Convert without a destination sample?" = "不使用目标示例进行转换？";
+"This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save." = "此实验模式保留原 keystone。某些游戏需要目标示例或额外转换，可能无法加载结果。请保留原始存档。";

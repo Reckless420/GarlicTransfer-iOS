@@ -7,4 +7,6 @@
 - Optional game-cover URL index: pinned SharpEmu site metadata [source](https://github.com/sharpemu/sharpemu-site/tree/11a5671ee8fff5d3ab2b509796528f6c1bcfd393), MIT site code. Game cover art belongs to the respective rights holders and is not licensed by the software's GPL. Default builds include the URL index, not artwork files. Thumbnails can be disabled in the app, and builds can exclude the index with ENABLE_GAME_COVER_INDEX=false. Rights review remains outstanding for official upstream distribution.
 - EBT community skin layout is a native interpretation of the example palette. Third-party logo art is not bundled in the public-preparation source. The layout uses a system symbol.
 
+- ReRegion metadata-only workflow inspired by [m2k7m/re-region-web](https://github.com/m2k7m/re-region-web) (MIT). Native implementation uses the existing bounded Swift PS5 SFO and workspace parser. No PS4 game-specific transformations or destination cryptographic re-key are claimed.
+
 Sony, PlayStation and PS5 are trademarks of their respective owners. This is an unofficial project.

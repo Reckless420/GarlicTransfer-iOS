@@ -581,3 +581,9 @@
 "Recommended" = "Recommended";
 "Advanced native ReRegion" = "Advanced native ReRegion";
 "Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "Use decrypted saves and a destination keystone with the experimental local preparation workflow.";
+
+"Compatibility" = "Compatibility";
+"Use destination sample" = "Use destination sample";
+"Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it." = "Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it.";
+"Convert without a destination sample?" = "Convert without a destination sample?";
+"This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save." = "This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save.";

@@ -28,6 +28,8 @@ import GarlicCore
     @State private var importing=false
     @State private var importingZIP=false
     @State private var advanced=false
+    @State private var useDestinationSample=false
+    @State private var confirmSimple=false
     @State private var error=""
     private var target:String {model.psnAccounts.accounts.first{$0.id==account}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()}
     private var normalized:String {title.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
@@ -49,10 +51,13 @@ import GarlicCore
     private var ready:Bool {
         guard let source,loadedSource==source,let sourceInfo,sourceInfo.titleID != normalized,
               candidates.contains(where:{$0.id==source}) else{return false}
-        if case .local(let id)?=sampleChoice {
-            guard id != source,candidates.contains(where:{$0.id==id}) else{return false}
+        if useDestinationSample {
+            if case .local(let id)?=sampleChoice {
+                guard id != source,candidates.contains(where:{$0.id==id}) else{return false}
+            }
+            guard selectedKey != nil,!sampleLoading else{return false}
         }
-        return SaveOwner.validTitle(normalized) && selectedKey != nil && AccountID.valid(target) && !sourceLoading && !sampleLoading && model.canManageSaves
+        return SaveOwner.validTitle(normalized) && AccountID.valid(target) && !sourceLoading && model.canManageSaves
     }
     private func saveLabel(_ item:Item)->String {
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
@@ -61,6 +66,14 @@ import GarlicCore
             return GameTitles.name(id)+" ("+id+") · "+item.filename
         }
         return item.filename
+    }
+    private func queueConversion() {
+        guard ready,let source else{return}
+        let key=useDestinationSample ? selectedKey : nil
+        guard !useDestinationSample || key != nil else{return}
+        model.operation = .encrypt
+        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key)
+        onQueued()
     }
     var body:some View {
         NavigationStack {
@@ -83,6 +96,11 @@ import GarlicCore
                         Text("Choose a different regional title ID.").font(.caption).foregroundStyle(.orange)
                     }
                 }
+                Section("Compatibility") {
+                    Toggle("Use destination sample",isOn:$useDestinationSample)
+                    Text("Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it.").font(.caption).foregroundStyle(.secondary)
+                }
+                if useDestinationSample {
                 Section("Destination sample save") {
                     Picker("Save",selection:localSample) {
                         Text("Choose a decrypted result").tag(nil as UUID?)
@@ -111,6 +129,7 @@ import GarlicCore
                         Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").font(.caption)
                     }
                 }
+                }
                 Section("Target account") {
                     Picker("Account",selection:$account) {
                         Text("Enter manually").tag(nil as UUID?)
@@ -120,14 +139,18 @@ import GarlicCore
                 }
                 Section {
                     Button("Convert & Encrypt Save") {
-                        guard ready,let source,let key=selectedKey else{return}
-                        model.operation = .encrypt
-                        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key)
-                        onQueued()
+                        if useDestinationSample {queueConversion()}
+                        else {confirmSimple=true}
                     }.disabled(!ready)
                     Text("Creates a separate prepared archive and queues normal encryption. Original files are unchanged. ReRegion is experimental.").font(.caption)
                     if !error.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.orange)}
                 }
+            }
+            .confirmationDialog("Convert without a destination sample?",isPresented:$confirmSimple,titleVisibility:.visible) {
+                Button("Convert & Encrypt Save"){queueConversion()}
+                Button("Cancel",role:.cancel){}
+            } message:{
+                Text("This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save.")
             }
             .navigationTitle("ReRegion")
             .navigationBarTitleDisplayMode(.inline)

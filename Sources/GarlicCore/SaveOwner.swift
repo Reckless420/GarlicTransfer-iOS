@@ -393,8 +393,11 @@ extension SaveOwner {
               size>0,size<=128*1024*1024 else {throw WorkerError.invalid("Decrypted ZIP exceeds the supported size limit.")}
         return try regionSample(Data(contentsOf:url,options:.mappedIfSafe))
     }
-    public static func prepareRegion(_ data:Data,target:String,keystone:Data,limit:Int)throws->Data {
-        guard validTitle(target),[96,1024].contains(keystone.count),limit>0,limit<=128*1024*1024 else{throw WorkerError.invalid("Choose a target PPSA and its 96- or 1024-byte keystone")}
+    /// A nil destination keystone means metadata-only conversion: retain the
+    /// source keystone. This may not load in games using region-specific keys.
+    /// A supplied destination keystone opts into the compatibility path.
+    public static func prepareRegion(_ data:Data,target:String,keystone:Data?,limit:Int)throws->Data {
+        guard validTitle(target),keystone.map({[96,1024].contains($0.count)}) ?? true,limit>0,limit<=128*1024*1024 else{throw WorkerError.invalid("Choose a target PPSA and, if provided, its 96- or 1024-byte keystone")}
         try validateEncryptArchive(data)
         let b=Array(data)
         let (entries,offset)=try handoffEntries(b)
@@ -404,6 +407,7 @@ extension SaveOwner {
         guard entries.contains(where:{$0.name==root+"chives.json" && !$0.directory}),entries.contains(where:{$0.name==root+"sce_sys/keystone" && !$0.directory}) else {throw WorkerError.invalid("ReRegion requires a decrypted workspace with chives.json, param.sfo and keystone")}
         let original=try entryBytes(b,metadata,offset:offset,limit:32768)
         let (patched,source)=try patchRegionSFO(original,target:target)
+        guard source != target else{throw WorkerError.invalid("Choose a different regional title ID.")}
         let omitted=Set(["PS5IMAGE","PS5PARAM","PS5KEY","PS5PARAM_SIZE"].map{root+$0})
         var files:[HandoffEntry]=[],total=0
         for e in entries {
@@ -412,7 +416,11 @@ extension SaveOwner {
             guard e.name.hasPrefix(root) else{throw WorkerError.invalid("Unexpected files outside decrypted save root")}
             var bytes:Data
             if e.name==metadata.name {bytes=patched}
-            else if e.name==root+"sce_sys/keystone" {bytes=keystone}
+            else if e.name==root+"sce_sys/keystone" {
+                let originalKey=try entryBytes(b,e,offset:offset,limit:1024)
+                guard [96,1024].contains(originalKey.count) else{throw WorkerError.invalid("Invalid source keystone")}
+                bytes=keystone ?? originalKey
+            }
             else {
                 bytes=try entryBytes(b,e,offset:offset,limit:limit)
                 if e.name==root+"chives.json" {
@@ -428,7 +436,9 @@ extension SaveOwner {
             total+=bytes.count
             files.append(HandoffEntry(name:e.name,bytes:bytes))
         }
-        return try storedZIP(files,limit:limit)
+        let result=try storedZIP(files,limit:limit)
+        try validateEncryptArchive(result)
+        return result
     }
 }
 

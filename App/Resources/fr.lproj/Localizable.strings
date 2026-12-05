@@ -581,3 +581,9 @@
 "Recommended" = "Recommandé";
 "Advanced native ReRegion" = "ReRegion natif avancé";
 "Use decrypted saves and a destination keystone with the experimental local preparation workflow." = "Utilisez des sauvegardes déchiffrées et une keystone cible avec la préparation locale expérimentale.";
+
+"Compatibility" = "Compatibilité";
+"Use destination sample" = "Utiliser un exemple cible";
+"Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it." = "Désactivé : modifie les métadonnées du titre et conserve la keystone d’origine. Activé : utilise la keystone de la région cible pour les jeux qui en ont besoin.";
+"Convert without a destination sample?" = "Convertir sans exemple cible ?";
+"This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save." = "Ce mode expérimental conserve la keystone d’origine. Certains jeux nécessitent un exemple cible ou une conversion supplémentaire et peuvent ne pas charger le résultat. Conservez la sauvegarde d’origine.";

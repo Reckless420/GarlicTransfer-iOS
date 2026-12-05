@@ -1208,7 +1208,7 @@ struct Item: Codable, Identifiable {
                     guard size>0,size<=128*1024*1024 else { throw WorkerError.invalid("Result exceeds the inspection limit.") }
                     let data = try edited ?? Data(contentsOf:url,options:.mappedIfSafe)
                     if next == .encrypt {
-                        if let region,let keystone {
+                        if let region {
                             let copy=try SaveOwner.prepareRegion(data,target:region,keystone:keystone,limit:WorkerClient.maxInput)
                             return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:copy)
                         }
@@ -1810,7 +1810,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .sheet(item:$accountEditor) { draft in AccountEditorView(draft:draft,model:model) }
         .sheet(item:$handoff) { draft in HandoffView(draft:draft,model:model) { ids,target in model.operation=draft.operation; model.queueHandoff(ids,operation:draft.operation,target:target); tab = .activity } }
         .sheet(isPresented:$showDownload) { DownloadView(model:model,onSaves:{showDownload=false;model.operation = .decrypt;tab = .saves}) }
-        .sheet(isPresented:$showRegion) {RegionEntryView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
+        .sheet(isPresented:$showRegion) {RegionView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
         .sheet(isPresented:$showUpload) {UploadReviewView(model:model)}
         .sheet(item:$filePickRequest) {request in
             SaveDocumentPicker(folders:false,onPick:{urls in
