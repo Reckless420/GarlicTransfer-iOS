@@ -31,7 +31,8 @@ import GarlicCore
     @AppStorage("localJBAutoDeploy") private var autoDeploy=true
     @AppStorage("localJBStopAfterWork") private var autoStop=false
     @AppStorage("localJBLoaderPort") private var loaderPort=9021
-    private var blocked:Bool {running || !model.canSwitchBackend}
+    private var blocked:Bool {running || !model.canConfigureLocalWorker}
+    private var inspectionBlocked:Bool {running || !model.canInspectLocalWorker}
     private var listenerOnly:Bool {
         checks.contains{$0.service=="Payload listener" && $0.passed} &&
         checks.contains{$0.service=="Local worker" && !$0.passed}
@@ -68,19 +69,23 @@ import GarlicCore
                 Text("This is a console eligibility filter, not a guarantee of jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("JB PS5") {
+                if let reason=model.localWorkerConfigurationBlockReason {
+                    Label("Configuration protected",systemImage:"lock.circle").foregroundStyle(Color.orange)
+                    Text(model.localized(reason)).garlicFont(.caption).foregroundStyle(.secondary)
+                }
                 if !savedIP.isEmpty {
                     LabeledContent("Selected console",value:(privacyMode ? model.localized("Hidden in Privacy mode") : savedIP))
                     LabeledContent("Firmware",value:(JBFirmware(savedFirmware)?.description ?? "Unknown")+(savedManual ? " (user supplied)" : ""))
                     LabeledContent("Connection",value:savedManual ? "Direct IP" : "Sony discovery")
                     Button("Clear selection",role:.destructive){clearSelection();message=""}.disabled(blocked)
                 }
-                PrivacyTextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(blocked)
-                Button(locating ? "Locating JB PS5…" : "Locate JB PS5"){scan()}.disabled(blocked)
+                PrivacyTextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(inspectionBlocked)
+                Button(locating ? "Locating JB PS5…" : "Locate JB PS5"){scan()}.disabled(inspectionBlocked)
                 if locating {
                     ProgressView("Checking Sony discovery and compatible workers")
                     Text("Only private local addresses are checked. No payloads are sent.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
-                TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(blocked)
+                TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(inspectionBlocked)
                 Button("Connect directly by IP"){confirmDirect=true}.disabled(blocked || manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || !JBFirmware.eligible(manualFirmware,limit:limit))
                 Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
@@ -124,7 +129,7 @@ import GarlicCore
             Section("Local JB Worker diagnostics") {
                 Text("Read-only port checks. Running diagnostics does not deploy the helper, even with automatic deployment enabled.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
-                Button("Run all JB diagnostics"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
+                Button("Run all JB diagnostics"){test()}.disabled(inspectionBlocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
                 if listenerOnly {
                     Label("Payload listener reachable — local worker not verified",systemImage:"exclamationmark.triangle").foregroundStyle(Color.orange)
                     Text("The ELF listener accepts TCP connections, but the expected local worker has not responded. The GarlicSaves server worker is not a substitute for the bundled local helper.").garlicFont(.subheadline)
@@ -167,9 +172,9 @@ import GarlicCore
             Section("Local worker controls") {
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
                 Stepper("Payload port: \(String(loaderPort))",value:$loaderPort,in:1...65535).disabled(blocked)
-                Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(model.busy || running)
+                Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(blocked)
                 Button("Start local helper"){confirmStart=true}.disabled(blocked || model.localConfig==nil)
-                Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
+                Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(blocked || model.localConfig==nil)
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
             }
@@ -198,6 +203,7 @@ import GarlicCore
     }
     private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;testedIP="";workerAddresses=[];results=[];discoveryRows=[]}
     private func scan(){
+        guard !inspectionBlocked else{return}
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         let cached=savedIP
         let started=Date()
@@ -250,6 +256,7 @@ import GarlicCore
           checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+(privacyMode ? ($0.passed ? "Reachable" : "Not verified") : $0.detail)}).joined(separator:"\n")
     }
     private func direct(){
+        guard !blocked else{message=model.localWorkerConfigurationBlockReason ?? "Configuration is unavailable.";return}
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         guard let firmware=JBFirmware(manualFirmware),JBFirmware.eligible(firmware.description,limit:limit) else {message="Enter eligible PS5 firmware.";return}
         runChecks(ip:ip,firmware:firmware.description)
@@ -259,6 +266,7 @@ import GarlicCore
         runChecks(ip:entered.isEmpty ? savedIP : entered,firmware:nil)
     }
     private func runChecks(ip:String,firmware:String?){
+        guard !inspectionBlocked else{return}
         guard let port=UInt16(exactly:loaderPort),port>0 else{message="Invalid payload port.";return}
         let deploy=autoDeploy
         let enteredFirmware=firmware ?? (manualFirmware.isEmpty ? savedFirmware : manualFirmware)
@@ -314,7 +322,7 @@ import GarlicCore
             do {
                 let worker=checks.contains{$0.service=="Local worker" && $0.passed}
                 let listener=checks.contains{$0.service=="Payload listener" && $0.passed}
-                if let firmware,worker || (deploy && listener){
+                if let firmware,model.canConfigureLocalWorker,worker || (deploy && listener){
                     savedIP=ip;savedHostID="";savedFirmware=firmware;savedManual=true
                 }
                 if worker {message="Compatible helper detected."}

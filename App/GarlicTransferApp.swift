@@ -119,6 +119,17 @@ struct Item: Codable, Identifiable {
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
     var canSwitchBackend:Bool {!busy && !searching && queueAvailable && !items.contains{ $0.phase != "done" && ($0.job != nil || $0.phase != "pending") }}
+    // Inspecting or configuring an unused local backend must not require
+    // clearing interrupted remote jobs. Keep the active local queue protected.
+    var canInspectLocalWorker:Bool {!busy && !searching && !pairing}
+    var canConfigureLocalWorker:Bool {canInspectLocalWorker && (!useLocalWorker || canSwitchBackend)}
+    var localWorkerConfigurationBlockReason:String? {
+        if busy || pairing {return "Active work is running. Wait for it to finish or cancel it in Activity."}
+        if searching {return "Console discovery is running. Try again when it finishes."}
+        if useLocalWorker && !queueAvailable {return "The active local queue could not be opened. Diagnostics are available; configuration is protected."}
+        if useLocalWorker && !canSwitchBackend {return "The active local backend has unfinished jobs. Resolve those jobs before changing its configuration or starting/stopping the helper. Read-only diagnostics are still available."}
+        return nil
+    }
     var localConfig:LocalJBConfiguration? {LocalJBConfiguration.saved}
     var backendReady:Bool {useLocalWorker ? localConfig != nil : credentials != nil}
     private var transferKey:String? {useLocalWorker ? (localConfig == nil ? nil : "") : credentials?.worker_key}
@@ -143,7 +154,7 @@ struct Item: Codable, Identifiable {
         })
     }
     func startLocalHelper() {
-        guard !busy else{return}
+        guard canConfigureLocalWorker else{status=localWorkerConfigurationBlockReason ?? "Local helper control is unavailable.";return}
         launch(localHelperControl:true) { [self] in
             let started=Date()
             TesterDiagnosticsStore.shared.capture("Local helper startup",rows:[.init(title:"Helper startup",state:"Info",detail:"Checking selected console and local worker. Deployment is conditional.")],started:started)
@@ -161,6 +172,7 @@ struct Item: Codable, Identifiable {
         }
     }
     func stopLocalHelper() {
+        guard canConfigureLocalWorker else{status=localWorkerConfigurationBlockReason ?? "Local helper control is unavailable.";return}
         launch(localHelperControl:true) { [self] in
             let session=try sessionForLocal()
             try await session.stop(explicit:true)
