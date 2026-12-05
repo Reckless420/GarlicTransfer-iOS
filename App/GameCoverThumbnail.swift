@@ -21,7 +21,7 @@ private actor GameCoverCache {
     static let shared=GameCoverCache()
     private let titles=GameTitles.coverCatalogue
     // Do not reuse the old generic artwork cache.
-    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v4",isDirectory:true)
+    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v5",isDirectory:true)
     private var requests:[String:Task<Data?,Never>]=[:]
     private var retryAfter:[String:Date]=[:]
     private static let imageByteLimit=12*1024*1024
@@ -96,26 +96,23 @@ private actor GameCoverCache {
                 guard CGImageDestinationFinalize(writer),out.length<=256*1024 else{return nil}
                 return out as Data
     }
-    /// Public Store search, scoped to the concept ID already bundled for
-    /// the title. No PSN login, private account information or worker token.
+    /// Request the exact store concept's own media rather than search by name.
+    /// No account ID, save data, PSN login or worker credentials are sent.
     private static func resolveCover(_ title:GameCoverCatalog.Title,client:URLSession)async throws->[URL] {
-        let locale=title.locale.split(separator:"-").map(String.init)
-        guard locale.count==2 else{return []}
-        let variables:[String:Any]=["countryCode":locale[1],"languageCode":locale[0],"nextCursor":"","pageOffset":0,"pageSize":24,"searchTerm":title.name]
-        let extensions:[String:Any]=["persistedQuery":["version":1,"sha256Hash":"4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa"]]
-        var components=URLComponents(string:"https://web.np.playstation.com/api/graphql/v1//op")!
+        let variables=["conceptId":title.concept]
+        let extensions:[String:Any]=["persistedQuery":["version":1,"sha256Hash":"cc90404ac049d935afbd9968aef523da2b6723abfb9d586e5f77ebf7c5289006"]]
+        var components=URLComponents(string:"https://web.np.playstation.com/api/graphql/v1/op")!
         components.queryItems=[
-            .init(name:"operationName",value:"getSearchResults"),
+            .init(name:"operationName",value:"metGetConceptById"),
             .init(name:"variables",value:String(decoding:try JSONSerialization.data(withJSONObject:variables),as:UTF8.self)),
             .init(name:"extensions",value:String(decoding:try JSONSerialization.data(withJSONObject:extensions),as:UTF8.self))
         ]
         guard let url=components.url else{return []}
         var request=URLRequest(url:url)
         request.setValue("application/json",forHTTPHeaderField:"Accept")
+        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         request.setValue("https://store.playstation.com",forHTTPHeaderField:"Origin")
         request.setValue("https://store.playstation.com/",forHTTPHeaderField:"Referer")
-        request.setValue("@sie-ppr-web-store/app",forHTTPHeaderField:"apollographql-client-name")
-        request.setValue("0.113.0",forHTTPHeaderField:"apollographql-client-version")
         request.setValue(title.locale,forHTTPHeaderField:"X-PSN-Store-Locale-Override")
         let (stream,response)=try await client.bytes(for:request)
         guard let http=response as? HTTPURLResponse,http.statusCode==200,
@@ -125,7 +122,7 @@ private actor GameCoverCache {
             guard bytes.count<2*1024*1024 else{return []}
             bytes.append(byte)
         }
-        return GameCoverCatalog.coverCandidates(bytes,concept:title.concept)
+        return GameCoverCatalog.conceptCoverCandidates(bytes,concept:title.concept)
     }
     private func prune() {
         let fm=FileManager.default
