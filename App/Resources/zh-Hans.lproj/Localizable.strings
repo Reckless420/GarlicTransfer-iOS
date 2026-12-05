@@ -689,3 +689,8 @@
 "Batch decryption" = "批量解密";
 "Batch decryption (Experimental)" = "批量解密（实验性）";
 "Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "将同一下载批次中的最多 8 个存档合并为一个 GarlicSaves 任务，总计不超过 128 MiB。已接受的任务、加密和本地处理保持独立。";
+
+"Queue all for this game (%lld)" = "将此游戏的全部存档加入队列 (%lld)";
+"Queue this download (%lld)" = "将此次下载加入队列 (%lld)";
+"Latest download" = "最近下载";
+"Download date unavailable" = "下载日期不可用";
