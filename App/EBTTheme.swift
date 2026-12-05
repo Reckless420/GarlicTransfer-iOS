@@ -7,9 +7,6 @@ struct GarlicScreenPalette {
     var card:Color? = nil
     var background:Color? = nil
     var button:Color? = nil
-    var border:Color? = nil
-    var showCardBorders:Bool? = nil
-    var borderWidth:CGFloat = 1
 }
 private struct GarlicScreenPaletteKey:EnvironmentKey {
     static let defaultValue=GarlicScreenPalette()
@@ -24,28 +21,6 @@ extension View {
     func garlicListBackground(_ color:Color?)->some View {
         self.scrollContentBackground(color == nil ? .automatic : .hidden)
             .background {if let color {color.ignoresSafeArea()}}
-    }
-    func garlicCardRowBackground(_ color:Color?,border:Color?,width:CGFloat=1)->some View {
-        listRowBackground(color == nil && border == nil ? nil : GarlicListRowSurface(color:color,border:border,width:width))
-    }
-}
-
-// Keep one concrete background view across palette changes and navigation.
-// Inset the outline slightly so the system's inset-grouped corner mask
-// does not cut off the first and last row's border on newer iOS versions.
-private struct GarlicListRowSurface:View {
-    let color:Color?
-    let border:Color?
-    let width:CGFloat
-    var body:some View {
-        (color ?? Color(uiColor:.secondarySystemGroupedBackground))
-            .overlay {
-                RoundedRectangle(cornerRadius:16)
-                    .strokeBorder(border ?? Color.clear,lineWidth:width)
-                    .padding(.horizontal,4)
-                    .padding(.vertical,2)
-                    .allowsHitTesting(false)
-            }
     }
 }
 
@@ -84,7 +59,6 @@ struct EBTBackdrop:View {
 }
 struct EBTCardStyle:ViewModifier {
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.garlicScreenPalette) private var palette
     private var colors:EBTColors {EBTColors(scheme:scheme)}
     let enabled:Bool
     let fallback:Color
@@ -94,17 +68,9 @@ struct EBTCardStyle:ViewModifier {
             if enabled {
                 RoundedRectangle(cornerRadius:18)
                     .fill(LinearGradient(colors:quickAction ? [colors.quickTop,colors.quickBottom] : [colors.panelTop,colors.panelBottom],startPoint:.topLeading,endPoint:.bottomTrailing))
-                    .overlay {
-                        if palette.showCardBorders != false {
-                            RoundedRectangle(cornerRadius:18).strokeBorder(palette.border ?? (quickAction ? colors.gold.opacity(0.75) : colors.border),lineWidth:palette.borderWidth).allowsHitTesting(false)
-                        }
-                    }
                     .shadow(color:colors.gold.opacity(quickAction ? 0.10 : 0.04),radius:10)
             } else {
                 RoundedRectangle(cornerRadius:18).fill(fallback)
-                    .overlay {
-                        if let border=palette.border {RoundedRectangle(cornerRadius:18).strokeBorder(border,lineWidth:palette.borderWidth).allowsHitTesting(false)}
-                    }
             }
         }
     }
