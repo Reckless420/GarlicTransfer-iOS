@@ -2623,6 +2623,15 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button {
+                            model.queueDownloads(ids)
+                        } label:{
+                            Label("Queue all from download (\(count))",systemImage:"tray.and.arrow.down")
+                        }.disabled(!model.canQueueDownloads || count==0)
+                    }
                 }
             }
         }
