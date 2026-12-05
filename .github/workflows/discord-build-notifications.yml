@@ -4,6 +4,10 @@ on:
     workflows: ["Build GarlicTransfer iOS"]
     types: [in_progress, completed]
     branches: [main]
+# Serialize duplicate events for the same build attempt and notification phase.
+concurrency:
+  group: garlic-discord-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}-${{ github.event.action }}
+  cancel-in-progress: false
 permissions:
   actions: read
   checks: read
@@ -21,7 +25,7 @@ jobs:
           LEGACY_DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, re, subprocess, time, urllib.request, urllib.error
+          import base64, hashlib, json, os, re, subprocess, time, urllib.request, urllib.error
           from datetime import datetime, timezone
 
           token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
@@ -308,12 +312,12 @@ jobs:
               "allowed_mentions": {"parse": []},
           }
 
-          def discord(path, body):
+          def discord(path, body=None):
               req = urllib.request.Request(
                   "https://discord.com/api/v10/" + path,
-                  data=json.dumps(body).encode(),
+                  data=json.dumps(body).encode() if body is not None else None,
                   headers={"Authorization": "Bot " + token, "Content-Type": "application/json", "User-Agent": "DiscordBot (https://github.com/" + repo + ", 1.0)"},
-                  method="POST",
+                  method="POST" if body is not None else "GET",
               )
               for n in range(3):
                   try:
@@ -332,15 +336,65 @@ jobs:
                   except (OSError, ValueError):
                       raise RuntimeError("Discord connection or response error") from None
 
+          # Discord's nonce covers concurrent/retried POSTs for a few minutes.
+          # Existing bot messages provide longer-lived deduplication, including
+          # reruns of this notification workflow. No recipient data is persisted.
+          bot_id = discord("users/@me")["id"]
+          footer = payload["embeds"][0]["footer"]["text"]
+          is_start = event["action"] == "in_progress"
+          try:
+              started = datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00")).timestamp()
+          except (KeyError, AttributeError, ValueError, TypeError):
+              started = timestamp
+          cutoff = started - 60
+
+          def already_notified(channel_id):
+              before = ""
+              for _ in range(10):
+                  messages = discord(f"channels/{channel_id}/messages?limit=100{before}")
+                  if not isinstance(messages, list):
+                      raise RuntimeError("Discord message history unavailable")
+                  if not messages:
+                      return False
+                  for message in messages:
+                      if message.get("author", {}).get("id") != bot_id:
+                          continue
+                      for embed in message.get("embeds", []):
+                          if embed.get("footer", {}).get("text") != footer:
+                              continue
+                          if not any(url in field.get("value", "") for field in embed.get("fields", [])):
+                              continue
+                          was_start = embed.get("title") == "🔵 Build started"
+                          # Never send a late start after a completion.
+                          if was_start == is_start or (is_start and not was_start):
+                              return True
+                  oldest = min(int(message["id"]) for message in messages)
+                  oldest_time = ((oldest >> 22) + 1420070400000) / 1000
+                  if len(messages) < 100 or oldest_time < cutoff:
+                      return False
+                  before = f"&before={oldest}"
+              raise RuntimeError("Could not verify notification history within scan limit")
+
           sent = 0
+          skipped = 0
           for i, recipient in enumerate(ids, 1):
               try:
                   channel = discord("users/@me/channels", {"recipient_id": recipient})
-                  discord("channels/" + channel["id"] + "/messages", payload)
+                  channel_id = channel["id"]
+                  if already_notified(channel_id):
+                      skipped += 1
+                      continue
+                  if is_start:
+                      current = gh(f"{base}/attempts/{attempt}")
+                      if (current and current.get("status") == "completed") or superseded():
+                          skipped += 1
+                          continue
+                  nonce = hashlib.sha256(f"{repo}:{rid}:{attempt}:{event['action']}:{channel_id}".encode()).hexdigest()[:25]
+                  discord(f"channels/{channel_id}/messages", {**payload, "nonce": nonce, "enforce_nonce": True})
                   sent += 1
-              except (RuntimeError, KeyError, TypeError) as e:
+              except (RuntimeError, KeyError, TypeError, ValueError) as e:
                   print(f"::warning::Could not DM recipient #{i}: {e}")
-          print(f"Discord notifications delivered: {sent}/{len(ids)}")
-          if sent != len(ids):
+          print(f"Discord notifications delivered: {sent}; duplicate or stale updates skipped: {skipped}; recipients: {len(ids)}")
+          if sent + skipped != len(ids):
               raise SystemExit(1)
           PY
