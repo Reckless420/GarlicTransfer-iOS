@@ -23,6 +23,15 @@ final class GameCoverIndexTests:XCTestCase {
         let media=Data(#"{"data":{"universalSearch":{"results":[{"id":"10000730","__typename":"Concept","media":[{"role":"MASTER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/square.png"},{"role":"PORTRAIT_BANNER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/portrait.png"}]}]}}}"#.utf8)
         XCTAssertEqual(GameCoverCatalog.coverCandidates(media,concept:"10000730").map(\.lastPathComponent),["portrait.png","square.png"])
     }
+    func testExactConceptCoverCandidates() {
+        let response=Data(#"{"data":{"conceptRetrieve":{"id":"42","media":[{"role":"GAMEHUB_COVER_ART","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/wide.png"},{"role":"MASTER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/square.png"},{"role":"PORTRAIT_BANNER","url":"https://image.api.playstation.com/vulcan/portrait.png"},{"role":"PORTRAIT_BANNER","type":"VIDEO","url":"https://image.api.playstation.com/vulcan/video.png"},{"role":"MASTER","url":"https://example.com/vulcan/wrong.png"}]}}}"#.utf8)
+        XCTAssertEqual(GameCoverCatalog.conceptCoverCandidates(response,concept:"42").map(\.lastPathComponent),["portrait.png","square.png"])
+        XCTAssertTrue(GameCoverCatalog.conceptCoverCandidates(response,concept:"99").isEmpty)
+        let noID=Data(#"{"data":{"conceptRetrieve":{"media":[{"role":"MASTER","url":"https://image.api.playstation.com/vulcan/cover.png"}]}}}"#.utf8)
+        XCTAssertEqual(GameCoverCatalog.conceptCoverCandidates(noID,concept:"42").first?.lastPathComponent,"cover.png")
+        let missing=Data(#"{"data":{"conceptRetrieve":null}}"#.utf8)
+        XCTAssertTrue(GameCoverCatalog.conceptCoverCandidates(missing,concept:"42").isEmpty)
+    }
     func testRejectsCredentialsAndOtherPaths() {
         XCTAssertNil(GameCoverIndex.trustedURL("https://user:pass@image.api.playstation.com/vulcan/a.png"))
         XCTAssertNil(GameCoverIndex.trustedURL("https://image.api.playstation.com/other"))
