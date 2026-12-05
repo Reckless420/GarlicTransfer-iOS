@@ -2690,11 +2690,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Button { model.discover() } label: {
                         Label(LocalizedStringKey(model.searching ? "Searching…" : "Locate PS5"),systemImage:"magnifyingglass").frame(maxWidth:.infinity)
                     }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(!model.canManageConsoles)
+                    consoleSwitcher
                     DisclosureGroup("Enter IP manually",isExpanded:$showManual) {
                         PrivacyTextField("192.168.x.x",text:$model.consoleIP).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
                         Button("Check address") { model.discover(manual:true) }.disabled(!model.canManageConsoles)
                     }.garlicFont(.subheadline)
-                    consoleSwitcher
                     if usesEBT {
                         Divider().overlay(accent.opacity(0.35))
                         EBTSectionTitle(kicker:"CONSOLE SECURITY",title:"Pairing Status",symbol:"shield.checkered")
@@ -3595,6 +3595,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .navigationTitle(model.localized("Settings"))
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
             Button("Bug Report") {openFeedback(bug:true)}
+            Button("Local JB Bug Report") {
+                if let url=FeedbackReport.localJBIssueURL(){openURL(url)}
+            }
             Button("Other") {openFeedback(bug:false)}
             Button("Cancel",role:.cancel) {}
         }

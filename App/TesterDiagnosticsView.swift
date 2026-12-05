@@ -49,11 +49,15 @@ private struct TesterReportDocument:FileDocument {
 
 @MainActor struct TesterDiagnosticsView:View {
     @ObservedObject var model:Model
+    var localJB=false
     @ObservedObject private var store=TesterDiagnosticsStore.shared
     @ObservedObject private var updates=UpdateMonitor.shared
     @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @AppStorage("localJBLoaderPort") private var loaderPort=9021
+    @AppStorage("localJBWorkerManual") private var manualConnection=false
+    @AppStorage("localJBAutoDeploy") private var autoDeploy=true
+    @AppStorage("localJBStopAfterWork") private var autoStop=false
     @AppStorage("localJBWorkerFirmware") private var firmware=""
     @AppStorage("maximumJBFirmware") private var maximum=JBFirmware.defaultLimit
     @State private var install="Unknown"
@@ -74,52 +78,75 @@ private struct TesterReportDocument:FileDocument {
     @State private var pairingStarted:Date?
     @State private var checkTask:Task<Void,Never>?
     private var blocked:Bool {running || model.busy || model.searching || model.pairing}
+    private var reportGroups:[String] {
+        localJB ? ["Local JB","Disposable save"] : ["Network","Feature tests","Live pairing"]
+    }
     private var report:String {
-        var lines=["GarlicTransfer tester diagnostic report",Date().formatted(date:.abbreviated,time:.standard),"Device: "+FeedbackReport.hardwareModel,"iOS: "+UIDevice.current.systemVersion,"Build: "+AppBuild.display,"Installation: "+install,"PS5 model: "+console,"PS5 network: "+connection,"Jailbreak (tester supplied): "+jailbreak+" "+jbVersion,"Firmware (tester supplied): "+reportedFirmware,"Saved JB firmware: "+(JBFirmware(firmware)?.description ?? "Unknown"),"Firmware limit: "+(JBFirmware.limit(maximum)?.description ?? "Invalid"),"Payload port: \(loaderPort)","Backend: "+(model.useLocalWorker ? "Local" : "Remote"),"Proxy configured: "+(model.proxyAddress.isEmpty ? "No" : "Yes"),"Remote authorization configured: "+(model.credentials == nil ? "No" : "Yes"),"Queued entries: \(model.items.count)"]
-        for name in store.groups.keys.sorted(){
-            lines.append("\n\(name) — "+(store.timestamps[name]?.formatted(date:.abbreviated,time:.standard) ?? "")+" (\(store.durations[name] ?? 0) ms)")
-            lines += (store.groups[name] ?? []).map{"\($0.state) | \($0.title) | \($0.detail)"}
+        var lines=[
+            localJB ? "## Local JB Worker Bug Report" : "## GarlicTransfer iOS Bug Report",
+            "### Device Information",
+            "- Device: "+FeedbackReport.hardwareModel,
+            "- iOS Version: "+UIDevice.current.systemVersion,
+            "- App Version / Build: "+AppBuild.display,
+            "- Installation method: "+install
+        ]
+        if localJB {
+            lines += [
+                "### PS5 / Jailbreak",
+                "- PS5 model: "+console,
+                "- PS5 network: "+connection,
+                "- Jailbreak: "+(jailbreak.isEmpty ? "Unknown" : jailbreak),
+                "- Jailbreak version: "+(jbVersion.isEmpty ? "Unknown" : jbVersion),
+                "- Firmware (tester supplied): "+(reportedFirmware.isEmpty ? "Unknown" : reportedFirmware),
+                "- Configured firmware: "+(JBFirmware(firmware)?.description ?? "Unknown"),
+                "- Firmware limit: "+(JBFirmware.limit(maximum)?.description ?? "Invalid"),
+                "### Local Worker Configuration",
+                "- Console configured: "+(model.localConfig == nil ? "No" : "Yes"),
+                "- Connection method: "+(manualConnection ? "Direct IP" : "Sony discovery"),
+                "- Payload port: \(loaderPort)",
+                "- Automatically deploy helper: "+(autoDeploy ? "Yes" : "No"),
+                "- Stop app-started helper after work: "+(autoStop ? "Yes" : "No"),
+                "- Active backend: "+(model.useLocalWorker ? "Local JB Worker" : "GarlicSaves")
+            ]
+        } else {
+            lines += ["### App Configuration",
+                      "- Active backend: "+(model.useLocalWorker ? "Local JB Worker" : "GarlicSaves"),
+                      "- Network proxy enabled: "+(model.proxyAddress.isEmpty ? "No" : "Yes"),
+                      "- Remote authorization configured: "+(model.credentials == nil ? "No" : "Yes"),
+                      "- Queued entries: \(model.items.count)"]
         }
-        if !description.isEmpty && !privacyMode {lines += ["\nTester description (review before sharing)",description]}
-        if logs && !privacyMode {lines += ["\nDiagnostic events",store.lines.joined(separator:"\n"),"\nRecent activity",model.reportText]}
-        lines.append("\nNot tested means no verified result. No credentials, console addresses, account IDs or save data are intentionally included. Review before sharing.")
+        lines += ["### Issue Description",description.isEmpty || privacyMode ? "(Add a description before submitting.)" : description]
+        lines += ["### Diagnostic Results","Results are from the current app session. Rerun checks after changing consoles or settings."]
+        for name in reportGroups {
+            guard let rows=store.groups[name] else {
+                lines.append("- \(name): Not tested")
+                continue
+            }
+            lines.append("\n**\(name)** — "+(store.timestamps[name]?.formatted(date:.abbreviated,time:.standard) ?? "")+" (\(store.durations[name] ?? 0) ms)")
+            lines += rows.map{"- \($0.state) | \($0.title) | \($0.detail)"}
+        }
+        if logs && !privacyMode {
+            lines += ["### Optional logs (review before posting)",store.lines.joined(separator:"\n"),"Recent activity",model.reportText]
+        }
+        lines.append("\nNot tested means no verified result. Review all text for private information before sharing.")
         return PrivacyText.redact(lines.joined(separator:"\n"))
     }
     var body:some View {
         List {
             Group {
-                Section("Environment"){
-                    LabeledContent("Device",value:FeedbackReport.hardwareModel)
-                    LabeledContent("iOS",value:UIDevice.current.systemVersion)
-                    LabeledContent("Build",value:AppBuild.display)
-                    Picker("Installation method",selection:$install){ForEach(["Unknown","Feather","SideStore","AltStore","Sideloadly","LiveContainer","Other"],id:\.self){Text(LocalizedStringKey($0))}}
-                    Picker("PS5 model",selection:$console){ForEach(["Unknown","Fat Digital","Fat Disc","Slim Digital","Slim Disc","Pro","Other"],id:\.self){Text(LocalizedStringKey($0))}}
-                    Picker("PS5 connection",selection:$connection){ForEach(["Unknown","Ethernet","Wi-Fi"],id:\.self){Text(LocalizedStringKey($0))}}
-                    TextField("Jailbreak name (optional)",text:$jailbreak).autocorrectionDisabled()
-                    TextField("Jailbreak version (optional)",text:$jbVersion).autocorrectionDisabled()
-                    TextField("PS5 firmware (optional)",text:$reportedFirmware).keyboardType(.decimalPad)
-                    LabeledContent("Payload port",value:String(loaderPort))
-                }
-                Section("Feature tests"){
-                    Button(LocalizedStringKey(running ? "Testing…" : "Run feature tests")){runFeatures()}.disabled(blocked)
-                    if running {ProgressView();Button("Cancel tests",role:.cancel){checkTask?.cancel()}}
-                    Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").garlicFont(.caption).foregroundStyle(.secondary)
-                    ForEach(store.groups["Feature tests"] ?? []){DiagnosticCheckRow(check:$0)}
-                    Button("Test live pairing"){pairConfirm=true}.disabled(blocked || model.selectedConsole==nil || !model.backendReady)
-                    ForEach(store.groups["Live pairing"] ?? []){DiagnosticCheckRow(check:$0)}
-                    Button("Test disposable local save"){saveConfirm=true}.disabled(blocked || model.localConfig==nil)
-                    ForEach(store.groups["Disposable save"] ?? []){DiagnosticCheckRow(check:$0)}
-                    if model.busy {Button("Cancel active test or work",role:.cancel){model.cancel()}}
-                    Text("Live pairing uses the normal console approval flow. The disposable local decrypt test requires an already running compatible helper and a raw encrypted save copy; it does not deploy a helper, change the queue or write the result to the PS5.").garlicFont(.caption).foregroundStyle(.secondary)
-                }
-                Section("Previous connection results"){
-                    ForEach(["Network","Local JB"],id:\.self){name in
-                        if let rows=store.groups[name] {
-                            Text(name).garlicFont(.headline)
-                            ForEach(rows){DiagnosticCheckRow(check:$0)}
-                        }else{LabeledContent(name,value:"Not tested in this session")}
+                environmentSection
+                if localJB {
+                    Section("Connection check results") {
+                        previousResults("Local JB")
+                        Text("Run all JB diagnostics on the previous screen first. Rerun after changing the console or payload port.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
-                    Text("Run the regular or JB-specific diagnostics on their own pages; results are collected here.").garlicFont(.caption).foregroundStyle(.secondary)
+                    localSaveSection
+                } else {
+                    generalTestSection
+                    Section("Previous connection results") {
+                        previousResults("Network")
+                        Text("Run all diagnostics on the previous screen to collect network results.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if updates.developerUpdatesEnabled && !privacyMode {
                     Section("Live diagnostic log"){
@@ -137,13 +164,17 @@ private struct TesterReportDocument:FileDocument {
                     Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.").garlicFont(.caption).foregroundStyle(.secondary)
                     NavigationLink("Preview report"){ScrollView{Text(report).font(.system(.caption,design:.monospaced)).textSelection(.enabled).padding()}.navigationTitle("Report preview")}
                     Button("Copy bug report"){UIPasteboard.general.string=report}
+                    if let url=localJB ? FeedbackReport.localJBIssueURL() : FeedbackReport.issueURL(bug:true,backend:model.useLocalWorker ? "Local JB Worker" : "GarlicSaves",proxyEnabled:!model.proxyAddress.isEmpty) {
+                        Text("Preview and copy your report, then paste it into the GitHub issue. Nothing is submitted automatically.").garlicFont(.caption).foregroundStyle(.secondary)
+                        Link(destination:url){Label(LocalizedStringKey(localJB ? "Open Local JB bug report" : "Open bug report"),systemImage:"arrow.up.right.square")}
+                    }
                     ShareLink(item:report){Label("Share bug report",systemImage:"square.and.arrow.up")}
                     Button("Export bug report (.txt)"){document=TesterReportDocument(text:report);export=true}
                     if !exportMessage.isEmpty{Text(exportMessage).garlicFont(.caption)}
                 }
             }.listRowBackground(palette.card)
-        }.garlicListBackground(palette.background).navigationTitle("Tester Diagnostics")
-        .fileExporter(isPresented:$export,document:document,contentType:.plainText,defaultFilename:"GarlicTransfer-diagnostics"){result in
+        }.garlicListBackground(palette.background).navigationTitle(LocalizedStringKey(localJB ? "Local JB Tester Diagnostics" : "App Tester Diagnostics"))
+        .fileExporter(isPresented:$export,document:document,contentType:.plainText,defaultFilename:localJB ? "GarlicTransfer-local-jb-report" : "GarlicTransfer-diagnostics"){result in
             switch result {case .success:exportMessage="Report exported.";case .failure:exportMessage="Could not export report."}
         }
         .confirmationDialog("Start live PS5 pairing?",isPresented:$pairConfirm,titleVisibility:.visible){
@@ -166,6 +197,54 @@ private struct TesterReportDocument:FileDocument {
                 store.capture("Live pairing",rows:[.init(title:"Live pairing handshake",state:success ? "Pass" : "Warning",detail:success ? "Console approval saved." : PrivacyText.redact(model.pairingStatus))],started:start)
                 pairingStarted=nil
             }
+        }
+    }
+    private var environmentSection:some View {
+        Section("Environment") {
+            LabeledContent("Device",value:FeedbackReport.hardwareModel)
+            LabeledContent("iOS",value:UIDevice.current.systemVersion)
+            LabeledContent("Build",value:AppBuild.display)
+            Picker("Installation method",selection:$install){ForEach(["Unknown","Feather","SideStore","AltStore","Sideloadly","LiveContainer","Other"],id:\.self){Text(LocalizedStringKey($0))}}
+            if localJB {
+                Picker("PS5 model",selection:$console){ForEach(["Unknown","Fat Digital","Fat Disc","Slim Digital","Slim Disc","Pro","Other"],id:\.self){Text(LocalizedStringKey($0))}}
+                Picker("PS5 connection",selection:$connection){ForEach(["Unknown","Ethernet","Wi-Fi"],id:\.self){Text(LocalizedStringKey($0))}}
+                TextField("Jailbreak name (optional)",text:$jailbreak).autocorrectionDisabled()
+                TextField("Jailbreak version (optional)",text:$jbVersion).autocorrectionDisabled()
+                TextField("PS5 firmware (optional)",text:$reportedFirmware).keyboardType(.decimalPad)
+                LabeledContent("Firmware",value:JBFirmware(firmware)?.description ?? model.localized("Unknown"))
+                LabeledContent("Payload port",value:String(loaderPort))
+            }
+        }
+    }
+    @ViewBuilder private func previousResults(_ name:String)->some View {
+        if let rows=store.groups[name] {
+            if let date=store.timestamps[name] {
+                LabeledContent("Last checked",value:date.formatted(date:.abbreviated,time:.standard))
+            }
+            ForEach(rows){DiagnosticCheckRow(check:$0)}
+        } else {Text("Not tested in this session").foregroundStyle(.secondary)}
+    }
+    private var localSaveSection:some View {
+        Section("Local save processing test") {
+            Button("Test disposable local save"){saveConfirm=true}.disabled(blocked || model.localConfig==nil)
+            if model.localConfig==nil {
+                Text("Select a JB PS5 and verify the worker before testing a save.").garlicFont(.caption).foregroundStyle(.secondary)
+            }
+            previousResults("Disposable save")
+            if model.busy {Button("Cancel active test or work",role:.cancel){model.cancel()}}
+            Text("The local worker will decrypt a selected raw save copy and discard the output. No remote upload is made. Start the compatible local helper first.").garlicFont(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var generalTestSection:some View {
+        Section("Feature tests") {
+            Button(LocalizedStringKey(running ? "Testing…" : "Run feature tests")){runFeatures()}.disabled(blocked)
+            if running {ProgressView();Button("Cancel tests",role:.cancel){checkTask?.cancel()}}
+            Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").garlicFont(.caption).foregroundStyle(.secondary)
+            previousResults("Feature tests")
+            Button("Test live pairing"){pairConfirm=true}.disabled(blocked || model.selectedConsole==nil || !model.backendReady)
+            previousResults("Live pairing")
+            if model.busy {Button("Cancel active test or work",role:.cancel){model.cancel()}}
+            Text("This runs the real pairing handshake and may save console approval. Follow the normal PS5 transfer instructions.").garlicFont(.caption).foregroundStyle(.secondary)
         }
     }
     private func runFeatures(){

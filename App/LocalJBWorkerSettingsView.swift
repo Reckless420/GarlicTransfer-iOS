@@ -69,7 +69,6 @@ import GarlicCore
                 Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local JB Worker diagnostics") {
-                NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("Tester diagnostics & bug report",systemImage:"stethoscope")}.disabled(blocked)
                 Text("Read-only checks. No helper is deployed and no save data is sent.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
                 Button("Run all JB diagnostics"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
@@ -104,6 +103,12 @@ import GarlicCore
                 Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
+            }
+            Section("Local JB testing & reports") {
+                NavigationLink {TesterDiagnosticsView(model:model,localJB:true)} label:{
+                    Label("Local JB Tester Diagnostics",systemImage:"stethoscope")
+                }.disabled(blocked)
+                Text("Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}

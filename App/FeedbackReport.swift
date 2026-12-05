@@ -96,6 +96,18 @@ import Darwin
         #endif
     }
 
+    static func localJBIssueURL()->URL? {
+        var components=URLComponents()
+        components.scheme="https"
+        components.host="github.com"
+        components.path="/jxz4y/GarlicTransfer-iOS/issues/new"
+        components.queryItems=[
+            URLQueryItem(name:"template",value:"local_jb_bug_report.md"),
+            URLQueryItem(name:"title",value:"[Local JB] ")
+        ]
+        return components.url
+    }
+
     static func issueURL(bug: Bool, backend: String, proxyEnabled: Bool) -> URL? {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
@@ -114,15 +126,6 @@ import Darwin
 
             ### Issue Description
             <!-- Describe your issue here -->
-
-            ### Steps to Reproduce
-            1.
-            2.
-            3.
-
-            ### Expected Behavior
-
-            ### Actual Behavior
 
             ### Additional Information
             <!-- Optional screenshots or redacted logs. Do not include account IDs, IP addresses, keys or save files. -->
