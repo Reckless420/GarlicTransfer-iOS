@@ -662,3 +662,15 @@
 "Adjust the app's text size relative to your iPad's system setting." = "相对于 iPad 的系统设置调整应用的文字大小。";
 "Support is always optional." = "支持始终是自愿的。";
 "Priority access is managed by GarlicSaves." = "优先访问权限由 GarlicSaves 管理。";
+"Theme accent" = "主题强调色";
+"Button color" = "按钮颜色";
+"Background color" = "背景颜色";
+"Card color" = "卡片颜色";
+"Reset theme colors" = "重置主题颜色";
+"Export Theme as Skin" = "将主题导出为皮肤";
+"Share exported skin" = "分享已导出的皮肤";
+"Custom colors" = "自定义颜色";
+"Export saves the current light or dark palette as an importable skin ZIP. Native desktop layouts are not exported." = "导出会将当前浅色或深色配色保存为可导入的皮肤 ZIP。不导出原生桌面布局。";
+"Skin name" = "皮肤名称";
+"Export failed" = "导出失败";
+"My Theme" = "我的主题";

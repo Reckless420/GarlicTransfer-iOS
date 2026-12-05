@@ -782,7 +782,8 @@ struct Item: Codable, Identifiable {
         var entries:[SaveOwner.HandoffEntry]=[.init(name:"skin.json",bytes:manifest)]
         if let mascot {entries.append(.init(name:"mascot.png",bytes:mascot))}
         let archive=try SaveOwner.storedZIP(entries,limit:2*1024*1024)
-        let file=try LocalSkins.inbox().appendingPathComponent("Theme-"+String(UUID().uuidString.prefix(8))+".zip")
+        let safeName=String(name.trimmingCharacters(in:.whitespacesAndNewlines).map{ $0.isLetter || $0.isNumber || $0=="-" || $0=="_" ? $0 : "-" }.prefix(40))
+        let file=try LocalSkins.inbox().appendingPathComponent((safeName.isEmpty ? "Theme" : safeName)+"-"+String(UUID().uuidString.prefix(8))+".zip")
         try archive.write(to:file,options:.atomic)
         return file
     }
@@ -1973,7 +1974,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         return matchingSkin?.background ?? model.theme.background(for:colorScheme)
     }
     private var usesCustomSurfaces:Bool {
-        if !model.customPalette.isEmpty {return true}
+        if model.paletteColor("card") != nil || model.paletteColor("background") != nil {return true}
         if usesEBT {return colorScheme == .light}
         return model.activeSkin != nil || model.theme == .neon
     }
@@ -2449,7 +2450,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 completedGameGroups
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Saves")
+        }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Saves")
         .searchable(text:$saveGameSearch,placement:.navigationBarDrawer(displayMode:.always),prompt:Text("Search saved games or files"))
         .confirmationDialog(saveDeletion?.groupTitle.map{"Delete all saves in \($0)?"} ?? "Delete local save?",
             isPresented:Binding(get:{saveDeletion != nil},set:{if !$0 {saveDeletion=nil}}),titleVisibility:.visible,presenting:saveDeletion) { request in
@@ -2528,7 +2529,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Activity")
+        }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
     }
     @ViewBuilder private func ownerDetails(_ item: Item) -> some View {
         if let id = item.ownerID {
@@ -2710,7 +2711,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }.listStyle(.insetGrouped)
         .listSectionSpacing(10)
         .environment(\.defaultMinListRowHeight,44)
-        .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        .modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         .navigationTitle(model.localized("Settings"))
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
             Button("Bug Report") {openFeedback(bug:true)}
@@ -2723,14 +2724,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         switch page {
         case .updates: AppUpdatesView(monitor:updates)
         case .garlicSaves: garlicSavesSettings
-        case .localWorker: LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        case .localWorker: LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         case .accounts: accountSettings
         case .appearance: appearanceSettings
         case .network: networkSettings
-        case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         case .background: backgroundSettings
         case .files: filesSettings
-        case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         case .support: supportProjectSettings
         }
     }
@@ -2768,7 +2769,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if !oracleMessage.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : oracleMessage)).font(.caption).foregroundStyle(.secondary)}
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Oracle")
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Oracle")
             .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
 
     }
@@ -2801,7 +2802,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : error)).font(.caption).foregroundStyle(.orange) }
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("PSN Accounts")
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("PSN Accounts")
         .confirmationDialog("Remove saved account?",isPresented:Binding(get:{ deleteAccount != nil },set:{ if !$0 { deleteAccount = nil } }),titleVisibility:.visible) {
             Button("Remove",role:.destructive) {
                 if let saved = deleteAccount { model.removeAccount(saved.id) }
@@ -2878,7 +2879,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if let exportedTheme {ShareLink(item:exportedTheme){Label("Share exported skin",systemImage:"square.and.arrow.up")}}
             } header:{settingsHeader("Custom colors")} footer:{
                 Text("Export saves the current light or dark palette as an importable skin ZIP. Native desktop layouts are not exported.")
-            }
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
                 Button {
                     model.reportSkinEvent("Choose a skin ZIP or JSON.")
@@ -2908,9 +2909,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
                 if !model.skinStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.skinStatus)).font(.caption).foregroundStyle(.secondary)}
             } header:{settingsHeader("Skins")}
+            .listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped)
         .listSectionSpacing(18)
-        .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        .modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         .navigationTitle("Appearance")
         .onAppear {model.prepareSkinFolder()}
         .alert("Export Theme as Skin",isPresented:$showExportTheme) {
@@ -2975,7 +2977,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text("Run socket and port diagnostics only when you are not transferring files.").font(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Networking")
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Networking")
 
     }
     private var backgroundSettings:some View {
@@ -2987,7 +2989,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text("iOS grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.").font(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Background Work")
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Background Work")
 
     }
     @State private var filesUpdateAlert=false
@@ -3007,7 +3009,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink {DeleteSavesView(model:model)} label:{Label("Delete Saves",systemImage:"trash")}
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Files & Storage")
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Files & Storage")
         .onChange(of:model.publishingFiles){_,publishing in
             if !publishing && requestedFilesUpdate {
                 requestedFilesUpdate=false;filesUpdateAlert=true
@@ -3052,7 +3054,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         .textCase(nil)
                 }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
-        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Support the project")
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Support the project")
     }
 
 }

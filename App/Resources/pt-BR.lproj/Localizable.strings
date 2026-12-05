@@ -662,3 +662,15 @@
 "Adjust the app's text size relative to your iPad's system setting." = "Ajuste o tamanho do texto do app em relação à configuração do sistema do iPad.";
 "Support is always optional." = "O apoio é sempre opcional.";
 "Priority access is managed by GarlicSaves." = "O acesso prioritário é gerenciado pelo GarlicSaves.";
+"Theme accent" = "Cor de destaque do tema";
+"Button color" = "Cor dos botões";
+"Background color" = "Cor do fundo";
+"Card color" = "Cor dos cartões";
+"Reset theme colors" = "Redefinir cores do tema";
+"Export Theme as Skin" = "Exportar tema como skin";
+"Share exported skin" = "Compartilhar skin exportado";
+"Custom colors" = "Cores personalizadas";
+"Export saves the current light or dark palette as an importable skin ZIP. Native desktop layouts are not exported." = "A exportação salva a paleta clara ou escura atual como um ZIP de skin importável. Layouts nativos de desktop não são exportados.";
+"Skin name" = "Nome do skin";
+"Export failed" = "Falha na exportação";
+"My Theme" = "Meu tema";
