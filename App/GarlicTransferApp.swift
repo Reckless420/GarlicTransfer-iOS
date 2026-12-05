@@ -88,12 +88,6 @@ struct Item: Codable, Identifiable {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
     }
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
-    @Published private(set) var experimentalBatchDecrypt=UserDefaults.standard.bool(forKey:"experimentalBatchDecrypt")
-    func setExperimentalBatchDecrypt(_ enabled:Bool) {
-        guard !busy else{return}
-        experimentalBatchDecrypt=enabled
-        UserDefaults.standard.set(enabled,forKey:"experimentalBatchDecrypt")
-    }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
     var canSwitchBackend:Bool {!busy && !searching && queueAvailable && !items.contains{ $0.phase != "done" && ($0.job != nil || $0.phase != "pending") }}
@@ -1485,7 +1479,7 @@ struct Item: Codable, Identifiable {
         try Task.checkCancellation()
     }
     private func batchDecryptIDs(_ item:Item)->[UUID] {
-        guard experimentalBatchDecrypt,usesOfficialLoadPolicy,item.operation == .decrypt else{return [item.id]}
+        guard usesOfficialLoadPolicy,item.operation == .decrypt else{return [item.id]}
         let originals=Dictionary(downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let candidates=pendingQueue(.decrypt).compactMap { entry -> BatchDecryptPolicy.Input? in
             guard entry.phase=="pending",entry.job==nil,entry.remoteBatchID==nil,
