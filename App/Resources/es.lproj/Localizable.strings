@@ -694,3 +694,5 @@
 "Queue this download (%lld)" = "Añadir esta descarga a la cola (%lld)";
 "Latest download" = "Descarga más reciente";
 "Download date unavailable" = "Fecha de descarga no disponible";
+"Queue all for this user (%lld)" = "Añadir todos los archivos de este usuario a la cola (%lld)";
+"User %lld" = "Usuario %lld";
