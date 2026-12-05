@@ -1,42 +1,7 @@
 import SwiftUI
+import UIKit
 import Darwin
 import GarlicCore
-
-private enum LocalWorkerProbe {
-    static func check(_ ip:String,hostID:String,limit:String)throws->[String] {
-        let consoles=try LANDiscovery.scan(manualIP:ip,cachedIP:nil)
-        guard let console=consoles.first,console.info.hostID.caseInsensitiveCompare(hostID) == .orderedSame,
-              JBFirmware.eligible(console.info.firmware,limit:limit) else {
-            throw WorkerError.invalid("The selected PS5 was not rediscovered or is above the firmware limit.")
-        }
-        let (local,mask)=try LANDiscovery.wifi()
-        guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else {
-            throw WorkerError.invalid("Connect to the same private Wi-Fi network.")
-        }
-        let fd=try NativePairing.socket(false)
-        defer{Darwin.close(fd)}
-        try NativePairing.nonblocking(fd)
-        var target=NativePairing.address(peer,port:9023)
-        let end=Date().addingTimeInterval(5)
-        let rc=withUnsafePointer(to:&target){p in p.withMemoryRebound(to:sockaddr.self,capacity:1){Darwin.connect(fd,$0,socklen_t(MemoryLayout<sockaddr_in>.size))}}
-        if rc != 0 {
-            guard errno==EINPROGRESS else{throw NativePairing.error("Connect local worker")}
-            try NativePairing.ready(fd,Int16(POLLOUT),deadline:end)
-            var failure:Int32=0
-            var size=socklen_t(MemoryLayout<Int32>.size)
-            guard getsockopt(fd,SOL_SOCKET,SO_ERROR,&failure,&size)==0 else{throw NativePairing.error("Local worker socket")}
-            guard failure==0 else{throw NativePairing.error("Connect local worker",failure)}
-        }
-        let header=try NativePairing.read(fd,count:4,deadline:end)
-        let size=header.reduce(0){($0<<8)|Int($1)}
-        guard (1...8192).contains(size) else{throw WorkerError.invalid("Invalid local worker greeting size.")}
-        let data=try NativePairing.read(fd,count:size,deadline:end)
-        guard let hello=try JSONSerialization.jsonObject(with:data) as? [String:Any],
-              hello["type"] as? String=="hello",hello["protocol"] as? String=="garlic-local-v1",
-              hello["platform"] as? String=="ps5" else{throw WorkerError.invalid("Incompatible local worker.")}
-        return (hello["capabilities"] as? [String] ?? []).map{String($0.prefix(48))}
-    }
-}
 
 @MainActor struct LocalJBWorkerSettingsView:View {
     @Environment(\.garlicScreenPalette) private var palette
@@ -46,6 +11,10 @@ private enum LocalWorkerProbe {
     @AppStorage("localJBWorkerIP") private var savedIP=""
     @AppStorage("localJBWorkerHostID") private var savedHostID=""
     @AppStorage("localJBWorkerFirmware") private var savedFirmware=""
+    @AppStorage("localJBWorkerManual") private var savedManual=false
+    @State private var manualFirmware=""
+    @State private var checks:[LocalJBPortResult]=[]
+    @State private var confirmDirect=false
     @State private var draft=""
     @State private var manualIP=""
     @State private var results:[LocatedConsole]=[]
@@ -71,14 +40,18 @@ private enum LocalWorkerProbe {
             Section("JB PS5") {
                 if !savedIP.isEmpty {
                     LabeledContent("Selected console",value:(privacyMode ? model.localized("Hidden in Privacy mode") : savedIP))
-                    LabeledContent("Firmware",value:JBFirmware(savedFirmware)?.description ?? "Unknown")
+                    LabeledContent("Firmware",value:(JBFirmware(savedFirmware)?.description ?? "Unknown")+(savedManual ? " (user supplied)" : ""))
+                    LabeledContent("Connection",value:savedManual ? "Direct IP" : "Sony discovery")
                     Button("Clear selection",role:.destructive){clearSelection();message=""}.disabled(blocked)
                 }
                 PrivacyTextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(blocked)
                 Button("Locate JB PS5"){scan()}.disabled(blocked)
+                TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(blocked)
+                Button("Connect directly by IP"){confirmDirect=true}.disabled(blocked || manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || !JBFirmware.eligible(manualFirmware,limit:limit))
+                Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").font(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
                     Button {
-                        savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;message="JB PS5 selected."
+                        savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;message="PS5 selected. Test the worker to verify compatibility."
                     } label:{
                         HStack {
                             VStack(alignment:.leading){
@@ -93,7 +66,17 @@ private enum LocalWorkerProbe {
                 Text("This selection is independent of your regular transfer PS5.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Local worker") {
-                Button("Test worker connection"){test()}.disabled(blocked || savedIP.isEmpty || !JBFirmware.eligible(savedFirmware,limit:limit))
+                Button("Test worker connection"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
+                ForEach(checks){check in
+                    VStack(alignment:.leading,spacing:4){
+                        Label("\(check.service) · TCP \(check.port)",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
+                        Text(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !checks.isEmpty {
+                    ShareLink(item:diagnosticReport){Label("Share worker diagnostics",systemImage:"square.and.arrow.up")}
+                    Button("Copy diagnostic report"){UIPasteboard.general.string=diagnosticReport}
+                }
                 if running {ProgressView()}
                 if !message.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).font(.caption).foregroundStyle(.secondary)}
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
@@ -105,33 +88,61 @@ private enum LocalWorkerProbe {
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").font(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(palette.card)
-        }.garlicListBackground(palette.background).navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP}
+        }.garlicListBackground(palette.background).navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}
+        .confirmationDialog("Confirm direct PS5 connection",isPresented:$confirmDirect,titleVisibility:.visible){
+            Button("Connect to my jailbroken PS5"){direct()}
+            Button("Cancel",role:.cancel){}
+        } message:{Text("Use only your own jailbroken PS5. The IP and firmware are user supplied, not verified by Sony discovery. No payload is sent during this check.")}
         .onChange(of:savedIP){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedHostID){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedFirmware){_,_ in model.localConfigurationChanged()}
         .onChange(of:limit){_,_ in model.localConfigurationChanged()}
+        .onChange(of:savedManual){_,_ in model.localConfigurationChanged()}
+        .onChange(of:loaderPort){_,_ in checks=[];model.localConfigurationChanged()}
     }
-    private func clearSelection(){savedIP="";savedHostID="";savedFirmware=""}
+    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[]}
     private func scan(){
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         let cached=savedIP
-        running=true;results=[];message=""
+        running=true;results=[];checks=[];message=""
         Task {
             defer{running=false}
             do {
-                results=try await Task.detached(priority:.userInitiated){try LANDiscovery.scan(manualIP:ip.isEmpty ? nil : ip,cachedIP:cached.isEmpty ? nil : cached)}.value
-                message=results.isEmpty ? "No PS5 found." : (results.contains{JBFirmware.eligible($0.info.firmware,limit:limit)} ? "Choose an eligible console." : "No console is within the firmware limit.")
+                results=try await Task.detached(priority:.userInitiated){try LANDiscovery.scan(manualIP:ip.isEmpty ? nil : ip,cachedIP:cached.isEmpty ? nil : cached,responseWindow:6)}.value
+                message=results.isEmpty ? "No Sony discovery response. Try Connect directly by IP with your PS5 firmware." : (results.contains{JBFirmware.eligible($0.info.firmware,limit:limit)} ? "Choose an eligible console." : "No console is within the firmware limit.")
             } catch{message=error.localizedDescription}
         }
     }
+    private var diagnosticReport:String {
+        if privacyMode {return "Diagnostic details hidden in Privacy Mode."}
+        return (["GarlicTransfer local JB diagnostics","No payload sent. TCP reachability is not proof of jailbreak support."] +
+          checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+$0.detail}).joined(separator:"\n")
+    }
+    private func direct(){
+        let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let firmware=JBFirmware(manualFirmware),JBFirmware.eligible(firmware.description,limit:limit) else {message="Enter eligible PS5 firmware.";return}
+        runChecks(ip:ip,firmware:firmware.description)
+    }
     private func test(){
-        let ip=savedIP,host=savedHostID,maximum=limit
-        running=true;message=""
+        let entered=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
+        runChecks(ip:entered.isEmpty ? savedIP : entered,firmware:nil)
+    }
+    private func runChecks(ip:String,firmware:String?){
+        guard let port=UInt16(exactly:loaderPort),port>0 else{message="Invalid payload port.";return}
+        let deploy=autoDeploy
+        running=true;checks=[];message=""
         Task {
             defer{running=false}
             do {
-                let capabilities=try await Task.detached(priority:.userInitiated){try LocalWorkerProbe.check(ip,hostID:host,limit:maximum)}.value
-                message="Compatible helper detected"+(capabilities.isEmpty ? "." : " ("+capabilities.joined(separator:", ")+").")
+                checks=try await Task.detached(priority:.userInitiated){try LocalJBSession.diagnostics(ip:ip,loaderPort:port)}.value
+                let worker=checks.contains{$0.service=="Local worker" && $0.passed}
+                let listener=checks.contains{$0.service=="Payload listener" && $0.passed}
+                if let firmware,worker || (deploy && listener){
+                    savedIP=ip;savedHostID="";savedFirmware=firmware;savedManual=true
+                }
+                if worker {message="Compatible helper detected."}
+                else if listener {message=deploy ? "Payload listener reachable. Start local helper to verify compatibility." : "Payload listener reachable. Enable automatic deployment or start the compatible helper manually."}
+                else {message="No compatible worker or payload listener detected. Check the IP, local network access and PS5 listener."}
             } catch{message="Worker test failed: "+error.localizedDescription}
         }
     }

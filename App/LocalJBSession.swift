@@ -6,6 +6,7 @@ import GarlicCore
 struct LocalJBConfiguration:Equatable,Sendable {
     let ip:String
     let hostID:String
+    let manual:Bool
     let limit:String
     let loaderPort:UInt16
     let autoDeploy:Bool
@@ -13,18 +14,48 @@ struct LocalJBConfiguration:Equatable,Sendable {
         let d=UserDefaults.standard
         let ip=d.string(forKey:"localJBWorkerIP") ?? "",host=d.string(forKey:"localJBWorkerHostID") ?? ""
         let limit=d.string(forKey:"maximumJBFirmware") ?? JBFirmware.defaultLimit
-        guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.isPrivate(peer),!host.isEmpty,
+        let manual=d.bool(forKey:"localJBWorkerManual")
+        guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.isPrivate(peer),manual || !host.isEmpty,
               JBFirmware.eligible(d.string(forKey:"localJBWorkerFirmware") ?? "",limit:limit) else{return nil}
         let port=d.object(forKey:"localJBLoaderPort")==nil ? 9021 : d.integer(forKey:"localJBLoaderPort")
         guard let loader=UInt16(exactly:port),loader>0 else{return nil}
-        return Self(ip:ip,hostID:host,limit:limit,loaderPort:loader,autoDeploy:d.object(forKey:"localJBAutoDeploy") as? Bool ?? true)
+        return Self(ip:ip,hostID:host,manual:manual,limit:limit,loaderPort:loader,autoDeploy:d.object(forKey:"localJBAutoDeploy") as? Bool ?? true)
     }
 }
 private enum LocalConnectError:LocalizedError {
     case refused(UInt16)
     var errorDescription:String? {switch self {case .refused(let port):return "Local PS5 port \(port) is not listening."}}
 }
+struct LocalJBPortResult:Identifiable,Sendable {
+    let port:UInt16
+    let service:String
+    let passed:Bool
+    let detail:String
+    var id:String {"\(port)-\(service)"}
+}
 final class LocalJBSession:@unchecked Sendable {
+    static func diagnostics(ip:String,loaderPort:UInt16)throws->[LocalJBPortResult] {
+        let (local,mask)=try LANDiscovery.wifi()
+        guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else {
+            throw WorkerError.invalid("Enter a private PS5 IPv4 address on the same Wi-Fi subnet.")
+        }
+        let session=LocalJBSession(configuration:.init(ip:ip,hostID:"",manual:true,limit:JBFirmware.defaultLimit,loaderPort:loaderPort,autoDeploy:false))
+        let services:[(UInt16,String)]=[(loaderPort,"Payload listener"),(9022,"Local Oracle"),(9023,"Local worker"),(9024,"Helper shutdown")]
+        return services.map { port,service in
+            do {
+                let end=Date().addingTimeInterval(4)
+                let fd=try session.connect(port,deadline:end)
+                defer {Darwin.close(fd)}
+                if service=="Local worker" {
+                    _=try session.greeting(fd,deadline:end)
+                    return LocalJBPortResult(port:port,service:service,passed:true,detail:"Compatible helper detected")
+                }
+                return LocalJBPortResult(port:port,service:service,passed:true,detail:"TCP reachable (service identity not verified)")
+            } catch {
+                return LocalJBPortResult(port:port,service:service,passed:false,detail:error.localizedDescription)
+            }
+        }
+    }
     let configuration:LocalJBConfiguration
     private let lock=NSLock()
     private var ownedInstance:String?
@@ -34,7 +65,10 @@ final class LocalJBSession:@unchecked Sendable {
         return try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
     }
     private func verifyConsole()throws {
-        let found=try LANDiscovery.scan(manualIP:configuration.ip,cachedIP:nil)
+        // Direct mode uses a user-confirmed IP and firmware, not Sony discovery.
+        // connect() independently enforces the private Wi-Fi subnet on every connection.
+        if configuration.manual {return}
+        let found=try LANDiscovery.scan(manualIP:configuration.ip,cachedIP:nil,responseWindow:6)
         guard let console=found.first,console.info.hostID.caseInsensitiveCompare(configuration.hostID) == .orderedSame,
               JBFirmware.eligible(console.info.firmware,limit:configuration.limit) else{throw WorkerError.invalid("The selected JB PS5 is offline, changed identity, or exceeds the firmware limit.")}
     }

@@ -72,14 +72,22 @@ private struct PortResult: Identifiable, Sendable {
     @State private var running = false
     @State private var results: [PortResult] = []
     @State private var copied = false
+    @AppStorage("localJBWorkerIP") private var savedWorkerIP=""
+    @AppStorage("localJBLoaderPort") private var loaderPort=9021
+    @State private var workerIP=""
+    @State private var workerResults:[LocalJBPortResult]=[]
+    @State private var workerRunning=false
+    @State private var workerError=""
     @Environment(\.openURL) private var openURL
     private var report: String {
         (["GarlicTransfer iOS network diagnostics",
           "iOS \(UIDevice.current.systemVersion)",
           "TCP checks bind + listen, UDP checks bind only.",
-          "IPv6 sockets are IPv6-only. No traffic sent.",
+          "IPv6 sockets are IPv6-only. Local bind checks send no traffic; worker checks make outbound TCP connections.",
           "Local Network permission and PS5 reachability are separate from binding."] +
-          results.map { "\($0.id): \($0.passed ? "PASS" : "FAIL") — \($0.detail)" }).joined(separator:"\n")
+          results.map { "\($0.id): \($0.passed ? "PASS" : "FAIL") — \($0.detail)" } +
+          workerResults.map { "\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — \($0.detail)" } +
+          (workerError.isEmpty ? [] : [workerError])).joined(separator:"\n")
     }
     var body: some View {
         List {
@@ -100,7 +108,7 @@ private struct PortResult: Identifiable, Sendable {
                         if running { Spacer(); ProgressView() }
                     }
                 }.disabled(running)
-                if !results.isEmpty {
+                if !results.isEmpty || !workerResults.isEmpty || !workerError.isEmpty {
                     Button {
                         UIPasteboard.general.string = privacyMode ? "Diagnostic results hidden in Privacy Mode." : report
                         copied = true
@@ -119,13 +127,42 @@ private struct PortResult: Identifiable, Sendable {
                 }
                 Text("Passing alternative ports does not establish that the PS5 accepts them.").font(.caption).foregroundStyle(.secondary)
             }
+            Section("Local JB Worker ports") {
+                Text("Tests outbound connections to your own PS5. No payload or save data is sent. The worker greeting is checked on TCP 9023.").font(.caption).foregroundStyle(.secondary)
+                PrivacyTextField("PS5 IPv4 address",text:$workerIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(workerRunning)
+                Button(workerRunning ? "Testing…" : "Test local worker ports"){testWorkerPorts()}.disabled(workerRunning || workerIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                if workerRunning {ProgressView()}
+                if workerResults.isEmpty {
+                    Text("TCP \(loaderPort) · Payload listener")
+                    Text("TCP 9022 · Local Oracle")
+                    Text("TCP 9023 · Local worker")
+                    Text("TCP 9024 · Helper shutdown")
+                }
+                ForEach(workerResults){check in
+                    VStack(alignment:.leading,spacing:4){
+                        Label("TCP \(check.port) · \(check.service)",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
+                        Text(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !workerError.isEmpty {Text(privacyMode ? "Worker check failed" : workerError).font(.caption).foregroundStyle(.secondary)}
+            }
             Section("Local network access") {
                 Button("Open iOS app settings") {
                     if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 Text("Allow Local Network access and confirm that Locate PS5 works. A successful bind does not prove inbound traffic is permitted or that pairing works.").font(.caption).foregroundStyle(.secondary)
             }
-        }.navigationTitle("Network Diagnostics").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("Network Diagnostics").navigationBarTitleDisplayMode(.inline).onAppear{if workerIP.isEmpty{workerIP=savedWorkerIP}}
+    }
+    private func testWorkerPorts(){
+        let ip=workerIP.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard let port=UInt16(exactly:loaderPort),port>0 else{workerError="Invalid payload port.";return}
+        workerRunning=true;workerResults=[];workerError="";copied=false
+        Task {
+            defer{workerRunning=false}
+            do {workerResults=try await Task.detached(priority:.userInitiated){try LocalJBSession.diagnostics(ip:ip,loaderPort:port)}.value}
+            catch {workerError=error.localizedDescription}
+        }
     }
     private func resultRow(_ probe:PortProbe) -> some View {
         let result = results.first { $0.id == probe.id }
