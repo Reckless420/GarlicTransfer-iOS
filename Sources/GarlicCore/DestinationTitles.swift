@@ -20,6 +20,28 @@ public enum DestinationTitles {
     public static func isRelatedDestination(_ id:String,source:String,index:GameTitleIndex)->Bool {
         related([id],source:source,index:index).contains(id)
     }
+    public enum RegionMatch:Equatable,Sendable {
+        case invalid, differentGame, matching, review, unverified
+    }
+    /// Store concepts may include bonus applications and editions. A matching
+    /// concept is useful evidence but never proof of save compatibility.
+    public static func regionMatch(_ id:String,source:String,index:GameTitleIndex,concepts:[String:GameCoverCatalog.Title])->RegionMatch {
+        guard SaveOwner.validTitle(id),SaveOwner.validTitle(source),id != source else{return .invalid}
+        let sourceName=index.name(for:source),destinationName=index.name(for:id)
+        let sourceConcept=concepts[source]?.concept,destinationConcept=concepts[id]?.concept
+        let nonGamePattern = #"(?i)\b(soundtrack|art\s*book|bonus\s*content|demo|trial)\b|サウンドトラック|アートブック|ボーナスコンテンツ|体験版|原声带|试玩版|美术设定集"#
+        if let name=destinationName,name.range(of:nonGamePattern,options:.regularExpression) != nil {return .differentGame}
+        let sameName=isRelatedDestination(id,source:source,index:index)
+        if let sourceConcept,let destinationConcept {
+            if sourceConcept==destinationConcept {return sameName ? .matching : .review}
+            return sameName ? .review : .differentGame
+        }
+        if sameName {return .matching}
+        // With incomplete metadata, don't infer that localized names refer
+        // to different games. The caller must require a destination sample.
+        if sourceName != nil || destinationName != nil {return .unverified}
+        return .unverified
+    }
     public static func matching(_ ids:[String],query:String,index:GameTitleIndex)->[String] {
         let visible=normalized(ids).filter{index.matches(query:query,values:[$0,index.name(for:$0) ?? "Unknown game"])}
         return visible.sorted { lhs,rhs in

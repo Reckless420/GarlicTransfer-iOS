@@ -678,3 +678,6 @@
 "Used automatically for new target account selections. Existing queued jobs are unchanged." = "Utilisé automatiquement pour les nouvelles sélections de compte cible. Les tâches en file restent inchangées.";
 "Choose a different known title ID for the same game." = "Choisissez un autre ID de titre connu pour le même jeu.";
 "Matching game title" = "Titre du jeu correspondant";
+"Possible regional variant. Verify the game and destination ID." = "Variante régionale possible. Vérifiez le jeu et l’ID de destination.";
+"I verified the destination title ID" = "J’ai vérifié l’ID du titre de destination";
+"Catalogue could not verify this game. A matching destination sample is required." = "Le catalogue n’a pas pu vérifier ce jeu. Un échantillon de sauvegarde de destination correspondant est requis.";

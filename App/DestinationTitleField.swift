@@ -37,6 +37,12 @@ import GarlicCore
     private func allowed(_ ids:[String])->[String] {
         guard let sourceTitle else{return strictRelated ? [] : ids}
         if showAll && !strictRelated {return ids}
+        if strictRelated {
+            return DestinationTitles.normalized(ids).filter {
+                let match=GameTitles.regionMatch($0,source:sourceTitle)
+                return match == .matching || match == .review || match == .unverified
+            }
+        }
         return DestinationTitles.related(ids,source:sourceTitle,index:GameTitles.index)
     }
     private var visibleConsole:[String] {DestinationTitles.matching(allowed(console),query:search,index:GameTitles.index)}

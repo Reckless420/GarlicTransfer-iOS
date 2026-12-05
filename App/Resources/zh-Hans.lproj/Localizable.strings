@@ -678,3 +678,6 @@
 "Used automatically for new target account selections. Existing queued jobs are unchanged." = "自动用于新的目标账户选择。现有队列任务不变。";
 "Choose a different known title ID for the same game." = "请选择同一游戏的另一个已知标题 ID。";
 "Matching game title" = "游戏标题匹配";
+"Possible regional variant. Verify the game and destination ID." = "可能是地区版本。请核实游戏及目标 ID。";
+"I verified the destination title ID" = "我已核实目标标题 ID";
+"Catalogue could not verify this game. A matching destination sample is required." = "目录无法验证此游戏。需要匹配的目标存档样本。";

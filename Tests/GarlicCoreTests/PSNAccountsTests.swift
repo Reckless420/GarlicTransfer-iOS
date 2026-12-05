@@ -52,6 +52,18 @@ final class PSNAccountsTests: XCTestCase {
         XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA00003",source:"PPSA00001",index:index))
         XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA99999",source:"PPSA00001",index:index))
     }
+    func testRegionConceptAndLocalizedNames() {
+        let index=GameTitleIndex(tsv:"PPSA01547\tGrand Theft Auto VI\nPPSA29660\tグランド・セフト・オートVI\nPPSA00001\tDifferent Game\nPPSA00002\tGrand Theft Auto VI Soundtrack")
+        let data=Data(#"{"PPSA01547":{"concept":"10000730","name":"Grand Theft Auto VI","locale":"en-GB"},"PPSA29660":{"concept":"10000730","name":"Grand Theft Auto VI","locale":"ja-JP"},"PPSA00001":{"concept":"99","name":"Different Game","locale":"en-US"},"PPSA00002":{"concept":"10000730","name":"Soundtrack","locale":"en-US"}}"#.utf8)
+        let concepts=GameCoverCatalog.decode(data)
+        func match(_ id:String)->DestinationTitles.RegionMatch {DestinationTitles.regionMatch(id,source:"PPSA01547",index:index,concepts:concepts)}
+        XCTAssertEqual(match("PPSA29660"),.review)
+        XCTAssertEqual(match("PPSA00001"),.differentGame)
+        XCTAssertEqual(match("PPSA00002"),.differentGame)
+        XCTAssertEqual(match("PPSA99999"),.unverified)
+        XCTAssertEqual(match("PPSA01547"),.invalid)
+        XCTAssertEqual(match("invalid"),.invalid)
+    }
     func testManualAndExactBytes() throws {
         var store = PSNAccounts()
         try store.save(name:"Main",accountID:"0123456789abcdef")

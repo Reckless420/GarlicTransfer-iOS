@@ -30,6 +30,7 @@ import GarlicCore
     @State private var advanced=false
     @State private var useDestinationSample=false
     @State private var confirmSimple=false
+    @State private var confirmedDestination=false
     @State private var error=""
     private var target:String {model.psnAccounts.accounts.first{$0.id==account}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()}
     private var normalized:String {title.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
@@ -48,9 +49,20 @@ import GarlicCore
         if manualKeyTitle==normalized{return manualKey}
         return nil
     }
+    private var destinationMatch:DestinationTitles.RegionMatch {
+        guard let sourceInfo else{return .invalid}
+        return GameTitles.regionMatch(normalized,source:sourceInfo.titleID)
+    }
+    private var matchingSample:Bool {
+        useDestinationSample && sampleChoice != nil && loadedSample==sampleChoice && sampleInfo?.titleID==normalized
+    }
     private var validDestination:Bool {
-        guard let sourceInfo else{return false}
-        return DestinationTitles.isRelatedDestination(normalized,source:sourceInfo.titleID,index:GameTitles.index)
+        switch destinationMatch {
+        case .matching:return true
+        case .review:return confirmedDestination
+        case .unverified:return confirmedDestination && matchingSample
+        case .invalid,.differentGame:return false
+        }
     }
     private var ready:Bool {
         guard let source,loadedSource==source,let sourceInfo,sourceInfo.titleID != normalized,
@@ -76,7 +88,7 @@ import GarlicCore
         let key=useDestinationSample ? selectedKey : nil
         guard !useDestinationSample || key != nil else{return}
         model.operation = .encrypt
-        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key)
+        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key,regionConfirmed:confirmedDestination,regionSampleTitle:matchingSample ? sampleInfo?.titleID : nil)
         onQueued()
     }
     var body:some View {
@@ -98,10 +110,19 @@ import GarlicCore
                     DestinationTitleField(model:model,title:$title,sourceTitle:sourceInfo?.titleID,strictRelated:true)
                         .disabled(sourceInfo==nil || sourceLoading)
                     if !normalized.isEmpty,sourceInfo != nil {
-                        if validDestination {
+                        switch destinationMatch {
+                        case .matching:
                             Label("Matching game title",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green)
-                        } else {
-                            Text("Choose a different known title ID for the same game.").font(.caption).foregroundStyle(.orange)
+                        case .review:
+                            Text("Possible regional variant. Verify the game and destination ID.").font(.caption).foregroundStyle(.orange)
+                            Toggle("I verified the destination title ID",isOn:$confirmedDestination)
+                        case .unverified:
+                            Text("Catalogue could not verify this game. A matching destination sample is required.").font(.caption).foregroundStyle(.orange)
+                            if matchingSample {Toggle("I verified the destination title ID",isOn:$confirmedDestination)}
+                        case .differentGame:
+                            Text("Choose a different known title ID for the same game.").font(.caption).foregroundStyle(.red)
+                        case .invalid:
+                            Text("Choose a different regional title ID.").font(.caption).foregroundStyle(.orange)
                         }
                     }
                 }
@@ -133,7 +154,7 @@ import GarlicCore
                     Text("Create a save in the destination game, download and decrypt it, then choose it here. The original save is not replaced.").font(.caption).foregroundStyle(.secondary)
                     DisclosureGroup("Advanced",isExpanded:$advanced) {
                         Button("Choose destination keystone") {importingZIP=false;importing=true}
-                            .disabled(!validDestination)
+                            .disabled(destinationMatch == .invalid || destinationMatch == .differentGame || destinationMatch == .unverified)
                         if manualKey != nil && manualKeyTitle==normalized {Label("Manual keystone selected",systemImage:"checkmark.circle.fill").foregroundStyle(.green)}
                         Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").font(.caption)
                     }
@@ -190,9 +211,11 @@ import GarlicCore
             }
         }
         .onChange(of:source) {_,_ in
-            title="";sampleChoice=nil;sampleInfo=nil;manualKey=nil;manualKeyTitle=""
+            title="";sampleChoice=nil;sampleInfo=nil;manualKey=nil;manualKeyTitle="";confirmedDestination=false
         }
-        .onChange(of:normalized) {_,_ in manualKey=nil;manualKeyTitle=""}
+        .onChange(of:normalized) {_,_ in manualKey=nil;manualKeyTitle="";confirmedDestination=false}
+        .onChange(of:sampleChoice) {_,_ in confirmedDestination=false}
+        .onChange(of:useDestinationSample) {_,_ in confirmedDestination=false}
         .task(id:source) {
             sourceInfo=nil;loadedSource=nil;sourceError="";sourceLoading=false
             guard let id=source,let item=candidates.first(where:{$0.id==id}),let url=model.resultURL(item) else{return}

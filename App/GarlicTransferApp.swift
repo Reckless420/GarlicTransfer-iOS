@@ -1309,7 +1309,7 @@ struct Item: Codable, Identifiable {
         try FileManager.default.createDirectory(at:url,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
         return url
     }
-    func queueHandoff(_ ids:[UUID], operation next:GarlicCore.Operation, target:String, region:String? = nil, keystone:Data? = nil) {
+    func queueHandoff(_ ids:[UUID], operation next:GarlicCore.Operation, target:String, region:String? = nil, keystone:Data? = nil,regionConfirmed:Bool=false,regionSampleTitle:String?=nil) {
         guard !busy,queueAvailable else { return }
         launch { [self] in
             guard AccountID.valid(target), !ids.isEmpty else { throw WorkerError.invalid("Choose a valid target account and at least one result.") }
@@ -1340,7 +1340,10 @@ struct Item: Codable, Identifiable {
                             guard SaveInputBudget.canBuffer(size,ceiling:inputLimit) else{throw WorkerError.invalid("Not enough available iOS memory for ReRegion.")}
                             let original=try Data(contentsOf:staged,options:.mappedIfSafe)
                             let sourceTitle=try SaveOwner.regionSample(original).titleID
-                            guard DestinationTitles.isRelatedDestination(region,source:sourceTitle,index:GameTitles.index) else{throw WorkerError.invalid("Choose a different known title ID for the same game.")}
+                            let match=GameTitles.regionMatch(region,source:sourceTitle)
+                            guard match == .matching || (match == .review && regionConfirmed) || (match == .unverified && regionConfirmed && regionSampleTitle==region && keystone != nil) else {
+                                throw WorkerError.invalid("Choose a different known title ID for the same game.")
+                            }
                             let bytes=try SaveOwner.prepareRegion(original,target:region,keystone:keystone,limit:inputLimit)
                             try bytes.write(to:converted,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
                         }

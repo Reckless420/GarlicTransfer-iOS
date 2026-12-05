@@ -10,11 +10,7 @@ private final class CoverNoRedirect:NSObject,URLSessionTaskDelegate,@unchecked S
 }
 private actor GameCoverCache {
     static let shared=GameCoverCache()
-    private let titles:[String:GameCoverCatalog.Title]={
-        guard let file=Bundle.main.url(forResource:"PS5CoverCatalog",withExtension:"json"),
-              let bytes=try? Data(contentsOf:file) else{return [:]}
-        return GameCoverCatalog.decode(bytes)
-    }()
+    private let titles=GameTitles.coverCatalogue
     // Do not reuse the old generic artwork cache.
     private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v3",isDirectory:true)
     private var requests:[String:Task<Data?,Never>]=[:]

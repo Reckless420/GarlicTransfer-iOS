@@ -678,3 +678,6 @@
 "Used automatically for new target account selections. Existing queued jobs are unchanged." = "Used automatically for new target account selections. Existing queued jobs are unchanged.";
 "Choose a different known title ID for the same game." = "Choose a different known title ID for the same game.";
 "Matching game title" = "Matching game title";
+"Possible regional variant. Verify the game and destination ID." = "Possible regional variant. Verify the game and destination ID.";
+"I verified the destination title ID" = "I verified the destination title ID";
+"Catalogue could not verify this game. A matching destination sample is required." = "Catalogue could not verify this game. A matching destination sample is required.";
