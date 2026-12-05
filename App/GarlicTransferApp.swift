@@ -2586,7 +2586,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var cardBorderWidth:CGFloat {CGFloat(model.cardBorderWidth)}
     // Layout selection is independent of the current appearance.
     private var usesEBT:Bool {model.activeSkin?.definition.usesNativeEBTLayout == true}
-    private var progress:QueueBatchProgress {model.batchProgress(model.runningOperation ?? model.operation)}
+    // Completed batches remain in Activity history, but are not active queue progress.
+    private var progress:QueueBatchProgress {
+        let batch=model.batchProgress(model.runningOperation ?? model.operation)
+        return batch.isComplete ? QueueBatchProgress(phases:[]) : batch
+    }
     // Keep large tab and destination view types out of the root SwiftUI
     // metadata graph. Stable tab tags preserve navigation and view identity.
     private var tabRoot:some View {
