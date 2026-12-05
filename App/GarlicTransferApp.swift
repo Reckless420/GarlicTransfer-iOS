@@ -1344,10 +1344,11 @@ struct Item: Codable, Identifiable {
             var added = 0
             for id in Array(Set(ids)).sorted(by:{$0.uuidString < $1.uuidString}) {
                 try Task.checkCancellation()
-                guard let source = items.first(where:{$0.id==id}),source.phase=="done",
-                    (next == .encrypt ? source.operation == .decrypt : source.operation == .encrypt),
-                    let url = resultURL(source) else { throw WorkerError.invalid("Selected result is unavailable or incompatible.") }
-                status = "Preparing \(source.filename) for \(next.rawValue)"
+                let source=items.first(where:{$0.id==id && $0.phase=="done" && (next == .encrypt ? $0.operation == .decrypt : ($0.operation == .encrypt || $0.operation == .resign))})
+                let original=next == .resign ? downloadedFiles.first(where:{$0.id==id}) : nil
+                guard let url=original.map({downloadedURL($0)}) ?? source.flatMap({resultURL($0)}) else{throw WorkerError.invalid("Selected result is unavailable or incompatible.")}
+                let filename=original.map{"\($0.gameName) / \($0.name)"} ?? source?.filename ?? ""
+                status = "Preparing \(filename) for \(next.rawValue)"
                 // Read the live editable copy, not the private original ZIP.
                 let inputLimit=saveInputLimit
                 let staging=try makeSaveIOStaging()
@@ -1377,6 +1378,13 @@ struct Item: Codable, Identifiable {
                         try await withTaskCancellationHandler(operation:{try await rewrite.value},onCancel:{rewrite.cancel()})
                         prepared=("workspace.zip",converted)
                     } else {prepared=("workspace.zip",staged)}
+                } else if let original {
+                    let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                    let header=try DiskSaveIO.prefix(url,count:0x808)
+                    guard size>4096,size<=inputLimit,UInt64(size)==original.size,
+                          BatchDecryptPolicy.safeName(original.name),header.count==0x808,
+                          header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{throw WorkerError.invalid("Invalid or oversized original PS5 image.")}
+                    prepared=(original.name,url)
                 } else {
                     let work=Task.detached(priority:.utility){try SaveOwner.extractEncryptedResult(at:url,to:staging,limit:inputLimit)}
                     prepared=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
@@ -1392,9 +1400,9 @@ struct Item: Codable, Identifiable {
                 do {
                     try FileManager.default.copyItem(at:prepared.url,to:local)
                     try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
-                    var item=Item(id:newID,filename:source.filename,localPath:"\(newID.uuidString)/\(prepared.name)",operation:next,account:target)
+                    var item=Item(id:newID,filename:filename,localPath:"\(newID.uuidString)/\(prepared.name)",operation:next,account:target)
                     item.sourceResultID=id
-                    item.targetTitleID=region
+                    item.targetTitleID=region ?? (next == .resign ? source?.targetTitleID : nil)
                     appendToQueue(item)
                     do { try persist() } catch { items.removeLast(); throw error }
                     added += 1
@@ -2590,6 +2598,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 DisclosureGroup(isExpanded:groupExpansion(downloadExpansionKey(game,owner.id,session.id))) {
                     Button("Queue this download (\(count))") {model.queueDownloads(ids)}
                         .buttonStyle(.borderless).disabled(!model.canQueueDownloads || count==0)
+                    Button("Resign encrypted saves"){handoff=HandoffDraft(operation:.resign,scopedIDs:ids)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads)
                     ForEach(visible){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
                 } label:{
                     VStack(alignment:.leading,spacing:3) {
@@ -2674,6 +2683,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Text(model.localized("Local file date")+": "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
         }
         Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads || !eligible)
+        Button("Resign encrypted save"){handoff=HandoffDraft(operation:.resign,initial:file.id,scopedIDs:[file.id])}.buttonStyle(.borderless).disabled(!model.canQueueDownloads)
         ShareLink(item:model.downloadedURL(file)) {Label("Export original",systemImage:"square.and.arrow.up")}.buttonStyle(.borderless)
         Button(role:.destructive){saveDeletion=SaveDeletionRequest(ids:[file.id],groupTitle:nil,scope:nil)} label:{Label("Delete local save",systemImage:"trash")}.buttonStyle(.borderless).disabled(!model.canDeleteSave(file.id))
         let linked=model.linkedSaveIDs(file.id).count
@@ -2778,7 +2788,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if !matching.isEmpty {
                 let ids=Set(session.entries.map(\.id))
                 DisclosureGroup(isExpanded:groupExpansion(resultDateKey(game.id,owner.id,session.id))) {
-                    Button("Queue all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
+                    Button("Encrypt & resign all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
                         .buttonStyle(.borderless).disabled(model.busy)
                     Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
                         Label("Export all",systemImage:"square.and.arrow.up.on.square")
@@ -2833,12 +2843,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if linked>0 {Text("Includes \(linked) linked result(s) if deleted.").font(.caption).foregroundStyle(.secondary)}
             if item.operation != .decrypt {Button("Upload to PS5") {showUpload=true}.buttonStyle(.borderless).disabled(!model.canDownload)}
             if item.operation == .decrypt {
-                Button("Encrypt this result") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
+                Button("Encrypt & resign this save") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
             } else if item.operation == .encrypt {
                 if item.targetTitleID != nil {
                     Label("ReRegion complete. Remember to resign if needed before uploading.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
                 }
-                Button("Resign this result") { handoff = HandoffDraft(operation:.resign,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
+                Button("Resign encrypted save") { handoff = HandoffDraft(operation:.resign,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
             }
         }
     }
@@ -2850,6 +2860,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Picker("Operation",selection:$model.operation) {
                     ForEach(GarlicCore.Operation.allCases,id:\.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
                 }.pickerStyle(.segmented).disabled(model.busy)
+                if model.operation == .decrypt {Text("Decrypt encrypted images into editable save files.").font(.caption).foregroundStyle(.secondary)}
+                else if model.operation == .encrypt {Text("Encrypt decrypted workspaces for the target account. This also resigns them.").font(.caption).foregroundStyle(.secondary)}
+                else {Text("Resign encrypted images without decrypting them first. For edited decrypted saves, use Encrypt & resign.").font(.caption).foregroundStyle(.secondary)}
                 if model.operation != .decrypt {
                     Picker("Target account",selection:Binding<UUID?>(get:{ model.psnAccounts.selectedID },set:{ model.selectAccount($0) })) {
                         Text("Enter manually").tag(nil as UUID?)
@@ -2930,10 +2943,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.operation != .decrypt {Button("Upload to PS5") {showUpload=true}.disabled(!model.canDownload)}
                 }
                 if model.items.contains(where:{$0.phase=="done" && $0.operation == .decrypt}) {
-                    Button("Encrypt selected decrypted results") { handoff = HandoffDraft(operation:.encrypt) }.disabled(model.busy)
+                    Button("Encrypt & resign decrypted saves") { handoff = HandoffDraft(operation:.encrypt) }.disabled(model.busy)
                 }
-                if model.items.contains(where:{$0.phase=="done" && $0.operation == .encrypt}) {
-                    Button("Resign selected encrypted results") { handoff = HandoffDraft(operation:.resign) }.disabled(model.busy)
+                if model.operation != .decrypt && (!model.downloadedFiles.isEmpty || model.items.contains(where:{$0.phase=="done" && ($0.operation == .encrypt || $0.operation == .resign)})) {
+                    Button("Resign encrypted saves") { handoff = HandoffDraft(operation:.resign) }.disabled(model.busy)
                 }
                 completedGameGroups
             }
@@ -3005,12 +3018,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         if item.operation == .decrypt && item.phase == "done" { ownerDetails(item) }
                         if item.phase == "done" {
                             if item.operation == .decrypt {
-                                Button("Encrypt this result") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
+                                Button("Encrypt & resign this save") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
                             } else if item.operation == .encrypt {
                                 if item.targetTitleID != nil {
                                     Label("ReRegion complete. Remember to resign if needed before uploading.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
                                 }
-                                Button("Resign this result") { handoff = HandoffDraft(operation:.resign,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
+                                Button("Resign encrypted save") { handoff = HandoffDraft(operation:.resign,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
                             }
                         }
                     }
