@@ -1490,8 +1490,10 @@ struct Item: Codable, Identifiable {
                   let source=entry.sourceResultID,let original=originals[source],
                   let size=try? directory.appendingPathComponent(entry.localPath).resourceValues(forKeys:[.fileSizeKey]).fileSize,
                   size==Int(exactly:original.size) else{return nil}
-            // Keep accounts and game versions separate; use the original image name.
-            let group=original.title+"|"+original.owner
+            // One download manifest belongs to one console game/user.
+            // Do not merge different download sessions even if their names match.
+            let batch=downloadedURL(original).deletingLastPathComponent().lastPathComponent
+            let group=batch+"|"+original.title+"|"+original.owner
             return .init(id:entry.id,group:group,name:original.name,size:size)
         }
         return BatchDecryptPolicy.select(candidates,starting:item.id)
@@ -1509,7 +1511,7 @@ struct Item: Codable, Identifiable {
         var bundle:URL?
         defer{if let bundle {try? FileManager.default.removeItem(at:bundle)}}
         if members.count>1 {
-            let staged=file.deletingLastPathComponent().appendingPathComponent(".batch-"+UUID().uuidString+".zip")
+            let staged=file.deletingLastPathComponent().appendingPathComponent("batch-"+UUID().uuidString+".zip")
             let entries=members.map {member in
                 let url=directory.appendingPathComponent(member.localPath)
                 return (name:url.lastPathComponent,url:url)

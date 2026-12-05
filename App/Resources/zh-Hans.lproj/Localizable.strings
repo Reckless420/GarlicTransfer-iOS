@@ -686,3 +686,6 @@
 "Choose a different regional title ID and verify any catalogue warning." = "请选择不同的地区标题 ID，并核实目录中的任何警告。";
 "Automatically refreshes every minute while open." = "页面打开时每分钟自动刷新。";
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "删除本地存档、关联结果以及 GarlicTransfer 在“文件”中的对应副本。PS5 存档和单独导出的文件将保留。";
+"Batch decryption" = "批量解密";
+"Batch decryption (Experimental)" = "批量解密（实验性）";
+"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "将同一下载批次中的最多 8 个存档合并为一个 GarlicSaves 任务，总计不超过 128 MiB。已接受的任务、加密和本地处理保持独立。";

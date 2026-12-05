@@ -686,3 +686,6 @@
 "Choose a different regional title ID and verify any catalogue warning." = "Choose a different regional title ID and verify any catalogue warning.";
 "Automatically refreshes every minute while open." = "Automatically refreshes every minute while open.";
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.";
+"Batch decryption" = "Batch decryption";
+"Batch decryption (Experimental)" = "Batch decryption (Experimental)";
+"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate.";

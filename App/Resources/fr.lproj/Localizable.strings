@@ -686,3 +686,6 @@
 "Choose a different regional title ID and verify any catalogue warning." = "Choisissez un autre ID de titre régional et vérifiez tout avertissement du catalogue.";
 "Automatically refreshes every minute while open." = "Actualisation automatique chaque minute tant que la page est ouverte.";
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Supprime les sauvegardes locales, les résultats liés et les copies GarlicTransfer correspondantes dans Fichiers. Les sauvegardes PS5 et les exports séparés sont conservés.";
+"Batch decryption" = "Déchiffrement par lot";
+"Batch decryption (Experimental)" = "Déchiffrement par lot (expérimental)";
+"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Regroupe jusqu’à 8 sauvegardes du même lot de téléchargement en une tâche GarlicSaves, dans la limite de 128 Mio au total. Les tâches acceptées, le chiffrement et le traitement local restent séparés.";

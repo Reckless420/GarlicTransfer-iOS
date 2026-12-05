@@ -161,7 +161,7 @@ struct ReportLine: Codable, Identifiable {
             Section("Batch decryption") {
                 Toggle("Batch decryption (Experimental)",isOn:Binding(get:{model.experimentalBatchDecrypt},set:{model.setExperimentalBatchDecrypt($0)}))
                     .disabled(model.busy || model.useLocalWorker)
-                Text("Combine up to 8 downloaded saves from the same game and console user into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate.").font(.caption).foregroundStyle(.secondary)
+                Text("Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {
