@@ -1021,3 +1021,6 @@
 "Open Local JB bug report" = "打开本地 JB 错误报告";
 "Open bug report" = "打开错误报告";
 "Not tested in this session" = "本次会话未测试";
+"Locked" = "已锁定";
+"An authorized GitHub token is required to unlock developer tools." = "需要经过授权的 GitHub 令牌才能解锁开发者工具。";
+"GitHub access verified" = "GitHub 访问权限已验证";

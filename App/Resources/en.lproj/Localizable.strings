@@ -1021,3 +1021,6 @@
 "Open Local JB bug report" = "Open Local JB bug report";
 "Open bug report" = "Open bug report";
 "Not tested in this session" = "Not tested in this session";
+"Locked" = "Locked";
+"An authorized GitHub token is required to unlock developer tools." = "An authorized GitHub token is required to unlock developer tools.";
+"GitHub access verified" = "GitHub access verified";
