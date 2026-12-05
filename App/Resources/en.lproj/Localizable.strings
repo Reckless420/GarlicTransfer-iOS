@@ -701,3 +701,19 @@
 
 "Artwork & Attribution" = "Artwork & Attribution";
 "All game covers, artwork, logos and trademarks belong to their respective owners. GarlicTransfer iOS displays game artwork for identification purposes and does not claim ownership of these assets." = "All game covers, artwork, logos and trademarks belong to their respective owners. GarlicTransfer iOS displays game artwork for identification purposes and does not claim ownership of these assets.";
+
+"Choose the destination account" = "Choose the destination account";
+"No compatible saves available" = "No compatible saves available";
+"Select batch" = "Select batch";
+"Deselect batch" = "Deselect batch";
+"Decrypted workspace" = "Decrypted workspace";
+"Encrypted original" = "Encrypted original";
+"Encrypted result" = "Encrypted result";
+"Resigned result" = "Resigned result";
+"Date unavailable" = "Date unavailable";
+"Encrypt saves" = "Encrypt saves";
+"Resign encrypted saves" = "Resign encrypted saves";
+"%lld of %lld selected" = "%lld of %lld selected";
+"Select decrypted workspaces to encrypt for the target account." = "Select decrypted workspaces to encrypt for the target account.";
+"Select encrypted originals or completed encrypted results to resign." = "Select encrypted originals or completed encrypted results to resign.";
+"Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged.";
