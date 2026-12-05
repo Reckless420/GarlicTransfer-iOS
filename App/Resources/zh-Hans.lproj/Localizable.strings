@@ -626,3 +626,8 @@
 
 "Remember to resign the converted save to your PSN account if needed before uploading to your PS5." = "如有需要，请在上传到 PS5 前将转换后的存档重新签名到你的 PSN 账号。";
 "ReRegion complete. Remember to resign if needed before uploading." = "转区已完成。如有需要，请在上传前重新签名。";
+
+"Activity log retention" = "活动日志保留时间";
+"3 hours" = "3 小时";
+"Keep forever" = "永久保留";
+"Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected." = "自动删除超过三小时的活动日志，或保留至手动清除。上传历史和存档不受影响。";

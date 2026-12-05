@@ -588,6 +588,46 @@ struct Item: Codable, Identifiable {
         runQueue(op)
     }
     @Published private(set) var logs: [ReportLine] = []
+    @Published private(set) var activityLogRetention=ActivityLogRetention(rawValue:UserDefaults.standard.string(forKey:"activityLogRetention") ?? "") ?? .threeHours
+    private var activityLogCleanupTask:Task<Void,Never>?
+    private var activityLogNeedsPersist=false
+    private func persistActivityLogs() {
+        do {
+            if logs.isEmpty {
+                if FileManager.default.fileExists(atPath:logFile.path) {try FileManager.default.removeItem(at:logFile)}
+            } else {
+                try JSONEncoder().encode(logs).write(to:logFile,options:[.atomic,.completeFileProtection])
+            }
+            activityLogNeedsPersist=false
+        } catch {activityLogNeedsPersist=true}
+    }
+    func setActivityLogRetention(_ value:ActivityLogRetention) {
+        activityLogRetention=value
+        UserDefaults.standard.set(value.rawValue,forKey:"activityLogRetention")
+        pruneActivityLogs()
+        scheduleActivityLogCleanup()
+    }
+    private func pruneActivityLogs(now:Date=Date()) {
+        let retained=activityLogRetention.retained(logs,now:now,date:{ $0.date })
+        if retained.count != logs.count {
+            logs=retained
+            activityLogNeedsPersist=true
+        }
+        if activityLogNeedsPersist {persistActivityLogs()}
+    }
+    private func scheduleActivityLogCleanup() {
+        activityLogCleanupTask?.cancel()
+        activityLogCleanupTask=nil
+        guard foreground,activityLogRetention == .threeHours else{return}
+        activityLogCleanupTask=Task { [weak self] in
+            while !Task.isCancelled {
+                do {try await Task.sleep(for:.seconds(60))} catch {return}
+                guard !Task.isCancelled else{return}
+                self?.pruneActivityLogs()
+                if self==nil {return}
+            }
+        }
+    }
     @Published private(set) var theme = MobileTheme(rawValue:UserDefaults.standard.string(forKey:"mobileTheme") ?? "") ?? .chill
     @Published private(set) var localSkins=LocalSkins.load()
     @Published private(set) var skinStatus=""
@@ -738,12 +778,14 @@ struct Item: Codable, Identifiable {
             persistUploadHistory()
             return
         }
+        // Expire old entries before deduplication, so a repeated message
+        // still becomes a fresh entry once the previous one expires.
+        pruneActivityLogs(now:line.date)
         if logs.last?.category==category && logs.last?.message==safe {return}
         logs.append(line)
-        if logs.count>500 {logs.removeFirst(logs.count-500)}
-        if let data=try? JSONEncoder().encode(logs) {try? data.write(to:logFile,options:[.atomic,.completeFileProtection])}
+        persistActivityLogs()
     }
-    func clearLogs() {logs=[];try? FileManager.default.removeItem(at:logFile)}
+    func clearLogs() {logs=[];persistActivityLogs()}
     func clearUploadHistory() {
         guard canClearCache else{return}
         do {
@@ -878,7 +920,8 @@ struct Item: Codable, Identifiable {
     func setForeground(_ active:Bool) {
         foreground=active
         UIApplication.shared.isIdleTimerDisabled=active && busy && keepAwake
-        if active {refreshAccountSoon();resumeIfInterrupted()}
+        if active {pruneActivityLogs();refreshAccountSoon();resumeIfInterrupted()}
+        scheduleActivityLogCleanup()
         reconnectLoop?.cancel()
         reconnectLoop=nil
         guard active,autoReconnect else { return }
@@ -1026,12 +1069,11 @@ struct Item: Codable, Identifiable {
                 uploadHistory=Array((oldUploads.filter{!known.contains($0.id)}+uploadHistory).sorted{$0.date<$1.date}.suffix(500))
                 persistUploadHistory()
             }
-            logs=Array(saved.filter{$0.category != "Upload"}.suffix(500))
-            // Remove migrated upload details from persistent activity history.
-            if !oldUploads.isEmpty,let data=try? JSONEncoder().encode(logs) {
-                try? data.write(to:logFile,options:[.atomic,.completeFileProtection])
-            }
+            logs=saved.filter{$0.category != "Upload"}
+            // Persist migration and time-based pruning without touching uploads.
+            activityLogNeedsPersist = !oldUploads.isEmpty
         }
+        pruneActivityLogs()
         recordLog("App","Opened")
     }
     private func commitAccounts(_ next: PSNAccounts) throws {

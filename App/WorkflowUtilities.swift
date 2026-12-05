@@ -187,6 +187,12 @@ struct ReportLine: Codable, Identifiable {
             Section("Diagnostics") {
                 NavigationLink("Upload History"){ReportLogView(model:model,uploadsOnly:true)}
                 NavigationLink("Activity log"){ReportLogView(model:model)}
+                Picker("Activity log retention",selection:Binding(get:{model.activityLogRetention},set:{model.setActivityLogRetention($0)})) {
+                    ForEach(ActivityLogRetention.allCases,id:\.self){policy in
+                        Text(LocalizedStringKey(policy.rawValue)).tag(policy)
+                    }
+                }
+                Text("Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected.").font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Experimental")
         .confirmationDialog("Clear local cache?",isPresented:$confirmCache,titleVisibility:.visible) {
