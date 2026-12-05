@@ -2575,9 +2575,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.garlicSaves) {
                     settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker ? "Local" : (model.credentials == nil ? "Not authorized" : "Remote")),detailColor:model.backendReady ? .green : .orange)
                 }
-                Button {showGarlicSavesStats=true} label:{
-                    settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
-                }
                 NavigationLink(value:SettingsPage.accounts) {
                     settingsRow("PSN Accounts",symbol:"person.crop.circle")
                 }
@@ -2610,7 +2607,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .environment(\.defaultMinListRowHeight,44)
         .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         .navigationTitle(model.localized("Settings"))
-        .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
             Button("Bug Report") {openFeedback(bug:true)}
             Button("Other") {openFeedback(bug:false)}
@@ -2651,6 +2647,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
                 }
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
+                Button {showGarlicSavesStats=true} label:{
+                    settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
+                }
             }
             Section("Local JB Worker - Experimental") {
                 Toggle("Local JB PS5 oracle",isOn:Binding(get:{model.useLocalWorker},set:{local in
@@ -2665,6 +2664,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Oracle")
+            .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
 
     }
     private var accountSettings:some View {
