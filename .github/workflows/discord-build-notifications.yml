@@ -141,15 +141,17 @@ jobs:
                       distribution = "Public release"
                       links.append(f"[View releases](https://github.com/{repo}/releases)")
 
-          fields = [
-              {"name": "Version", "value": version, "inline": True},
-              {"name": "Branch", "value": branch[:100], "inline": True},
-              {"name": "\u200b", "value": "\u200b", "inline": False},
-              {"name": "Tests", "value": tests, "inline": True},
-              {"name": "Distribution", "value": distribution, "inline": True},
-              *details,
-              {"name": "\u200b", "value": " · ".join(links), "inline": False},
-          ]
+          if event["action"] == "completed":
+              fields = [
+                  {"name": "Version", "value": f"{version}\n**Tests**\n{tests}", "inline": True},
+                  {"name": "Branch", "value": f"{branch[:100]}\n**Distribution**\n{distribution}", "inline": True},
+              ]
+          else:
+              fields = [{"name": "Branch", "value": branch[:100], "inline": True}]
+              if distribution != "Pending":
+                  fields.append({"name": "Distribution", "value": distribution, "inline": True})
+          fields.extend(details)
+          fields.append({"name": "\u200b", "value": " · ".join(links), "inline": False})
           payload = {
               "embeds": [{
                   "title": title,
