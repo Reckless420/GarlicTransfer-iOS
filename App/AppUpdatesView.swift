@@ -420,7 +420,6 @@ private enum UpdateTokenStore {
                             Text("Open")
                         }.foregroundStyle(.green).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
-                Text("Developer tools are available in Experimental Features.").font(.caption).foregroundStyle(.secondary)
                 Picker("Source",selection:Binding(get:{monitor.useActions && monitor.hasLegacyToken},set:{monitor.setActions($0)})) {
                     Text("Public releases").tag(false)
                     Text("GitHub Actions").tag(true)
