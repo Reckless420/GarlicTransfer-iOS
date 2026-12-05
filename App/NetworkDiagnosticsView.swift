@@ -80,7 +80,7 @@ struct DiagnosticCheckRow:View {
         VStack(alignment:.leading,spacing:4){
             HStack {
                 Label(check.title,systemImage:check.state=="Pass" ? "checkmark.circle.fill" : (check.state=="Fail" ? "xmark.circle.fill" : "info.circle"))
-                    .foregroundStyle(check.state=="Pass" ? Color.green : (check.state=="Fail" ? Color.red : Color.orange))
+                    .foregroundStyle(check.state=="Pass" ? Color.green : (check.state=="Fail" ? Color.red : (check.state=="Warning" ? Color.orange : Color.secondary)))
                 Spacer()
                 Text(check.state).garlicFont(.caption,weight:.medium)
             }

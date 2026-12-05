@@ -43,6 +43,28 @@ import GarlicCore
         guard entered.isEmpty || entered==testedIP else{return false}
         return !detailedChecks.contains{$0.state=="Fail" && ["Reported firmware","Saved console identity","Entered firmware eligibility","Bundled helper"].contains($0.title)}
     }
+    private func confirmedFirmware(for ip:String)->String? {
+        guard savedManual,savedIP==ip,JBFirmware.eligible(savedFirmware,limit:limit) else{return nil}
+        return JBFirmware(savedFirmware)?.description
+    }
+    private func workerFirmwareLabel(for ip:String)->String {
+        if let firmware=confirmedFirmware(for:ip) {
+            return (privacyMode ? "Hidden" : ip)+" · Firmware "+firmware+" — User confirmed"
+        }
+        return (privacyMode ? "Hidden" : ip)+" · Firmware confirmation required"
+    }
+    private var readyCheck:DiagnosticCheck? {
+        guard startupMatchesSelection,let config=model.localConfig else{return nil}
+        let entered=manualFirmware.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard entered.isEmpty || JBFirmware(entered)?.description==JBFirmware(savedFirmware)?.description else{return nil}
+        guard config.manual || detailedChecks.contains(where:{$0.title=="Sony UDP discovery" && $0.state=="Pass"}) else{return nil}
+        guard checks.contains(where:{$0.service=="Local worker" && $0.passed}),
+              checks.contains(where:{$0.service=="Local Oracle" && $0.passed}) else{return nil}
+        return .init(title:"Local JB Worker Ready",state:"Pass",detail:"Last check: compatible worker greeting and Oracle TCP reachability verified. Save processing and Oracle operations still need testing.")
+    }
+    private func invalidatePortChecks(){
+        checks=[];detailedChecks=[];checkedAt=nil;testedIP=""
+    }
     var body:some View {
         List {
             Group {
@@ -75,7 +97,7 @@ import GarlicCore
                 }
                 if !savedIP.isEmpty {
                     LabeledContent("Selected console",value:(privacyMode ? model.localized("Hidden in Privacy mode") : savedIP))
-                    LabeledContent("Firmware",value:(JBFirmware(savedFirmware)?.description ?? "Unknown")+(savedManual ? " (user supplied)" : ""))
+                    LabeledContent("Firmware",value:(JBFirmware(savedFirmware)?.description ?? "Unknown")+(savedManual ? " — User confirmed" : " — Sony reported"))
                     LabeledContent("Connection",value:savedManual ? "Direct IP" : "Sony discovery")
                     Button("Clear selection",role:.destructive){clearSelection();message=""}.disabled(blocked)
                 }
@@ -115,13 +137,14 @@ import GarlicCore
                         HStack {
                             VStack(alignment:.leading){
                                 Label("Compatible PS5 worker",systemImage:"checkmark.circle")
-                                Text((privacyMode ? "Hidden" : ip)+" · Firmware confirmation required").garlicFont(.caption).foregroundStyle(.secondary)
+                                Text(workerFirmwareLabel(for:ip)).garlicFont(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            if savedIP==ip && savedManual{Image(systemName:"checkmark")}
+                            if confirmedFirmware(for:ip) != nil{Image(systemName:"checkmark")}
                         }
                     }.disabled(blocked)
                 }
+                if !running,let ready=readyCheck {DiagnosticCheckRow(check:ready)}
                 ForEach(discoveryRows){check in DiagnosticCheckRow(check:check)}
                 Text("Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.").garlicFont(.caption).foregroundStyle(.secondary)
                 Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -130,6 +153,7 @@ import GarlicCore
                 Text("Read-only port checks. Running diagnostics does not deploy the helper, even with automatic deployment enabled.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
                 Button("Run all JB diagnostics"){test()}.disabled(inspectionBlocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
+                if !running,let ready=readyCheck {DiagnosticCheckRow(check:ready)}
                 if listenerOnly {
                     Label("Payload listener reachable — local worker not verified",systemImage:"exclamationmark.triangle").foregroundStyle(Color.orange)
                     Text("The ELF listener accepts TCP connections, but the expected local worker has not responded. The GarlicSaves server worker is not a substitute for the bundled local helper.").garlicFont(.subheadline)
@@ -174,7 +198,7 @@ import GarlicCore
                 Stepper("Payload port: \(String(loaderPort))",value:$loaderPort,in:1...65535).disabled(blocked)
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(blocked)
                 Button("Start local helper"){confirmStart=true}.disabled(blocked || model.localConfig==nil)
-                Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(blocked || model.localConfig==nil)
+                Button("Stop local helper",role:.destructive){invalidatePortChecks();model.stopLocalHelper()}.disabled(blocked || model.localConfig==nil)
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
             }
@@ -191,15 +215,15 @@ import GarlicCore
             Button("Cancel",role:.cancel){}
         } message:{Text("Use only your own jailbroken PS5. The IP and firmware are user supplied, not verified by Sony discovery. No payload is sent during this check.")}
         .confirmationDialog("Start the bundled local helper?",isPresented:$confirmStart,titleVisibility:.visible){
-            Button("Start local helper"){model.startLocalHelper()}
+            Button("Start local helper"){invalidatePortChecks();model.startLocalHelper()}
             Button("Cancel",role:.cancel){}
         }message:{Text("Confirm the selected IP belongs to your own jailbroken PS5. If the compatible worker is not listening and automatic deployment is enabled, the app sends its bundled local helper to the configured ELF listener. No save data is sent.")}
         .onChange(of:savedIP){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedHostID){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedFirmware){_,_ in model.localConfigurationChanged()}
-        .onChange(of:limit){_,_ in model.localConfigurationChanged()}
+        .onChange(of:limit){_,_ in invalidatePortChecks();model.localConfigurationChanged()}
         .onChange(of:savedManual){_,_ in model.localConfigurationChanged()}
-        .onChange(of:loaderPort){_,_ in checks=[];detailedChecks=[];checkedAt=nil;model.localConfigurationChanged()}
+        .onChange(of:loaderPort){_,_ in invalidatePortChecks();model.localConfigurationChanged()}
     }
     private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;testedIP="";workerAddresses=[];results=[];discoveryRows=[]}
     private func scan(){
@@ -231,6 +255,12 @@ import GarlicCore
                 }catch{
                     rows.append(.init(title:"Compatible worker discovery",state:"Fail",detail:PrivacyText.redact(error.localizedDescription)))
                 }
+                if !workers.isEmpty {
+                    rows=rows.map{row in
+                        guard row.title=="Sony discovery",row.state=="Warning" else{return row}
+                        return .init(title:row.title,state:"Info",detail:"No usable Sony reply; compatible worker discovery succeeded. Sony discovery is optional for a confirmed direct-IP connection.")
+                    }
+                }
                 return (sony,workers,rows)
             }.value
             results=result.0;workerAddresses=result.1;discoveryRows=result.2
@@ -251,8 +281,9 @@ import GarlicCore
                     "Checked: "+(checkedAt?.formatted(date:.abbreviated,time:.standard) ?? "Not run"),
                     "No payload sent during these port checks. TCP reachability is not proof of jailbreak support."]
         let startup=(TesterDiagnosticsStore.shared.groups["Local helper startup"] ?? []).map{"\($0.title): \($0.state) — "+$0.detail}
+        let readiness=readyCheck.map{["\($0.title): \($0.state) — "+$0.detail]} ?? []
         let advice=checks.isEmpty ? [] : ["Next step: "+TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)]
-        return (header + startup + advice + discoveryRows.map{"\($0.title): \($0.state) — "+$0.detail} + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
+        return (header + readiness + startup + advice + discoveryRows.map{"\($0.title): \($0.state) — "+$0.detail} + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
           checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+(privacyMode ? ($0.passed ? "Reachable" : "Not verified") : $0.detail)}).joined(separator:"\n")
     }
     private func direct(){
@@ -311,14 +342,18 @@ import GarlicCore
                     }else{rows.append(.init(title:"Sony UDP discovery",state:"Warning",detail:"No response; direct IP can still work."))}
                 }catch{rows.append(.init(title:"Sony UDP discovery",state:"Warning",detail:"Discovery failed; check Local Network permission."))}
                 let ports=(try? LocalJBSession.diagnostics(ip:ip,loaderPort:port)) ?? []
+                if ports.contains(where:{$0.service=="Local worker" && $0.passed}) {
+                    rows=rows.map{row in
+                        guard row.title=="Sony UDP discovery",row.state=="Warning" else{return row}
+                        return .init(title:row.title,state:"Info",detail:"No usable Sony reply; compatible local worker responded. Sony discovery is optional in direct-IP mode.")
+                    }
+                }
                 let network=sonyReply || ports.contains{$0.passed}
                 rows.append(.init(title:"Local Network access / reachability",state:network ? "Pass" : "Warning",detail:network ? "At least one PS5 service responded." : "No verified response. Check iOS Local Network permission, IP, PS5 state and router isolation. Permission itself cannot be read directly."))
                 if ports.isEmpty{rows.append(.init(title:"Worker port checks",state:"Not tested",detail:"Network prerequisites changed or connection checks could not start."))}
                 return (rows,ports)
             }.value
             detailedChecks=result.0;checks=result.1;testedIP=ip
-            let rows=detailedChecks + checks.map{DiagnosticCheck(title:"\($0.service) TCP \($0.port)",state:$0.passed ? "Pass" : "Warning",detail:$0.detail)}
-            TesterDiagnosticsStore.shared.capture("Local JB",rows:rows,started:started)
             do {
                 let worker=checks.contains{$0.service=="Local worker" && $0.passed}
                 let listener=checks.contains{$0.service=="Payload listener" && $0.passed}
@@ -329,6 +364,9 @@ import GarlicCore
                 else if listener {message=deploy ? "Payload listener reachable. Start local helper to verify compatibility." : "Payload listener reachable. Enable automatic deployment or start the compatible helper manually."}
                 else {message="No compatible worker or payload listener detected. Check the IP, local network access and PS5 listener."}
             }
+            var rows=detailedChecks + checks.map{DiagnosticCheck(title:"\($0.service) TCP \($0.port)",state:$0.passed ? "Pass" : "Warning",detail:$0.detail)}
+            if let ready=readyCheck {rows.insert(ready,at:0)}
+            TesterDiagnosticsStore.shared.capture("Local JB",rows:rows,started:started)
         }
     }
 }
