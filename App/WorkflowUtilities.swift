@@ -165,7 +165,16 @@ struct ReportLine: Codable, Identifiable {
                 if model.congestionLocksFast {
                     Label(LocalizedStringKey(model.loadAvailable ? "Server busy · Standard required" : "Server load unavailable · Standard required"),systemImage:"lock.fill")
                         .font(.caption).foregroundStyle(.orange)
-                    Text("Fast mode returns automatically when server load is normal. Verified priority accounts are exempt.").font(.caption).foregroundStyle(.secondary)
+                    Text("Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt.").font(.caption).foregroundStyle(.secondary)
+                }
+                if !model.useLocalWorker && updates.developerUpdatesEnabled {
+                    if updates.canOverrideFast {
+                        Label("Developer Fast override available",systemImage:"checkmark.shield").font(.caption).foregroundStyle(.green)
+                    } else if updates.checkingReadAccess {
+                        ProgressView("Verifying GitHub read access…").font(.caption)
+                    } else {
+                        Text("A verified GitHub read token is required for the developer override.").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if model.manualProcessingMode != nil {
                     Button("Use account default"){model.resetProcessingMode()}.disabled(model.busy)

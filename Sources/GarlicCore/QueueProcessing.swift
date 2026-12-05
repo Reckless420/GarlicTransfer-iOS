@@ -15,8 +15,8 @@ public enum ServerLoadPolicy {
         let ratio=Double(queued)/Double(workers)
         return previouslyCongested ? ratio>0.25 : ratio>=0.50
     }
-    public static func allowsFast(priority:Bool,congested:Bool,statsAvailable:Bool)->Bool {
-        priority || (statsAvailable && !congested)
+    public static func allowsFast(priority:Bool,congested:Bool,statsAvailable:Bool,developerOverride:Bool=false)->Bool {
+        priority || developerOverride || (statsAvailable && !congested)
     }
     public static func fresh(timestamp:Date,now:Date)->Bool {
         let age=now.timeIntervalSince(timestamp)

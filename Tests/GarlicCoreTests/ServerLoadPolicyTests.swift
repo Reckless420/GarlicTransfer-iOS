@@ -15,6 +15,9 @@ final class ServerLoadPolicyTests:XCTestCase {
         XCTAssertFalse(ServerLoadPolicy.allowsFast(priority:false,congested:false,statsAvailable:false))
         XCTAssertTrue(ServerLoadPolicy.allowsFast(priority:true,congested:true,statsAvailable:false))
         XCTAssertTrue(ServerLoadPolicy.allowsFast(priority:false,congested:false,statsAvailable:true))
+        XCTAssertTrue(ServerLoadPolicy.allowsFast(priority:false,congested:true,statsAvailable:true,developerOverride:true))
+        XCTAssertTrue(ServerLoadPolicy.allowsFast(priority:false,congested:true,statsAvailable:false,developerOverride:true))
+        XCTAssertFalse(ServerLoadPolicy.allowsFast(priority:false,congested:true,statsAvailable:true,developerOverride:false))
     }
     func testFreshnessAndDrainingExistingJobs() {
         let now=Date(timeIntervalSince1970:10000)

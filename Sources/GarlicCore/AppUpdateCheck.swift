@@ -322,6 +322,28 @@ public enum ActionsUpdateCheck {
             throw WorkerError.invalid(AppUpdateCheck.failureMessage(status:http.statusCode,stage:stage,rateRemaining:http.value(forHTTPHeaderField:"X-RateLimit-Remaining"),retryAfter:http.value(forHTTPHeaderField:"Retry-After")))
         }
     }
+    /// Authenticate the token and verify Actions read access, without dispatching.
+    public static func verifyReadAccess(token:String)async throws {
+        guard !token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else {
+            throw WorkerError.invalid("Add a valid GitHub token.")
+        }
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        var identity=apiRequest("actions/artifacts?per_page=1",token:token)
+        identity.url=URL(string:"https://api.github.com/user")!
+        let (user,response)=try await s.data(for:identity)
+        try check(response,stage:"GitHub token verification")
+        struct Identity:Decodable {let id:Int64}
+        guard user.count<=65536,try JSONDecoder().decode(Identity.self,from:user).id>0 else {
+            throw WorkerError.invalid("GitHub token could not be verified.")
+        }
+        let (data,access)=try await s.data(for:apiRequest("actions/artifacts?per_page=1",token:token))
+        try check(access,stage:"Actions read access")
+        struct ReadResponse:Decodable {let total_count:Int}
+        guard data.count<=1024*1024,try JSONDecoder().decode(ReadResponse.self,from:data).total_count>=0 else {
+            throw WorkerError.invalid("Actions read access could not be verified.")
+        }
+    }
     public static func latest(token:String)async throws->AvailableAppBuild? {
         let s=session()
         defer{s.invalidateAndCancel()}

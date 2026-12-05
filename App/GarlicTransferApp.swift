@@ -534,7 +534,7 @@ struct Item: Codable, Identifiable {
     var congestionLocksFast:Bool {
         guard usesOfficialLoadPolicy else{return false}
         let store=GarlicStatsStore.shared
-        return !ServerLoadPolicy.allowsFast(priority:hasVerifiedPriority,congested:store.congested,statsAvailable:store.loadAvailable())
+        return !ServerLoadPolicy.allowsFast(priority:hasVerifiedPriority,congested:store.congested,statsAvailable:store.loadAvailable(),developerOverride:UpdateMonitor.shared.canOverrideFast)
     }
     var processingMode:QueueProcessingMode {
         if congestionLocksFast || useLocalWorker {return .standard}
@@ -543,6 +543,7 @@ struct Item: Codable, Identifiable {
     func refreshProcessingLoad()async {
         guard usesOfficialLoadPolicy else{return}
         let store=GarlicStatsStore.shared
+        await UpdateMonitor.shared.refreshReadAccess()
         await store.refresh()
         loadCongested=store.congested
         loadAvailable=store.loadAvailable()
@@ -1848,7 +1849,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
 @MainActor private struct ContentView: View {
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model: Model
-    @StateObject private var updates=UpdateMonitor()
+    @ObservedObject private var updates=UpdateMonitor.shared
     @State private var tab: MobileTab = .home
     private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,support}
     @State private var settingsPath:[SettingsPage]=[]
@@ -1927,6 +1928,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if phase == .active {
                 model.publishExistingFiles()
                 updates.checkOnStartup()
+                Task{await updates.refreshReadAccess()}
             }
         }
         .sheet(item:$accountEditor) { draft in AccountEditorView(draft:draft,model:model) }

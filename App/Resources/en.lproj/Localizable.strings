@@ -649,3 +649,8 @@
 "Fast mode returns automatically when server load is normal. Verified priority accounts are exempt." = "Fast mode returns automatically when server load is normal. Verified priority accounts are exempt.";
 "Server busy or load unavailable, Standard mode required." = "Server busy or load unavailable, Standard mode required.";
 "Server load normal, preferred processing mode restored." = "Server load normal, preferred processing mode restored.";
+
+"Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt." = "Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt.";
+"Developer Fast override available" = "Developer Fast override available";
+"Verifying GitHub read access…" = "Verifying GitHub read access…";
+"A verified GitHub read token is required for the developer override." = "A verified GitHub read token is required for the developer override.";

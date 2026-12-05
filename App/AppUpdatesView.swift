@@ -43,6 +43,7 @@ private enum UpdateTokenStore {
     }
 }
 @MainActor final class UpdateMonitor:ObservableObject {
+    static let shared=UpdateMonitor()
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private(set) var useActions=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled") && UserDefaults.standard.bool(forKey:"updateUseActions") && UpdateTokenStore.load() != nil
@@ -62,16 +63,60 @@ private enum UpdateTokenStore {
         developerUpdatesEnabled=true
         UserDefaults.standard.set(true,forKey:"developerUpdatesEnabled")
         refreshPublishingAccess()
+        Task{await refreshReadAccess()}
     }
     func hideDeveloperUpdates() {
         guard !busy else{return}
         developerUpdatesEnabled=false
+        resetReadAccess()
         supporterPreviewEnabled=false
         supporterPreviewPlan = .monthly
         supporterPreviewDays=18
         resetPublishingAccess()
         UserDefaults.standard.set(false,forKey:"developerUpdatesEnabled")
         if useActions {setActions(false)}
+    }
+    @Published private(set) var checkingReadAccess=false
+    @Published private(set) var readAccessVerified=false
+    private var readFingerprint:Data?
+    private var readCheckedAt:TimeInterval?
+    private var readGeneration=0
+    private var readTask:Task<Void,Never>?
+    var canOverrideFast:Bool {
+        guard developerUpdatesEnabled,readAccessVerified,
+              let checked=readCheckedAt,ProcessInfo.processInfo.systemUptime-checked<300,
+              let token=UpdateTokenStore.load(),!token.isEmpty else{return false}
+        return readFingerprint==Data(SHA256.hash(data:Data(token.utf8)))
+    }
+    private func resetReadAccess() {
+        readGeneration+=1;readTask?.cancel();readTask=nil
+        readFingerprint=nil;readCheckedAt=nil
+        checkingReadAccess=false;readAccessVerified=false
+    }
+    func refreshReadAccess()async {
+        guard developerUpdatesEnabled,let token=UpdateTokenStore.load(),!token.isEmpty else {
+            if readFingerprint != nil || checkingReadAccess || readAccessVerified {resetReadAccess()}
+            return
+        }
+        let fingerprint=Data(SHA256.hash(data:Data(token.utf8)))
+        if readFingerprint != fingerprint {resetReadAccess()}
+        if let task=readTask {await task.value;return}
+        if let checked=readCheckedAt,ProcessInfo.processInfo.systemUptime-checked<(readAccessVerified ? 300 : 60){return}
+        resetReadAccess()
+        readFingerprint=fingerprint;checkingReadAccess=true
+        let generation=readGeneration
+        let task=Task { [weak self] in
+            var verified=false
+            do {try await ActionsUpdateCheck.verifyReadAccess(token:token);verified=true}
+            catch {}
+            guard let self,!Task.isCancelled,self.readGeneration==generation else{return}
+            defer{self.checkingReadAccess=false;self.readTask=nil}
+            guard self.developerUpdatesEnabled,UpdateTokenStore.load()==token else{return}
+            self.readCheckedAt=ProcessInfo.processInfo.systemUptime
+            self.readAccessVerified=verified
+        }
+        readTask=task
+        await task.value
     }
     @Published private(set) var tokenMessage=""
     @Published private(set) var canPublish=false
@@ -160,6 +205,8 @@ private enum UpdateTokenStore {
         guard !value.isEmpty,value.utf8.count<=512,value.utf8.allSatisfy({(33...126).contains($0)}) else{tokenMessage="Enter a valid GitHub token.";return false}
         do {
             try UpdateTokenStore.save(value)
+            resetReadAccess()
+            Task{await refreshReadAccess()}
             hasLegacyToken=true;tokenMessage="GitHub token saved."
             try? UpdateTokenStore.remove(publishing:true)
             publishMessage=""
@@ -199,6 +246,7 @@ private enum UpdateTokenStore {
         guard !busy else{return}
         do {
             try UpdateTokenStore.remove()
+            resetReadAccess()
             hasLegacyToken=false
             resetPublishingAccess()
             try? UpdateTokenStore.remove(publishing:true)

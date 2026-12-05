@@ -649,3 +649,8 @@
 "Fast mode returns automatically when server load is normal. Verified priority accounts are exempt." = "Le mode rapide revient automatiquement lorsque la charge du serveur est normale. Les comptes prioritaires vérifiés sont exemptés.";
 "Server busy or load unavailable, Standard mode required." = "Serveur occupé ou charge indisponible. Mode standard requis.";
 "Server load normal, preferred processing mode restored." = "Charge du serveur normale. Mode préféré restauré.";
+
+"Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt." = "Le mode rapide revient lorsque la charge est normale. Les comptes prioritaires et les jetons développeur vérifiés sont exemptés.";
+"Developer Fast override available" = "Dérogation développeur au mode rapide disponible";
+"Verifying GitHub read access…" = "Vérification de l’accès en lecture GitHub…";
+"A verified GitHub read token is required for the developer override." = "Un jeton de lecture GitHub vérifié est requis pour la dérogation développeur.";

@@ -649,3 +649,8 @@
 "Fast mode returns automatically when server load is normal. Verified priority accounts are exempt." = "服务器负载恢复正常后自动恢复快速模式。已验证的优先账号不受此限制。";
 "Server busy or load unavailable, Standard mode required." = "服务器繁忙或负载未知，必须使用标准模式。";
 "Server load normal, preferred processing mode restored." = "服务器负载正常，已恢复首选处理模式。";
+
+"Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt." = "服务器负载正常后恢复快速模式。已验证的优先账号和开发者令牌不受限制。";
+"Developer Fast override available" = "开发者快速模式覆盖可用";
+"Verifying GitHub read access…" = "正在验证 GitHub 读取权限…";
+"A verified GitHub read token is required for the developer override." = "开发者覆盖需要经过验证的 GitHub 读取令牌。";
