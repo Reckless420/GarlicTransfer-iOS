@@ -47,6 +47,8 @@ jobs:
           fi
       - name: Audit localization resources
         run: python3 Scripts/AuditLocalization.py
+      - name: Test IPA validation and source generation
+        run: python3 -m unittest discover -s Scripts -p 'test_IPADistribution.py'
       - name: Swift core tests
         run: swift test
       - name: Bundle pinned local PS5 helper
@@ -124,14 +126,36 @@ jobs:
           [[ "$number" == "$GARLIC_BUILD_NUMBER" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == "$number" ]]
           artifact="GarlicTransfer-iOS-${version}"
+          if [[ -n "$(find Payload -type l -print)" ]]; then
+            echo "::error::Application contains symbolic links before packaging"
+            exit 1
+          fi
           /usr/bin/zip -qry "${artifact}.ipa" Payload
           unzip -t "${artifact}.ipa"
           if unzip -Z1 "${artifact}.ipa" | grep -Ei '[.](db|sqlite|sqlite3|p12|mobileprovision|pem|key)$'; then
             echo "::error::Unexpected private data or credential file in IPA"
             exit 1
           fi
+          python3 Scripts/IPADistribution.py "${artifact}.ipa" --version "$version" --build "$number"
           echo "artifact=${artifact}" >> "$GITHUB_OUTPUT"
           echo "build_number=${number}" >> "$GITHUB_OUTPUT"
+      - name: Generate stable AltStore and SideStore source
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_type == 'stable'
+        env:
+          ARTIFACT: ${{ steps.package.outputs.artifact }}
+          BUILD_NUMBER: ${{ steps.package.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          python3 Scripts/IPADistribution.py "$ARTIFACT.ipa" --version "${ARTIFACT#GarlicTransfer-iOS-}" --build "$BUILD_NUMBER" \
+            --source-output altstore-source.json --app-dir Payload/GarlicTransferIOS.app \
+            --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA"
+      - name: Upload stable signing-app source
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_type == 'stable'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: altstore-source
+          path: altstore-source.json
+          if-no-files-found: error
       - name: Upload development IPA
         id: upload_ipa
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -174,6 +198,12 @@ jobs:
         with:
           name: ${{ needs.build.outputs.artifact }}
           path: ipa
+      - name: Download stable signing-app source
+        if: inputs.release_type == 'stable'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: altstore-source
+          path: source
       - name: Publish ad-hoc signed IPA release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -216,6 +246,26 @@ jobs:
               exit 1
               ;;
           esac
+          extra_assets=()
+          if [[ "$RELEASE_TYPE" == "stable" ]]; then
+            python3 - "$asset" "$version" "$BUILD_NUMBER" "$GH_REPO" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          ipa, version, build, repo = sys.argv[1:]
+          path = Path(ipa)
+          app, = json.loads(Path("source/altstore-source.json").read_text())["apps"]
+          entry, = app["versions"]
+          expected = {
+              "version": version, "buildVersion": build,
+              "downloadURL": f"https://github.com/{repo}/releases/download/v{version}/{path.name}",
+              "size": path.stat().st_size,
+              "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+          }
+          if app["bundleIdentifier"] != "dev.garlictransfer.ios" or any(entry.get(k) != v for k, v in expected.items()):
+              raise SystemExit("::error::Signing-app source does not match release IPA")
+          PY
+            extra_assets+=(source/altstore-source.json)
+          fi
           # Ref creation is atomic: an existing tag is never reused or moved.
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release $tag already exists. Bump the version for another stable release."
@@ -223,5 +273,5 @@ jobs:
           fi
           gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           # Keep updater metadata on the checksum asset, separate from editable notes.
-          gh release create "$tag" "$asset" "$asset.sha256#SHA-256 checksum (build $BUILD_NUMBER, run $GITHUB_RUN_ID)" --verify-tag --draft --prerelease="$pre" --latest=false --title "$title" --notes "$note Back up saves before transfer. Corresponding source: https://github.com/${GH_REPO}/tree/${GITHUB_SHA}. Actions run: ${GITHUB_RUN_ID}."
+          gh release create "$tag" "$asset" "$asset.sha256#SHA-256 checksum (build $BUILD_NUMBER, run $GITHUB_RUN_ID)" "${extra_assets[@]}" --verify-tag --draft --prerelease="$pre" --latest=false --title "$title" --notes "$note Back up saves before transfer. Corresponding source: https://github.com/${GH_REPO}/tree/${GITHUB_SHA}. Actions run: ${GITHUB_RUN_ID}."
           gh release edit "$tag" --draft=false --prerelease="$pre" --latest="$latest"

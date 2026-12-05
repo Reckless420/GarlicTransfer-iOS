@@ -42,6 +42,14 @@ CI compiles the device app, ad-hoc signs its executable and nested code, verifie
 
 Sign and install the IPA using your preferred trusted sideloading method. Preserve the existing app data container when updating. Public release updates work without a GitHub token. Installation through signing apps remains subject to device compatibility.
 
+### SideStore / AltStore Classic source (experimental)
+
+Starting with the next stable release built by the updated workflow, add this source URL in a compatible signing app:
+
+`https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest/download/altstore-source.json`
+
+The source is generated from the packaged IPA's version, build number, minimum iOS version, size, checksum and permissions. It lists stable releases only. The in-app updater and direct IPA downloads remain available. Source-based installation and updates require device testing. The URL will not work until a stable release containing the source is published.
+
 ## Configuration
 
 Open **Settings → Oracle** to select the processing backend:
