@@ -2693,35 +2693,100 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         let date:Date?
         let entries:[Item]
     }
-    private func resultDateGroups(_ entries:[Item])->[ResultDateGroup] {
-        let calendar=Calendar.current
+    private struct ResultOwnerGroup:Identifiable {
+        let id:String
+        let name:String
+        let entries:[Item]
+    }
+    private func resultOwnerGroups(_ entries:[Item])->[ResultOwnerGroup] {
+        let originals=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let accounts=model.psnAccounts.accounts
+        func accountID(_ item:Item)->String? {
+            guard let id=item.ownerID?.lowercased(),AccountID.valid(id),id != "0000000000000000" else{return nil}
+            return id
+        }
         let grouped=Dictionary(grouping:entries){item -> String in
-            guard let date=item.completedAt ?? localDate(model.resultURL(item)) else{return "unknown"}
-            return String(calendar.startOfDay(for:date).timeIntervalSinceReferenceDate)
+            let original=item.sourceResultID.flatMap{originals[$0]}
+            if let original {
+                return "console:"+original.owner.lowercased()+":"+(accountID(item) ?? "unverified")
+            }
+            if let account=accountID(item) {return "account:"+account}
+            // Never combine unrelated saves whose owner is unknown.
+            return "unknown:"+item.id.uuidString
         }
         return grouped.map{id,items in
-            ResultDateGroup(id:id,date:Double(id).map{Date(timeIntervalSinceReferenceDate:$0)},entries:items)
-        }.sorted{($0.date ?? .distantPast)>($1.date ?? .distantPast)}
+            let sources=items.compactMap{$0.sourceResultID.flatMap{originals[$0]}}
+            let original=sources.first(where:{$0.ownerName?.isEmpty==false}) ?? sources.first
+            let account=items.compactMap{accountID($0)}.first
+            let saved=account.flatMap{value in accounts.first(where:{$0.accountID.lowercased()==value})}
+            let name=original?.displayOwner ?? saved?.name ?? account ?? model.localized("Unknown user")
+            return ResultOwnerGroup(id:id,name:name,entries:items)
+        }.sorted{lhs,rhs in
+            let order=lhs.name.localizedStandardCompare(rhs.name)
+            return order == .orderedSame ? lhs.id<rhs.id : order == .orderedAscending
+        }
     }
-    private func resultDateKey(_ game:String,_ date:String)->String {"result:decrypt:"+game+":date:"+date}
+    private func resultDateGroups(_ entries:[Item])->[ResultDateGroup] {
+        let originals=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let grouped=Dictionary(grouping:entries){item -> String in
+            let original=item.sourceResultID.flatMap{originals[$0]}
+            let selection=original.map{file in
+                file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
+            }
+            // Keep a decryption queue's related results together, but never
+            // mix different original download selections from the same day.
+            if let batch=item.batchID {return batch.uuidString+":"+(selection ?? "imported")}
+            return selection ?? item.id.uuidString
+        }
+        return grouped.map{id,items in
+            let date=items.compactMap{$0.completedAt ?? localDate(model.resultURL($0))}.min()
+            return ResultDateGroup(id:id,date:date,entries:items)
+        }.sorted{lhs,rhs in
+            let a=lhs.date ?? .distantPast,b=rhs.date ?? .distantPast
+            return a==b ? lhs.id<rhs.id : a>b
+        }
+    }
+    private func resultOwnerKey(_ game:String,_ owner:String)->String {"result:decrypt:"+game+":owner:"+owner}
+    private func resultDateKey(_ game:String,_ owner:String,_ date:String)->String {resultOwnerKey(game,owner)+":date:"+date}
+    private func resultExpansionKeys(_ game:String,entries:[Item])->[String] {
+        resultOwnerGroups(entries).flatMap{owner in
+            [resultOwnerKey(game,owner.id)]+resultDateGroups(owner.entries).map{resultDateKey(game,owner.id,$0.id)}
+        }
+    }
     @ViewBuilder private func datedDecryptedRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
         let visible=Set(group.entries.map(\.id))
-        ForEach(resultDateGroups(all)){day in
-            let matching=day.entries.filter{visible.contains($0.id)}
+        let owners=resultOwnerGroups(all)
+        ForEach(Array(owners.enumerated()),id:\.element.id){index,owner in
+            if owner.entries.contains(where:{visible.contains($0.id)}) {
+                DisclosureGroup(isExpanded:groupExpansion(resultOwnerKey(group.id,owner.id))) {
+                    decryptedOwnerDates(game:group,owner:owner,visible:visible)
+                } label:{
+                    VStack(alignment:.leading,spacing:3) {
+                        if privacyMode {Text("User \(index+1)").font(.subheadline.weight(.semibold))}
+                        else {Text(owner.name).font(.subheadline.weight(.semibold))}
+                        (owner.entries.count==1 ? Text("1 save") : Text("\(owner.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+    @ViewBuilder private func decryptedOwnerDates(game:SaveGameGroup<Item>,owner:ResultOwnerGroup,visible:Set<UUID>)->some View {
+        ForEach(resultDateGroups(owner.entries)){session in
+            let matching=session.entries.filter{visible.contains($0.id)}
             if !matching.isEmpty {
-                let ids=Set(day.entries.map(\.id))
-                DisclosureGroup(isExpanded:groupExpansion(resultDateKey(group.id,day.id))) {
+                let ids=Set(session.entries.map(\.id))
+                DisclosureGroup(isExpanded:groupExpansion(resultDateKey(game.id,owner.id,session.id))) {
                     Button("Queue all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
                         .buttonStyle(.borderless).disabled(model.busy)
-                    Button {model.exportDatedWorkspaces(day.entries.map(\.id),name:group.title+" - "+(day.date?.formatted(date:.abbreviated,time:.omitted) ?? "Unknown date"))} label:{
+                    Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
                         Label("Export all",systemImage:"square.and.arrow.up.on.square")
                     }.buttonStyle(.borderless).disabled(model.busy || model.publishingFiles)
                     ForEach(matching){item in completedSaveRow(item)}
                 } label:{
                     VStack(alignment:.leading,spacing:3) {
-                        if let date=day.date {Text(date.formatted(date:.abbreviated,time:.omitted)).font(.subheadline.weight(.semibold))}
-                        else {Text("Download date unavailable").font(.subheadline.weight(.semibold))}
-                        (day.entries.count==1 ? Text("1 save") : Text("\(day.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
+                        if let date=session.date {Text(date.formatted(date:.abbreviated,time:.standard)).font(.subheadline.weight(.semibold))}
+                        else {Text("Decryption date unavailable").font(.subheadline.weight(.semibold))}
+                        (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -2736,7 +2801,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         let all=Dictionary(uniqueKeysWithValues:resultGameGroups(search:"").map{($0.id,$0.entries)})
         if !groups.isEmpty {groupControls(groups.flatMap{group in
-            [prefix+group.id]+(model.operation == .decrypt ? resultDateGroups(all[group.id] ?? group.entries).map{resultDateKey(group.id,$0.id)} : [])
+            [prefix+group.id]+(model.operation == .decrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : [])
         })}
         ForEach(groups){group in
             DisclosureGroup(isExpanded:groupExpansion(prefix+group.id)) {
