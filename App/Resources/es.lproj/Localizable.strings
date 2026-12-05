@@ -719,3 +719,19 @@
 "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "Las imágenes cifradas se reasignan sin reconstruir su espacio de trabajo. La reasignación por lotes puede combinar imágenes compatibles. Los archivos existentes no cambian.";
 "Queue all from download (%lld)" = "Poner en cola toda la descarga (%lld)";
 "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "El acento controla los iconos, enlaces y selecciones. El color de los botones controla los botones de acción. El color de las tarjetas controla los paneles y filas. Exporta la paleta como un ZIP de apariencia.";
+
+// Save operation terminology
+"Encrypt decrypted saves for the selected account." = "Cifra las partidas descifradas para la cuenta seleccionada.";
+"Resign encrypted saves without decrypting them first. For decrypted saves, use Encrypt." = "Reasigna partidas cifradas sin descifrarlas primero. Para partidas descifradas, usa Cifrar.";
+"Share Save ZIP" = "Compartir ZIP de partida";
+"Decrypted save" = "Partida descifrada";
+"Select decrypted saves to encrypt for the target account." = "Selecciona las partidas descifradas para cifrarlas para la cuenta de destino.";
+"Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." = "Cada partida seleccionada se reconstruye desde su carpeta actual en Archivos. Mantenla en su ubicación original. Las copias privadas existentes no cambian.";
+"Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged." = "Las partidas cifradas se reasignan sin reconstruirlas. La reasignación por lotes puede combinar partidas compatibles. Los archivos existentes no cambian.";
+"Creating save ZIP…" = "Creando ZIP de partidas…";
+"Save export cancelled." = "Exportación de partidas cancelada.";
+"Save export failed: {0}" = "Error al exportar partidas: {0}";
+"Cannot import saves while work is active or the queue is unavailable." = "No se pueden importar partidas mientras haya trabajo activo o la cola no esté disponible.";
+"Preparing selected saves…" = "Preparando partidas seleccionadas…";
+"Queued {0} save slot(s) from the selected folder." = "Se añadieron {0} ranuras de guardado de la carpeta seleccionada a la cola.";
+"Encrypt decrypted saves" = "Cifrar partidas descifradas";

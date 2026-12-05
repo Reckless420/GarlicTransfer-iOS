@@ -719,3 +719,19 @@
 "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "Les images chiffrées sont resignées sans reconstruire leur espace de travail. La resignature par lots peut combiner les images compatibles. Les fichiers existants restent inchangés.";
 "Queue all from download (%lld)" = "Mettre toute la sélection téléchargée en file (%lld)";
 "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "La couleur d’accent contrôle les icônes, liens et sélections. La couleur des boutons contrôle les boutons d’action. La couleur des cartes contrôle les panneaux et lignes. Exportez la palette en ZIP.";
+
+// Save operation terminology
+"Encrypt decrypted saves for the selected account." = "Chiffrez les sauvegardes déchiffrées pour le compte sélectionné.";
+"Resign encrypted saves without decrypting them first. For decrypted saves, use Encrypt." = "Resignez les sauvegardes chiffrées sans les déchiffrer. Pour les sauvegardes déchiffrées, utilisez Chiffrer.";
+"Share Save ZIP" = "Partager le ZIP de sauvegarde";
+"Decrypted save" = "Sauvegarde déchiffrée";
+"Select decrypted saves to encrypt for the target account." = "Sélectionnez les sauvegardes déchiffrées à chiffrer pour le compte de destination.";
+"Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." = "Chaque sauvegarde sélectionnée est reconstruite depuis son dossier actuel dans Fichiers. Conservez-le à son emplacement d’origine. Les sauvegardes privées existantes restent inchangées.";
+"Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged." = "Les sauvegardes chiffrées sont resignées sans reconstruction. La resignature par lots peut combiner des sauvegardes compatibles. Les fichiers existants restent inchangés.";
+"Creating save ZIP…" = "Création du ZIP de sauvegarde…";
+"Save export cancelled." = "Export des sauvegardes annulé.";
+"Save export failed: {0}" = "Échec de l’export des sauvegardes : {0}";
+"Cannot import saves while work is active or the queue is unavailable." = "Impossible d’importer des sauvegardes pendant une opération ou si la file est indisponible.";
+"Preparing selected saves…" = "Préparation des sauvegardes sélectionnées…";
+"Queued {0} save slot(s) from the selected folder." = "{0} emplacement(s) de sauvegarde du dossier sélectionné ajouté(s) à la file.";
+"Encrypt decrypted saves" = "Chiffrer les sauvegardes déchiffrées";

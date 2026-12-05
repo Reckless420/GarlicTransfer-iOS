@@ -719,3 +719,19 @@
 "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "重签名加密镜像无需重建工作区。批量重签名可以合并兼容镜像。现有文件保持不变。";
 "Queue all from download (%lld)" = "将本次下载全部加入队列（%lld）";
 "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "主题强调色控制图标、链接和选中状态。按钮颜色控制操作按钮。卡片颜色控制面板和列表行。可将当前配色导出为皮肤 ZIP。";
+
+// Save operation terminology
+"Encrypt decrypted saves for the selected account." = "为所选账户加密已解密存档。";
+"Resign encrypted saves without decrypting them first. For decrypted saves, use Encrypt." = "无需先解密即可重签名加密存档。对于已解密存档，请使用加密功能。";
+"Share Save ZIP" = "分享存档 ZIP";
+"Decrypted save" = "已解密存档";
+"Select decrypted saves to encrypt for the target account." = "选择要为目标账户加密的已解密存档。";
+"Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." = "每个选中的存档都会从“文件”中的当前文件夹重新构建。请保留其原始位置。现有私有备份不会改变。";
+"Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged." = "重签名加密存档无需重建。批量重签名可以合并兼容存档。现有文件保持不变。";
+"Creating save ZIP…" = "正在创建存档 ZIP…";
+"Save export cancelled." = "已取消导出存档。";
+"Save export failed: {0}" = "存档导出失败：{0}";
+"Cannot import saves while work is active or the queue is unavailable." = "任务运行中或队列不可用时无法导入存档。";
+"Preparing selected saves…" = "正在准备所选存档…";
+"Queued {0} save slot(s) from the selected folder." = "已将所选文件夹中的 {0} 个存档槽加入队列。";
+"Encrypt decrypted saves" = "加密已解密存档";

@@ -719,3 +719,19 @@
 "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "As imagens criptografadas são reassinadas sem reconstruir a área de trabalho. A reassinatura em lote pode combinar imagens compatíveis. Os arquivos existentes permanecem inalterados.";
 "Queue all from download (%lld)" = "Enfileirar todo o download (%lld)";
 "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "O destaque controla ícones, links e seleções. A cor dos botões controla os botões de ação. A cor dos cartões controla painéis e linhas. Exporte a paleta como um ZIP de tema.";
+
+// Save operation terminology
+"Encrypt decrypted saves for the selected account." = "Criptografe os saves descriptografados para a conta selecionada.";
+"Resign encrypted saves without decrypting them first. For decrypted saves, use Encrypt." = "Reassine saves criptografados sem descriptografá-los primeiro. Para saves descriptografados, use Criptografar.";
+"Share Save ZIP" = "Compartilhar ZIP do save";
+"Decrypted save" = "Save descriptografado";
+"Select decrypted saves to encrypt for the target account." = "Selecione os saves descriptografados para criptografar para a conta de destino.";
+"Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." = "Cada save selecionado é reconstruído a partir da pasta atual em Arquivos. Mantenha-a no local original. Os backups privados existentes permanecem intactos.";
+"Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged." = "Os saves criptografados são reassinados sem reconstrução. A reassinatura em lote pode combinar saves compatíveis. Os arquivos existentes permanecem inalterados.";
+"Creating save ZIP…" = "Criando ZIP de saves…";
+"Save export cancelled." = "Exportação de saves cancelada.";
+"Save export failed: {0}" = "Falha ao exportar saves: {0}";
+"Cannot import saves while work is active or the queue is unavailable." = "Não é possível importar saves durante uma operação ou quando a fila está indisponível.";
+"Preparing selected saves…" = "Preparando saves selecionados…";
+"Queued {0} save slot(s) from the selected folder." = "{0} slot(s) de save da pasta selecionada adicionado(s) à fila.";
+"Encrypt decrypted saves" = "Criptografar saves descriptografados";
