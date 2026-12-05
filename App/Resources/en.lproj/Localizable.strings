@@ -696,3 +696,5 @@
 "Download date unavailable" = "Download date unavailable";
 "Queue all for this user (%lld)" = "Queue all for this user (%lld)";
 "User %lld" = "User %lld";
+"Unknown user" = "Unknown user";
+"Decryption date unavailable" = "Decryption date unavailable";
