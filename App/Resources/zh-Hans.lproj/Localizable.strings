@@ -1065,3 +1065,12 @@
 "The ELF listener accepts TCP connections, but the expected local worker has not responded. The GarlicSaves server worker is not a substitute for the bundled local helper." = "ELF 监听器接受 TCP 连接，但预期的本地 worker 未响应。GarlicSaves 服务器 worker 无法替代内置本地助手。";
 "Use theme accent for borders" = "边框使用主题强调色";
 "Worker configuration is separate from transfer pairing. Run JB diagnostics to verify the live connection." = "Worker 配置与传输配对相互独立。运行 JB 诊断以验证实时连接。";
+"Experimental helper v1.7.5" = "实验性辅助程序 v1.7.5";
+"Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version." = "关闭此选项将保留经过验证的辅助程序。更改此选项不会替换正在运行的工作程序。请停止当前辅助程序，然后重新启动以部署所选版本。";
+"Switch to GarlicSaves?" = "切换到 GarlicSaves？";
+"Switch and requeue interrupted saves" = "切换并将中断的存档重新加入队列";
+"Interrupted local saves will return to the pending queue. Original files and completed results are kept. Nothing is uploaded until you manually start the queue with GarlicSaves." = "中断的本地存档将返回待处理队列。原始文件和已完成的结果将保留。在您手动使用 GarlicSaves 启动队列之前，不会上传任何内容。";
+"JB Tester" = "JB 测试员";
+"The queue could not be opened. Check Diagnostics before switching." = "无法打开队列。请在切换前检查诊断。";
+"Resolve active or interrupted jobs before changing the Oracle backend." = "请先处理正在运行或已中断的任务，再切换 Oracle 后端。";
+"Confirm restarting interrupted local saves before switching." = "请先确认重新处理已中断的本地存档，再切换。";
