@@ -2489,7 +2489,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     DisclosureGroup(isExpanded:groupExpansion(downloadExpansionKey(group.id,session.id))) {
                         Button("Queue this download (\(count))") {model.queueDownloads(ids)}
                             .buttonStyle(.borderless).disabled(!model.canQueueDownloads || count==0)
-                        ForEach(visible){file in originalSaveRow(file)}
+                        ForEach(visible){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
                     } label:{
                         VStack(alignment:.leading,spacing:3) {
                             if session.id==sessions.first?.id {Text("Latest download").font(.caption.weight(.semibold)).foregroundStyle(accent)}
@@ -2505,7 +2505,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
             }
         } else {
-            ForEach(group.entries){file in originalSaveRow(file)}
+            ForEach(group.entries){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
         }
     }
     private var downloadedGameSection:some View {
@@ -2541,7 +2541,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         guard model.canManageSaves,!ids.isEmpty,ids.isSubset(of:model.deletableSaveIDs) else{return}
         saveDeletion=SaveDeletionRequest(ids:ids,groupTitle:title,scope:scope)
     }
-    private func originalSaveRow(_ file:DownloadedFile)->some View {
+    private func originalSaveRow(_ file:DownloadedFile,eligible:Bool)->some View {
     VStack(alignment:.leading,spacing:5) {
         Text(file.gameName).font(.headline)
         Text(privacyMode ? file.title : "\(file.title) · \(file.displayOwner)").font(.caption).foregroundStyle(.secondary)
@@ -2550,7 +2550,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         if let date=try? model.downloadedURL(file).resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
             Text(model.localized("Local file date")+": "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
         }
-        Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads || !model.queueableDownloads.contains(where:{$0.id==file.id}))
+        Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads || !eligible)
         ShareLink(item:model.downloadedURL(file)) {Label("Export original",systemImage:"square.and.arrow.up")}.buttonStyle(.borderless)
         Button(role:.destructive){saveDeletion=SaveDeletionRequest(ids:[file.id],groupTitle:nil,scope:nil)} label:{Label("Delete local save",systemImage:"trash")}.buttonStyle(.borderless).disabled(!model.canDeleteSave(file.id))
         let linked=model.linkedSaveIDs(file.id).count
