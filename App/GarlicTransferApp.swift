@@ -2186,7 +2186,16 @@ struct Item: Codable, Identifiable {
             let file=directory.appendingPathComponent(item.localPath)
             let started=Date()
             do{
-                let result=try await session.process(operation:op,account:item.account,file:file,targetTitle:item.targetTitleID,report:{[weak self] message in
+                var reuseOriginal:URL?
+                if op == .encrypt && UserDefaults.standard.bool(forKey:"localJBReuseOriginalCow") {
+                    guard item.targetTitleID==nil,let sourceID=item.sourceResultID,
+                          let source=items.first(where:{$0.id==sourceID && $0.operation == .decrypt && $0.phase=="done"}) else {
+                        throw WorkerError.invalid("Original CoW reuse requires Encrypt queued from a completed decrypt with its original encrypted input retained.")
+                    }
+                    reuseOriginal=directory.appendingPathComponent(source.localPath)
+                    recordLog("Local worker","Experimental original CoW reuse selected. Original image retained; only same-size game-file edits are supported.")
+                }
+                let result=try await session.process(operation:op,account:item.account,file:file,targetTitle:item.targetTitleID,reuseOriginal:reuseOriginal,report:{[weak self] message in
                     Task{@MainActor in self?.recordLog("Local worker",message)}
                 })
                 try await completeQueueItem(item.id,result:result,op:op,total:total)

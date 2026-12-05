@@ -14,6 +14,7 @@ import GarlicCore
     @AppStorage("localJBWorkerManual") private var savedManual=false
     @AppStorage("localJBWorkerReportedFirmware") private var savedReportedFirmware=""
     @AppStorage("localJBExperimentalHelper") private var experimentalHelper=true
+    @AppStorage("localJBReuseOriginalCow") private var reuseOriginalCow=false
     @State private var detectedFirmwares:[String:String]=[:]
     @State private var manualFirmware=""
     @State private var checks:[LocalJBPortResult]=[]
@@ -201,6 +202,8 @@ import GarlicCore
             Section("Local worker controls") {
                 if LocalJBSession.experimentalAvailable {
                     Toggle("Experimental helper v1.7.5",isOn:$experimentalHelper).disabled(blocked)
+                    Toggle("Experimental original CoW reuse",isOn:$reuseOriginalCow).disabled(blocked || !experimentalHelper)
+                    Text("For local encryption tests only. Requires a linked original encrypted save and matching workspace. Only same-size game-file edits are supported. Keep backups; hardware validation is pending.").garlicFont(.caption).foregroundStyle(.secondary)
                     Text("Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
 

@@ -58,7 +58,7 @@ final class LocalJBSession:@unchecked Sendable {
         let manifest=try JSONDecoder().decode(ExperimentalManifest.self,from:Data(contentsOf:manifestURL))
         let bytes=try Data(contentsOf:url)
         let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
-        guard manifest.version=="v1.7.5-local-ios1",bytes.count==manifest.bytes,(4096...2*1024*1024).contains(bytes.count),bytes.starts(with:[0x7f,0x45,0x4c,0x46]),hash==manifest.sha256 else{throw WorkerError.invalid("Experimental helper integrity check failed.")}
+        guard manifest.version=="v1.7.5-local-ios2",bytes.count==manifest.bytes,(4096...2*1024*1024).contains(bytes.count),bytes.starts(with:[0x7f,0x45,0x4c,0x46]),hash==manifest.sha256 else{throw WorkerError.invalid("Experimental helper integrity check failed.")}
         return bytes
     }
     private static func reportedFirmware(_ hello:[String:Any])->String? {
@@ -287,14 +287,23 @@ final class LocalJBSession:@unchecked Sendable {
             catch {throw WorkerError.invalid("Local transfer key derivation failed at "+stage+": "+error.localizedDescription)}
         }}
     }
-    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,report:@escaping @Sendable (String)->Void = {_ in})async throws->Data {
+    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,reuseOriginal:URL?=nil,report:@escaping @Sendable (String)->Void = {_ in})async throws->Data {
         try await background{[self] in try synchronized{
-            let input=try LocalWorkerArchive.input(file:file,operation:operation)
-            let params=try LocalWorkerArchive.parameters(operation:operation,account:account,targetTitle:targetTitle)
+            var originalInput:LocalWorkerArchive.OriginalReuseInput?
+            if let reuseOriginal {
+                guard configuration.experimental,operation == .encrypt,targetTitle==nil else{throw WorkerError.invalid("Original CoW reuse requires the experimental local helper and ordinary encryption.")}
+                originalInput=try LocalWorkerArchive.originalReuseInput(file:file,original:reuseOriginal)
+            }
+            let input=try originalInput?.archive ?? LocalWorkerArchive.input(file:file,operation:operation)
+            var params=try LocalWorkerArchive.parameters(operation:operation,account:account,targetTitle:targetTitle)
+            if originalInput != nil {params["reuse_original_cow"]=true}
             try verifyConsole()
             let deadline=Date().addingTimeInterval(3600)
             let (fd,hello)=try openWorker(deadline:deadline)
             defer{Darwin.close(fd)}
+            if originalInput != nil,!(hello["capabilities"] as? [String] ?? []).contains("original_cow_reuse"){
+                throw WorkerError.invalid("Running local helper lacks original CoW reuse. Stop the old helper and start the new experimental helper.")
+            }
             if targetTitle != nil,!(hello["capabilities"] as? [String] ?? []).contains("target_title_id"){throw WorkerError.invalid("The local helper does not support target title IDs.")}
             let id=UUID().uuidString.lowercased()
             try send(fd,["type":"job","id":id,"operation":operation.rawValue,"platform":"ps5","params":params],deadline:deadline)
@@ -321,6 +330,7 @@ final class LocalJBSession:@unchecked Sendable {
                     var data=Data();data.reserveCapacity(count)
                     while data.count<count {data.append(try NativePairing.read(fd,count:min(65536,count-data.count),deadline:deadline))}
                     guard data.starts(with:[80,75,3,4]) else{throw WorkerError.invalid("Local result is not a ZIP.")}
+                    try originalInput?.validateResult(data)
                     result=data
                     try send(fd,["type":"result_ok","job_id":id],deadline:deadline)
                 case "status":
