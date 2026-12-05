@@ -2264,7 +2264,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 settings.navigationDestination(for:SettingsPage.self){page in settingsDestination(page)}
             }.tabItem { Label("Settings",systemImage:"gearshape") }.badge(updates.updateAvailable ? 1 : 0).tag(MobileTab.settings)
         }
-        .tint(buttonColor)
+        .tint(accent)
         .onChange(of:tab){_,value in if value == .settings {Task{await model.refreshAccountStatus()}}}
         .environment(\.font,usesEBT ? Font.custom("Rajdhani-Regular",size:17,relativeTo:.body) : nil)
         .onChange(of:scenePhase,initial:true) { _, phase in
@@ -2328,6 +2328,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if model.operation != .decrypt && model.psnAccounts.selected==nil {accountFocused=true}
             }
         } message: {Text(model.localized(privacyMode ? "Import could not be completed. Turn off Privacy Mode to view details." : importAlert ?? ""))}
+        .environment(\.garlicScreenPalette,GarlicScreenPalette(card:usesCustomSurfaces ? surface : nil,background:skinListBackground,button:buttonColor))
     }
     private func openImport(_ mode:ImportMode) {
         guard !importing,filePickRequest==nil,localPickRequest==nil else{return}
@@ -2425,7 +2426,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                     Button { model.discover() } label: {
                         Label(LocalizedStringKey(model.searching ? "Searching…" : "Locate PS5"),systemImage:"magnifyingglass").frame(maxWidth:.infinity)
-                    }.buttonStyle(.borderedProminent).disabled(model.searching || model.pairing)
+                    }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(model.searching || model.pairing)
                     DisclosureGroup("Enter IP manually",isExpanded:$showManual) {
                         PrivacyTextField("192.168.x.x",text:$model.consoleIP).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
                         Button("Check address") { model.discover(manual:true) }.disabled(model.searching || model.pairing)
@@ -2450,7 +2451,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.selectedConsole != nil {
                         Button { model.pairConsole() } label: {
                             Label(LocalizedStringKey(model.pairing ? "Pairing…" : "Pair PS5"),systemImage:"link").frame(maxWidth:.infinity)
-                        }.buttonStyle(.bordered).disabled(model.busy || model.searching || !model.backendReady)
+                        }.buttonStyle(.bordered).tint(buttonColor).disabled(model.busy || model.searching || !model.backendReady)
                     }
                     if !model.pairingStatus.isEmpty { Text(model.displayStatus(model.pairingStatus,privateMode:privacyMode)).font(.caption).textSelection(.enabled) }
                     if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }
@@ -3148,7 +3149,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Link(destination:URL(string:"https://garlicsaves.com/donate/priority")!) {
                 Text("Get Priority").font(.subheadline.weight(.semibold))
                     .frame(maxWidth:.infinity).frame(minHeight:32)
-            }.buttonStyle(.borderedProminent).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10))
+            }.buttonStyle(.borderedProminent).tint(buttonColor).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10))
             Link("Already a supporter? View your GarlicSaves dashboard",destination:model.workerDashboard)
                 .font(.caption).multilineTextAlignment(.center)
         }.frame(maxWidth:.infinity).padding(.vertical,9)
@@ -3339,12 +3340,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)
                 Text("Downloads artwork from PlayStation's image CDN and caches it on this device.").font(.caption).foregroundStyle(.secondary)
-            }
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
                 Picker("Appearance",selection:Binding(get:{model.appearanceMode},set:{model.setAppearanceMode($0)})) {
                     ForEach(AppearanceMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
                 }.pickerStyle(.segmented).accessibilityLabel("Color appearance")
-            }
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
             if UIDevice.current.userInterfaceIdiom == .pad {
                 Section {
                     VStack(alignment:.leading,spacing:12) {
@@ -3388,13 +3389,21 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 ColorPicker("Button color",selection:Binding(get:{buttonColor},set:{model.setPaletteColor("button",$0)}),supportsOpacity:false)
                 ColorPicker("Background color",selection:Binding(get:{background},set:{model.setPaletteColor("background",$0)}),supportsOpacity:false)
                 ColorPicker("Card color",selection:Binding(get:{surface},set:{model.setPaletteColor("card",$0)}),supportsOpacity:false)
+                HStack(spacing:12) {
+                    Label("Theme accent",systemImage:"sparkles").font(.caption.weight(.medium)).foregroundStyle(accent)
+                    Spacer(minLength:4)
+                    Text("Button color").font(.caption.weight(.semibold)).padding(.horizontal,12).padding(.vertical,8)
+                        .foregroundStyle(Model.colorHex(buttonColor,scheme:colorScheme).map{value in ((Double((value>>16)&255)*0.299+Double((value>>8)&255)*0.587+Double(value&255)*0.114)>150 ? Color.black : Color.white)} ?? .white)
+                        .background(buttonColor,in:RoundedRectangle(cornerRadius:8))
+                }.padding(10).background(surface,in:RoundedRectangle(cornerRadius:10))
+                    .padding(6).background(background,in:RoundedRectangle(cornerRadius:12))
                 if model.customAccentHex != nil || !model.customPalette.isEmpty {
                     Button("Reset theme colors"){model.resetCustomPalette();exportedTheme=nil}
                 }
                 Button {showExportTheme=true} label:{Label("Export Theme as Skin",systemImage:"square.and.arrow.up")}
                 if let exportedTheme {ShareLink(item:exportedTheme){Label("Share exported skin",systemImage:"square.and.arrow.up")}}
             } header:{settingsHeader("Custom colors")} footer:{
-                Text("Export saves the current light or dark palette as an importable skin ZIP. Native desktop layouts are not exported.")
+                Text("Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP.")
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
                 Button {
@@ -3587,6 +3596,7 @@ private struct AccountDraft: Identifiable {
     var accountID = ""
 }
 @MainActor private struct AccountEditorView: View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     let draft: AccountDraft
     @ObservedObject var model: Model
@@ -3598,6 +3608,7 @@ private struct AccountDraft: Identifiable {
     var body: some View {
         NavigationStack {
             Form {
+                Group {
                 Section("Account details") {
                     PrivacyTextField("Name or PSN username",text:$name)
                     PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($accountID)).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -3611,7 +3622,8 @@ private struct AccountDraft: Identifiable {
                 }
                 NavigationLink("Find Account ID") { FindingAccountIDView() }
                 Text("The name is a local label. The exact hexadecimal ID is used for save operations, it is not automatically reversed.").font(.caption).foregroundStyle(.secondary)
-            }
+                }.listRowBackground(palette.card)
+            }.garlicListBackground(palette.background)
             .navigationTitle(draft.id == nil ? "Add account" : "Edit account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -3631,8 +3643,10 @@ private struct AccountDraft: Identifiable {
 }
 
 private struct FindingAccountIDView: View {
+    @Environment(\.garlicScreenPalette) private var palette
     var body: some View {
         List {
+            Group {
             Section("Find your ID on PS5") {
                 Text("1. Connect to your paired PS5, then tap Download Saves.")
                 Text("2. Connect and browse saves. Under PSN Profiles, find your profile and copy its Account ID.")
@@ -3646,7 +3660,8 @@ private struct FindingAccountIDView: View {
                 Text("0123456789abcdef").font(.system(.body,design:.monospaced)).textSelection(.enabled)
                 Text("An Account ID is not your PSN username. Keep the exact value from the save. Missing or inconsistent metadata may prevent detection.").font(.caption)
             }
-        }.navigationTitle("Finding your Account ID").navigationBarTitleDisplayMode(.inline)
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Finding your Account ID").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -3859,7 +3874,7 @@ private struct HandoffDraft: Identifiable {
                             } icon:{
                                 Image(systemName:selectionSymbol(count,total:ids.count)).font(.title3)
                             }
-                            .foregroundStyle(buttonColor)
+                            .foregroundStyle(accent)
                             .frame(minHeight:44)
                         }.buttonStyle(.plain)
                             .accessibilityAddTraits(count==ids.count ? .isSelected : [])
@@ -3870,7 +3885,7 @@ private struct HandoffDraft: Identifiable {
                             HStack(spacing:7) {
                                 Text("\(count) of \(ids.count) selected").font(.caption).foregroundStyle(.secondary)
                                 Image(systemName:expanded ? "chevron.down" : "chevron.right")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(buttonColor)
+                                    .font(.caption.weight(.semibold)).foregroundStyle(accent)
                             }.frame(minHeight:44).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }
@@ -3882,7 +3897,7 @@ private struct HandoffDraft: Identifiable {
                             } label:{
                                 HStack(alignment:.top,spacing:10) {
                                     Image(systemName:selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                                        .font(.title3).foregroundStyle(selected.contains(entry.id) ? buttonColor : Color.secondary)
+                                        .font(.title3).foregroundStyle(selected.contains(entry.id) ? accent : Color.secondary)
                                     VStack(alignment:.leading,spacing:4) {
                                         Text(entry.filename).font(.subheadline).foregroundStyle(.primary)
                                         if !privacyMode,let account=entry.account {Text(account).font(.caption).foregroundStyle(.secondary)}
@@ -3953,11 +3968,11 @@ private struct HandoffDraft: Identifiable {
                     Button("Queue \(selectedCount)") {
                         submit(choices.filter{selected.contains($0.id)}.map(\.id),target)
                         dismiss()
-                    }.fontWeight(.semibold)
+                    }.buttonStyle(.borderedProminent).tint(buttonColor).controlSize(.small).fontWeight(.semibold)
                         .disabled(selectedCount==0 || !AccountID.valid(target) || model.busy)
                 }
             }
-            .tint(buttonColor)
+            .tint(accent)
             .onAppear {
                 selected=draft.initial.map{Set([$0])} ?? (draft.scopedIDs == nil ? [] : ids)
                 selected.formIntersection(ids)
@@ -3968,6 +3983,7 @@ private struct HandoffDraft: Identifiable {
 }
 
 @MainActor private struct DownloadView: View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model: Model
     let onSaves: () -> Void
@@ -4065,6 +4081,7 @@ private struct HandoffDraft: Identifiable {
 
     private var downloadList: some View {
         List {
+            Group {
             connectionSection
             if model.downloadPhase == "select" || model.downloadPhase == "finish" {
                 profileSection
@@ -4078,7 +4095,8 @@ private struct HandoffDraft: Identifiable {
             if !model.downloadedFiles.isEmpty && !model.downloading {
                 Section { Button("Open downloaded saves", action: onSaves) }
             }
-        }
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background)
     }
     private var connectionSection: some View {
         Section("PS5 download preview") {
