@@ -566,3 +566,10 @@
 "Monthly · renewal unknown" = "Mensal · renovação desconhecida";
 
 "GarlicSaves Stats" = "Estatísticas do GarlicSaves";
+
+"Unable to load statistics" = "Não foi possível carregar as estatísticas";
+"Showing the full statistics page if the chart cannot be isolated." = "A página completa é exibida se não for possível isolar o gráfico.";
+"Open full statistics" = "Abrir estatísticas completas";
+"Show full statistics" = "Mostrar estatísticas completas";
+"Show graph only" = "Mostrar apenas o gráfico";
+"Statistics options" = "Opções de estatísticas";

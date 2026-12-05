@@ -566,3 +566,10 @@
 "Monthly · renewal unknown" = "月度 · 续订未知";
 
 "GarlicSaves Stats" = "GarlicSaves 统计";
+
+"Unable to load statistics" = "无法加载统计数据";
+"Showing the full statistics page if the chart cannot be isolated." = "无法单独显示图表时将显示完整统计页面。";
+"Open full statistics" = "打开完整统计";
+"Show full statistics" = "显示完整统计";
+"Show graph only" = "仅显示图表";
+"Statistics options" = "统计选项";
