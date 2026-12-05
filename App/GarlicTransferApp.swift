@@ -93,7 +93,22 @@ struct Item: Codable, Identifiable {
     var batchEncryptEnabled:Bool {
         experimentalBatchEncrypt && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
     }
-    func resetDeveloperExperiments(){experimentalBatchEncrypt=false}
+    @Published private(set) var experimentalDecryptFolders=false
+    private var experimentalFolderEnabledAt:Date?
+    var decryptFolderExperimentEnabled:Bool {
+        experimentalDecryptFolders && UpdateMonitor.shared.developerAccessGranted
+    }
+    var folderImportEnabled:Bool {batchEncryptEnabled || decryptFolderExperimentEnabled}
+    func setExperimentalDecryptFolders(_ enabled:Bool) {
+        guard !busy,!publishingFiles else{return}
+        experimentalDecryptFolders=enabled && UpdateMonitor.shared.developerAccessGranted
+        experimentalFolderEnabledAt=experimentalDecryptFolders ? Date() : nil
+    }
+    func resetDeveloperExperiments(){
+        experimentalBatchEncrypt=false
+        experimentalDecryptFolders=false
+        experimentalFolderEnabledAt=nil
+    }
     func setExperimentalBatchEncrypt(_ enabled:Bool) {
         guard !busy else{return}
         experimentalBatchEncrypt=enabled && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
@@ -1161,6 +1176,18 @@ struct Item: Codable, Identifiable {
             if item.operation == .decrypt,let group=decryptedGroup(item) {
                 let slot=downloadedFiles.first(where:{$0.id==item.sourceResultID})?.name ?? item.filename
                 try await publicLibrary.publishWorkspace(id:item.id,source:url,label:item.filename,gameGroup:group,slot:slot)
+                if decryptFolderExperimentEnabled,
+                   let started=experimentalFolderEnabledAt,let completed=item.completedAt,completed>=started {
+                    do {
+                        if try await publicLibrary.publishExperimentalDecryptFolder(id:item.id,source:url,gameGroup:group,slot:slot) {
+                            recordLog("Files","Experimental decrypted folder exported.")
+                        }
+                    } catch {
+                        // A test export failure must never fail the decrypt or
+                        // replace its normal editable copy or original archive.
+                        recordLog("Files","Experimental folder export failed: "+error.localizedDescription)
+                    }
+                }
                 return true
             }
             if let warning=try await publicLibrary.publishResult(id:item.id,source:url,operation:item.operation.rawValue,label:item.filename,gameGroup:decryptedGroup(item)) {
@@ -1567,6 +1594,7 @@ struct Item: Codable, Identifiable {
     }
     func importWorkspace(_ url:URL,export:Bool=false,target:String="") {
         if export {exportWorkspace {url};return}
+        guard folderImportEnabled else{status="Experimental folder import is disabled.";return}
         guard !busy,queueAvailable else{status="Cannot import saves while work is active or the queue is unavailable.";return}
         guard AccountID.valid(target) else{status="Choose a saved account or enter a valid 16-character hexadecimal Account ID.";return}
         operation = .encrypt
@@ -2598,8 +2626,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 tab = .saves
                 model.importFiles(urls,operation:request.operation,target:request.target)
             } else if let url=urls.first {
-                if request.mode == .workspace && !model.batchEncryptEnabled {
-                    model.reportImportEvent("Experimental batch encryption is disabled.")
+                if request.mode == .workspace && !model.folderImportEnabled {
+                    model.reportImportEvent("Experimental folder import is disabled.")
                     return
                 }
                 model.importWorkspace(url,export:request.mode == .export,target:request.target)
@@ -3188,7 +3216,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section("Import") {
                 Button {openImport(.files)} label: { Label("Import files",systemImage:"folder.badge.plus") }.disabled(model.busy)
-                if model.operation == .encrypt && model.batchEncryptEnabled {
+                if model.operation == .encrypt && model.folderImportEnabled {
                     Button {openImport(.workspace)} label:{Label("Import save folder",systemImage:"folder")}
                         .disabled(model.busy)
                 }

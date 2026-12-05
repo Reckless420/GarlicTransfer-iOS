@@ -51,6 +51,27 @@ public enum SaveWorkspace {
         }
         return roots
     }
+    /// Extract an independent test copy of a single complete decrypted save.
+    /// Normalize the folder root without modifying the source ZIP. Destination
+    /// must not already exist; partial extractions are never published.
+    public static func extractSingleFolder(from source:URL,to destination:URL)throws {
+        let fm=FileManager.default
+        guard !fm.fileExists(atPath:destination.path) else{throw WorkerError.invalid("Test save folder already exists")}
+        let staging=destination.deletingLastPathComponent().appendingPathComponent("extract-"+UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:staging,withIntermediateDirectories:false)
+        defer{try? fm.removeItem(at:staging)}
+        try SaveOwner.extractArchive(at:source,to:staging)
+        let found=try roots(staging)
+        guard found.count==1,let root=found.first else{throw WorkerError.invalid("Expected one complete decrypted save")}
+        try Task.checkCancellation()
+        // Refuse unexpected files outside the selected save root instead of
+        // silently discarding data from an unusual worker response.
+        let prefix=root.standardizedFileURL.path+"/"
+        guard try files(staging,limit:512*1024*1024).allSatisfy({$0.standardizedFileURL.path.hasPrefix(prefix)}) else {
+            throw WorkerError.invalid("Unexpected files outside the decrypted save")
+        }
+        try fm.moveItem(at:root,to:destination)
+    }
     /// Export exactly the selected editable save roots, not their shared parent.
     public static func archiveSelected(_ workspaces:[(id:UUID,url:URL)],to destination:URL,limit:Int=WorkerClient.maxInput)throws {
         guard !workspaces.isEmpty,Set(workspaces.map(\.id)).count==workspaces.count else{throw WorkerError.invalid("Invalid workspace selection")}
