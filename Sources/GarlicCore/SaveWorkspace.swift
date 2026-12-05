@@ -51,6 +51,22 @@ public enum SaveWorkspace {
         }
         return roots
     }
+    /// Export exactly the selected editable save roots, not their shared parent.
+    public static func archiveSelected(_ workspaces:[(id:UUID,url:URL)],to destination:URL,limit:Int=WorkerClient.maxInput)throws {
+        guard !workspaces.isEmpty,Set(workspaces.map(\.id)).count==workspaces.count else{throw WorkerError.invalid("Invalid workspace selection")}
+        var entries:[(name:String,url:URL)]=[]
+        for workspace in workspaces {
+            try Task.checkCancellation()
+            let found=try roots(workspace.url)
+            guard found.count==1,let root=found.first else{throw WorkerError.invalid("Expected one complete save per selected workspace")}
+            // UUID prefixes prevent duplicate slot names from different users.
+            for file in try files(root,limit:limit) {
+                entries.append((name:workspace.id.uuidString+"/"+(try path(file,under:root)),url:file))
+                guard entries.count<10000 else{throw WorkerError.invalid("Workspace has too many entries")}
+            }
+        }
+        try DiskSaveIO.storedZIP(entries,to:destination,limit:limit)
+    }
     public static func archive(_ root:URL,to destination:URL,limit:Int=WorkerClient.maxInput,single:Bool=true)throws {
         let found=try roots(root)
         guard !single || found.count==1 else{throw WorkerError.invalid("Select one save slot or use batch workspace import")}
