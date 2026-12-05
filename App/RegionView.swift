@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import GarlicCore
 
 @MainActor struct RegionView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     private enum SampleChoice:Hashable {case local(UUID), file(URL)}
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
@@ -86,6 +87,7 @@ import GarlicCore
     var body:some View {
         NavigationStack {
             Form {
+                Group {
                 Section("Original save") {
                     Picker("Save",selection:$source) {
                         Text("Choose a decrypted result").tag(nil as UUID?)
@@ -169,7 +171,8 @@ import GarlicCore
                     Label("Remember to resign the converted save to your PSN account if needed before uploading to your PS5.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
                     if !error.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.orange)}
                 }
-            }
+                }.listRowBackground(palette.card)
+            }.garlicListBackground(palette.background)
             .confirmationDialog("Convert without a destination sample?",isPresented:$confirmSimple,titleVisibility:.visible) {
                 Button("Convert & Encrypt Save"){queueConversion()}
                 Button("Cancel",role:.cancel){}
@@ -246,6 +249,7 @@ import GarlicCore
     }
 }
 @MainActor struct UploadReviewView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @Environment(\.dismiss) private var dismiss
@@ -260,6 +264,7 @@ import GarlicCore
     var body:some View {
         NavigationStack {
             List {
+                Group {
                 Section {
                     Label(model.uploadConsolePaired ? "Pairing approval saved" : "Pairing required",systemImage:model.uploadConsolePaired ? "checkmark.circle.fill" : "exclamationmark.circle")
                         .foregroundStyle(model.uploadConsolePaired ? Color.green : Color.secondary)
@@ -310,7 +315,8 @@ import GarlicCore
                     }
                 }
 
-            }
+                }.listRowBackground(palette.card)
+            }.garlicListBackground(palette.background)
             .confirmationDialog("Existing saves detected",isPresented:$confirmExisting,titleVisibility:.visible) {
                 Button("Send anyway"){model.startUpload(selected,destinationTitle:destinationTitle)}
                 Button("Cancel",role:.cancel){}
@@ -342,6 +348,7 @@ import GarlicCore
 }
 
 @MainActor private struct CompactUploadLog:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     private var recent:[ReportLine] {Array(model.uploadLogs.suffix(40))}
@@ -375,7 +382,7 @@ import GarlicCore
             if model.uploading {
                 HStack {
                     Button("Continue"){model.confirmUploadPower()}
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).tint(palette.button ?? Color.accentColor)
                         .disabled(!model.uploadNeedsPower)
                         .accessibilityHint("Manual fallback for automatic source power confirmation")
                     Spacer()
@@ -385,6 +392,6 @@ import GarlicCore
         }
         .padding(.horizontal,16).padding(.vertical,8)
         .frame(maxWidth:.infinity,alignment:.leading)
-        .background(.regularMaterial)
+        .background { if let card=palette.card {card} else {Rectangle().fill(.regularMaterial)} }
     }
 }
