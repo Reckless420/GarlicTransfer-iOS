@@ -2708,7 +2708,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         let grouped=Dictionary(grouping:entries){item -> String in
             let original=item.sourceResultID.flatMap{originals[$0]}
             if let original {
-                return "console:"+original.owner.lowercased()+":"+(accountID(item) ?? "unverified")
+                // Match the Originals user grouping. Reading a save's Account
+                // ID must not split a console user into additional rows.
+                return "console:"+original.owner.lowercased()
             }
             if let account=accountID(item) {return "account:"+account}
             // Never combine unrelated saves whose owner is unknown.
