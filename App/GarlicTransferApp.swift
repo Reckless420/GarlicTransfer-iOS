@@ -143,10 +143,21 @@ struct Item: Codable, Identifiable {
         })
     }
     func startLocalHelper() {
+        guard !busy else{return}
         launch(localHelperControl:true) { [self] in
-            let session=try sessionForLocal()
-            try await session.prepare()
-            status="Compatible local helper is ready."
+            let started=Date()
+            TesterDiagnosticsStore.shared.capture("Local helper startup",rows:[.init(title:"Helper startup",state:"Info",detail:"Checking selected console and local worker. Deployment is conditional.")],started:started)
+            status="Checking local helper…"
+            do {
+                let session=try sessionForLocal()
+                try await session.prepare()
+                status="Compatible local helper is ready."
+                TesterDiagnosticsStore.shared.capture("Local helper startup",rows:[.init(title:"Helper startup",state:"Pass",detail:"Compatible garlic-local-v1 greeting received. Rerun port checks for Oracle and shutdown availability.")],started:started)
+            }catch{
+                let detail=error is CancellationError ? "Startup cancelled." : PrivacyText.redact(error.localizedDescription)
+                TesterDiagnosticsStore.shared.capture("Local helper startup",rows:[.init(title:"Helper startup",state:error is CancellationError ? "Not tested" : "Fail",detail:detail)],started:started)
+                throw error
+            }
         }
     }
     func stopLocalHelper() {

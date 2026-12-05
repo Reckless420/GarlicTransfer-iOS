@@ -78,6 +78,17 @@ Open **Settings → Oracle** to select the processing backend:
 - **GarlicSaves:** authorize the installation with your GarlicSaves account.
 - **Local JB Worker — Experimental:** configure a compatible jailbroken PS5 with a reachable payload listener. The local helper is based on upstream GarlicTransfer's [local worker](https://github.com/earthonion/GarlicTransfer/blob/main/LOCAL-WORKER.md).
 
+### Local JB Worker setup (experimental)
+
+The [GarlicSaves server worker](https://github.com/earthonion/garlic-worker) (`garlic-worker-ps5.elf`) is not the local helper. GarlicTransfer iOS bundles the separate [GarlicTransfer local helper](https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker) (`garlic-local-worker.elf`). Loading the server worker alone will not make the local backend discoverable.
+
+1. On your own compatible jailbroken PS5, start an ELF loader.
+2. In Configure JB Worker, locate the console or enter its IP and firmware and choose **Connect directly by IP**.
+3. Enable automatic deployment and choose **Start local helper**. The app deploys its bundled helper if the worker connection is refused.
+4. Run JB diagnostics again. A valid local worker greeting on TCP 9023 verifies the protocol, while TCP 9022 and 9024 check Oracle and shutdown reachability.
+
+If TCP 9021 (or your configured loader port) is reachable but 9023 is not verified, the loader is responding but the correct local helper has not been verified. Diagnostics alone never send a payload. Export the diagnostic report including the startup result if the helper does not respond. Firmware eligibility alone does not establish compatibility.
+
 Use **Settings → PSN Accounts** to manage named target accounts. Enter the correct 16-character hexadecimal Account ID for encryption and resigning. Account IDs are not PSN passwords.
 
 ## Download saves

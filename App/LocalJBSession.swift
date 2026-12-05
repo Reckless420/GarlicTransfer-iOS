@@ -181,10 +181,12 @@ final class LocalJBSession:@unchecked Sendable {
     private func deploy()throws {
         guard configuration.autoDeploy else{throw WorkerError.invalid("Start the PS5 helper manually or enable automatic deployment.")}
         let bytes=try Self.bundledHelperBytes()
+        TesterDiagnosticsStore.emit("Local helper startup: bundled helper verified; connecting to configured payload listener")
         let fd=try connect(configuration.loaderPort,deadline:Date().addingTimeInterval(5))
         defer{Darwin.close(fd)}
         try NativePairing.send(fd,data:bytes,deadline:Date().addingTimeInterval(30))
         guard Darwin.shutdown(fd,SHUT_WR)==0 else{throw NativePairing.error("Finish helper delivery")}
+        TesterDiagnosticsStore.emit("Local helper startup: helper bytes sent; execution is not confirmed until a compatible worker greeting arrives")
     }
     private func openWorker(deadline:Date)throws->(Int32,[String:Any]) {
         func open()throws->(Int32,[String:Any]){

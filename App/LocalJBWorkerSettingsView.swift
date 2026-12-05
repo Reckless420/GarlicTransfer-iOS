@@ -18,6 +18,8 @@ import GarlicCore
     @State private var checkedAt:Date?
     @Environment(\.openURL) private var openURL
     @State private var confirmDirect=false
+    @State private var confirmStart=false
+    @State private var testedIP=""
     @State private var draft=""
     @State private var manualIP=""
     @State private var results:[LocatedConsole]=[]
@@ -30,9 +32,31 @@ import GarlicCore
     @AppStorage("localJBStopAfterWork") private var autoStop=false
     @AppStorage("localJBLoaderPort") private var loaderPort=9021
     private var blocked:Bool {running || !model.canSwitchBackend}
+    private var listenerOnly:Bool {
+        checks.contains{$0.service=="Payload listener" && $0.passed} &&
+        checks.contains{$0.service=="Local worker" && !$0.passed}
+    }
+    private var startupMatchesSelection:Bool {
+        guard let config=model.localConfig,!testedIP.isEmpty,config.ip==testedIP else{return false}
+        let entered=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard entered.isEmpty || entered==testedIP else{return false}
+        return !detailedChecks.contains{$0.state=="Fail" && ["Reported firmware","Saved console identity","Entered firmware eligibility","Bundled helper"].contains($0.title)}
+    }
     var body:some View {
         List {
             Group {
+            Section("Local helper setup") {
+                DisclosureGroup("Garlic Worker vs. Garlic Local Worker") {
+                    Text("Garlic Worker (garlic-worker-ps5.elf) connects to the GarlicSaves server. It does not provide the local worker protocol used by this app.").garlicFont(.subheadline)
+                    Text("Garlic Local Worker (garlic-local-worker.elf) is the separate upstream GarlicTransfer helper bundled with this app. It provides the local Oracle (9022), worker (9023) and shutdown control (9024). You do not need to load the GarlicSaves server worker for local processing.").garlicFont(.subheadline)
+                    Link(destination:URL(string:"https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker")!){Label("Bundled local helper — upstream source",systemImage:"arrow.up.right.square")}
+                }
+                Text("1. On your own jailbroken PS5, start a compatible ELF loader.").garlicFont(.subheadline)
+                Text("2. Locate the PS5, or enter its IP and firmware and choose Connect directly by IP.").garlicFont(.subheadline)
+                Text("3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection.").garlicFont(.subheadline)
+                Text("4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol.").garlicFont(.subheadline)
+                Text("Diagnostics alone never start a helper. Firmware eligibility is not proof that the helper supports your jailbreak.").garlicFont(.caption).foregroundStyle(.secondary)
+            }
             Section("Maximum JB firmware") {
                 TextField("13.60",text:$draft).keyboardType(.decimalPad).disabled(blocked)
                 Button("Save firmware limit") {
@@ -61,7 +85,7 @@ import GarlicCore
                 Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
                     Button {
-                        savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;message="PS5 selected. Test the worker to verify compatibility."
+                        savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;manualIP=console.ip;manualFirmware=JBFirmware(console.info.firmware)?.description ?? "";checks=[];detailedChecks=[];testedIP="";checkedAt=nil;message="PS5 selected. Test the worker to verify compatibility."
                     } label:{
                         HStack {
                             VStack(alignment:.leading){
@@ -98,19 +122,35 @@ import GarlicCore
                 Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local JB Worker diagnostics") {
-                Text("Read-only checks. No helper is deployed and no save data is sent.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("Read-only port checks. Running diagnostics does not deploy the helper, even with automatic deployment enabled.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
                 Button("Run all JB diagnostics"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
+                if listenerOnly {
+                    Label("Payload listener reachable — local worker not verified",systemImage:"exclamationmark.triangle").foregroundStyle(Color.orange)
+                    Text("The ELF listener accepts TCP connections, but the expected local worker has not responded. The GarlicSaves server worker is not a substitute for the bundled local helper.").garlicFont(.subheadline)
+                    if !startupMatchesSelection {
+                        Text("Confirm this console's IP and firmware using Connect directly by IP, then run diagnostics again.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }else if !autoDeploy {
+                        Text("Enable automatic deployment under Local worker controls or start the correct local helper manually.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }else{
+                        Button{confirmStart=true}label:{Label("Start local helper",systemImage:"play.circle.fill")}
+                            .disabled(blocked)
+                    }
+                    Text("After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started.").garlicFont(.caption).foregroundStyle(.secondary)
+                }
+                if let startup=TesterDiagnosticsStore.shared.groups["Local helper startup"] {
+                    ForEach(startup){check in DiagnosticCheckRow(check:check)}
+                }
                 ForEach(detailedChecks){check in DiagnosticCheckRow(check:check)}
                 if checks.isEmpty {
-                    Text("TCP \(loaderPort) · Payload listener")
+                    Text("TCP \(String(loaderPort)) · Payload listener")
                     Text("TCP 9022 · Local Oracle")
                     Text("TCP 9023 · Local worker")
                     Text("TCP 9024 · Helper shutdown")
                 }
                 ForEach(checks){check in
                     VStack(alignment:.leading,spacing:4){
-                        Label("\(check.service) · TCP \(check.port)",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
+                        Label("\(check.service) · TCP \(String(check.port))",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
                         Text(model.localized(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail)).garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -126,9 +166,9 @@ import GarlicCore
             }
             Section("Local worker controls") {
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
-                Stepper("Payload port: \(loaderPort)",value:$loaderPort,in:1...65535).disabled(blocked)
+                Stepper("Payload port: \(String(loaderPort))",value:$loaderPort,in:1...65535).disabled(blocked)
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(model.busy || running)
-                Button("Start local helper"){model.startLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
+                Button("Start local helper"){confirmStart=true}.disabled(blocked || model.localConfig==nil)
                 Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -145,6 +185,10 @@ import GarlicCore
             Button("Connect to my jailbroken PS5"){direct()}
             Button("Cancel",role:.cancel){}
         } message:{Text("Use only your own jailbroken PS5. The IP and firmware are user supplied, not verified by Sony discovery. No payload is sent during this check.")}
+        .confirmationDialog("Start the bundled local helper?",isPresented:$confirmStart,titleVisibility:.visible){
+            Button("Start local helper"){model.startLocalHelper()}
+            Button("Cancel",role:.cancel){}
+        }message:{Text("Confirm the selected IP belongs to your own jailbroken PS5. If the compatible worker is not listening and automatic deployment is enabled, the app sends its bundled local helper to the configured ELF listener. No save data is sent.")}
         .onChange(of:savedIP){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedHostID){_,_ in model.localConfigurationChanged()}
         .onChange(of:savedFirmware){_,_ in model.localConfigurationChanged()}
@@ -152,12 +196,12 @@ import GarlicCore
         .onChange(of:savedManual){_,_ in model.localConfigurationChanged()}
         .onChange(of:loaderPort){_,_ in checks=[];detailedChecks=[];checkedAt=nil;model.localConfigurationChanged()}
     }
-    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;workerAddresses=[];results=[];discoveryRows=[]}
+    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;testedIP="";workerAddresses=[];results=[];discoveryRows=[]}
     private func scan(){
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         let cached=savedIP
         let started=Date()
-        running=true;locating=true;results=[];workerAddresses=[];discoveryRows=[];checks=[];detailedChecks=[];checkedAt=nil;message=""
+        running=true;locating=true;results=[];workerAddresses=[];discoveryRows=[];checks=[];detailedChecks=[];checkedAt=nil;testedIP="";message=""
         TesterDiagnosticsStore.shared.add("Combined Sony and local worker discovery started")
         Task {
             defer{running=false;locating=false;checkedAt=Date()}
@@ -199,8 +243,10 @@ import GarlicCore
     private var diagnosticReport:String {
         let header=["GarlicTransfer local JB diagnostics","Build: "+AppBuild.display,"iOS "+UIDevice.current.systemVersion,
                     "Checked: "+(checkedAt?.formatted(date:.abbreviated,time:.standard) ?? "Not run"),
-                    "No payload sent. TCP reachability is not proof of jailbreak support."]
-        return (header + discoveryRows.map{"\($0.title): \($0.state) — "+$0.detail} + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
+                    "No payload sent during these port checks. TCP reachability is not proof of jailbreak support."]
+        let startup=(TesterDiagnosticsStore.shared.groups["Local helper startup"] ?? []).map{"\($0.title): \($0.state) — "+$0.detail}
+        let advice=checks.isEmpty ? [] : ["Next step: "+TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)]
+        return (header + startup + advice + discoveryRows.map{"\($0.title): \($0.state) — "+$0.detail} + detailedChecks.map{"\($0.title): \($0.state) — "+$0.detail} +
           checks.map{"\($0.service) TCP \($0.port): \($0.passed ? "PASS" : "NOT VERIFIED") — "+(privacyMode ? ($0.passed ? "Reachable" : "Not verified") : $0.detail)}).joined(separator:"\n")
     }
     private func direct(){
@@ -221,7 +267,7 @@ import GarlicCore
         let selectedIP=savedIP
         let started=Date()
         TesterDiagnosticsStore.shared.add("JB checks started; Sony discovery window up to 6 seconds")
-        running=true;checks=[];detailedChecks=[];message=""
+        running=true;checks=[];detailedChecks=[];testedIP="";message=""
         Task {
             defer{running=false;checkedAt=Date()}
             let result=await Task.detached(priority:.userInitiated){ () -> ([DiagnosticCheck],[LocalJBPortResult]) in
@@ -262,7 +308,7 @@ import GarlicCore
                 if ports.isEmpty{rows.append(.init(title:"Worker port checks",state:"Not tested",detail:"Network prerequisites changed or connection checks could not start."))}
                 return (rows,ports)
             }.value
-            detailedChecks=result.0;checks=result.1
+            detailedChecks=result.0;checks=result.1;testedIP=ip
             let rows=detailedChecks + checks.map{DiagnosticCheck(title:"\($0.service) TCP \($0.port)",state:$0.passed ? "Pass" : "Warning",detail:$0.detail)}
             TesterDiagnosticsStore.shared.capture("Local JB",rows:rows,started:started)
             do {

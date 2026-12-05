@@ -30,7 +30,7 @@ import GarlicCore
         if checks.contains(where:{$0.service=="Local worker" && $0.passed}) {
             return checks.contains(where:{$0.service=="Local Oracle" && $0.passed}) ? "Worker protocol and Oracle TCP are reachable. A disposable save test can verify processing." : "Worker responds but Oracle TCP is not verified. Review the PS5 helper log."
         }
-        if checks.contains(where:{$0.service=="Payload listener" && $0.passed}) {return "Payload listener responds but the compatible worker is not verified. Start the helper explicitly and rerun diagnostics."}
+        if checks.contains(where:{$0.service=="Payload listener" && $0.passed}) {return "Payload listener reachable — local worker not verified. The server Garlic Worker does not expose the required local protocol. Confirm the selected console, enable automatic deployment, press Start local helper, then rerun diagnostics. Port checks alone do not send the helper."}
         return "No compatible worker or listener verified. Check the PS5 IP, Local Network permission and payload listener state."
     }
 }
@@ -79,7 +79,7 @@ private struct TesterReportDocument:FileDocument {
     @State private var checkTask:Task<Void,Never>?
     private var blocked:Bool {running || model.busy || model.searching || model.pairing}
     private var reportGroups:[String] {
-        localJB ? ["Local JB discovery","Local JB","Disposable save"] : ["Network","Feature tests","Live pairing"]
+        localJB ? ["Local JB discovery","Local JB","Local helper startup","Disposable save"] : ["Network","Feature tests","Live pairing"]
     }
     private var report:String {
         var lines=[
@@ -139,6 +139,7 @@ private struct TesterReportDocument:FileDocument {
                     Section("Connection check results") {
                         previousResults("Local JB discovery")
                         previousResults("Local JB")
+                        previousResults("Local helper startup")
                         Text("Run all JB diagnostics on the previous screen first. Rerun after changing the console or payload port.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                     localSaveSection
