@@ -1,29 +1,21 @@
 # GarlicTransfer — iOS port
 
+[![Release](https://img.shields.io/github/v/release/jxz4y/GarlicTransfer-iOS?style=flat)](https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest) [![Downloads](https://img.shields.io/github/downloads/jxz4y/GarlicTransfer-iOS/total?style=flat&color=brightgreen)](https://github.com/jxz4y/GarlicTransfer-iOS/releases) [![License](https://img.shields.io/github/license/jxz4y/GarlicTransfer-iOS?style=flat&color=blueviolet)](LICENSE)
+
 Native Swift / SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer) for iPhone and iPad, developed by jxz4y as a proposed contribution to the upstream project.
 
 **Alpha — native iOS client**
 
 [Latest Release](https://github.com/jxz4y/GarlicTransfer-iOS/releases) · [GarlicSaves](https://garlicsaves.com)
 
-### Quick install (Experimental)
+### Sideload — Add Source (Experimental)
 
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=feather"><img src="https://raw.githubusercontent.com/claration/Feather/15354666402f43155bbc283c050a69190bd985c1/Feather/Resources/Assets.xcassets/AppIcon.appiconset/feather.png" alt="Feather" width="32" height="32"><br><img src="https://img.shields.io/badge/Add%20to-Feather-3478F6?style=flat-square" alt="Add to Feather"></a>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=sidestore"><img src="https://raw.githubusercontent.com/SideStore/assets/02aa0628913eb9665564e98ae69bec326e6b014e/icon.png" alt="SideStore" width="32" height="32"><br><img src="https://img.shields.io/badge/Add%20to-SideStore-6854D9?style=flat-square" alt="Add to SideStore"></a>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=altstore"><img src="https://raw.githubusercontent.com/altstoreio/AltStore/56854e66fef2eac32dad88dcbad1dc131d430e60/AltStore/Resources/Icons.xcassets/Classic/Original.appiconset/Group%2023_180.png" alt="AltStore Classic" width="32" height="32"><br><img src="https://img.shields.io/badge/Add%20to-AltStore%20Classic-198754?style=flat-square" alt="Add to AltStore Classic"></a>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=livecontainer"><img src="https://raw.githubusercontent.com/LiveContainer/LiveContainer/5e25b29094b47cce3112de078d5cf63ac363bb8d/screenshots/AppIcon1024.png" alt="LiveContainer" width="32" height="32"><br><img src="https://img.shields.io/badge/Add%20to-LiveContainer-475569?style=flat-square" alt="Add to LiveContainer"></a>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=feather"><img src="https://img.shields.io/badge/Feather-Add%20Source-3478F6?style=for-the-badge" alt="Add source to Feather"></a><br>
+  <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=sidestore"><img src="https://img.shields.io/badge/SideStore-Add%20Source-6854D9?style=for-the-badge" alt="Add source to SideStore"></a><br>
+  <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=altstore"><img src="https://img.shields.io/badge/AltStore%20Classic-Add%20Source-198754?style=for-the-badge" alt="Add source to AltStore Classic"></a><br>
+  <a href="https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&amp;r=livecontainer"><img src="https://img.shields.io/badge/LiveContainer-Add%20Source-475569?style=for-the-badge" alt="Add source to LiveContainer"></a>
+</p>
 
 [Source URL, compatibility and installation instructions](#sideload-sources-experimental)
 
@@ -65,7 +57,7 @@ Sign and install the IPA using your preferred trusted sideloading method. Preser
 
 ### Sideload Sources (Experimental)
 
-Add GarlicTransfer to your preferred signing app for stable releases and updates using the quick-install buttons above.
+Add GarlicTransfer to your preferred signing app for stable releases and updates using the sideload buttons above.
 
 The buttons use [AltDirect](https://github.com/StikDebug/altdirect) to open the signing app from GitHub. Confirm the source in your app, then install GarlicTransfer. A compatible version of the signing app must already be installed.
 
