@@ -231,7 +231,7 @@ final class LocalJBSession:@unchecked Sendable {
             return WorkerClient.DerivedKeys(receiveKey:Data(bytes[0..<16]),sendKey:Data(bytes[16..<32]),receiveNonce:Data(bytes[32..<36]),sendNonce:Data(bytes[36..<40]))
         }}
     }
-    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?)async throws->Data {
+    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,report:@escaping @Sendable (String)->Void = {_ in})async throws->Data {
         try await background{[self] in try synchronized{
             let input=try LocalWorkerArchive.input(file:file,operation:operation)
             let params=try LocalWorkerArchive.parameters(operation:operation,account:account,targetTitle:targetTitle)
@@ -248,7 +248,11 @@ final class LocalJBSession:@unchecked Sendable {
                 let value=try message(fd,deadline:deadline)
                 guard value["job_id"] as? String==id else{throw WorkerError.invalid("Local worker job ID mismatch.")}
                 switch value["type"] as? String {
-                case "log":guard value["msg"] is String else{throw WorkerError.invalid("Invalid worker log.")}
+                case "log":
+                    guard let message=value["msg"] as? String else{throw WorkerError.invalid("Invalid worker log.")}
+                    let level=(value["level"] as? String ?? "INFO").uppercased()
+                    let safeLevel=["INFO","WARNING","ERROR","DEBUG"].contains(level) ? level : "INFO"
+                    report("[\(safeLevel)] "+String(message.prefix(1000)))
                 case "file_request":
                     guard !sent,result==nil else{throw WorkerError.invalid("Duplicate local input request.")}
                     sent=true

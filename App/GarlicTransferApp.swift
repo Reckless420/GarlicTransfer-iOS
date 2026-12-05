@@ -1108,6 +1108,32 @@ struct Item: Codable, Identifiable {
             recordLog("Queue",queueAddFailureCount==1 ? "Failed adding 1 save" : "Failed adding \(queueAddFailureCount) saves")
         }
     }
+    @Published private(set) var completedBatchExport:URL?
+    @Published private(set) var completedBatchExportStatus=""
+    func exportCompletedImages(_ ids:Set<UUID>,operation op:GarlicCore.Operation){
+        guard !busy,!publishingFiles,!ids.isEmpty,op != .decrypt else{return}
+        completedBatchExport=nil;completedBatchExportStatus="Creating combined ZIP…"
+        launch(localHelperControl:true){[self] in
+            do{
+                let chosen=currentBatch(op).filter{ids.contains($0.id) && $0.phase=="done"}
+                let sources=chosen.compactMap{resultURL($0)}
+                guard chosen.count==ids.count,sources.count==chosen.count else{throw WorkerError.invalid("Selected completed saves are unavailable.")}
+                let staging=try makeSaveIOStaging()
+                defer{try? FileManager.default.removeItem(at:staging)}
+                let zip=staging.appendingPathComponent("combined.zip")
+                let work=Task.detached(priority:.utility){try DiskSaveIO.exportEncryptedBatch(sources,to:zip,staging:staging)}
+                try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                try Task.checkCancellation()
+                let exported=try await publicLibrary.writeWorkspaceExport(zip,name:op.rawValue.capitalized+" Batch")
+                completedBatchExport=exported
+                completedBatchExportStatus="Exported \(chosen.count) saves to Files → GarlicTransfer → Exports."
+                status=completedBatchExportStatus
+            }catch{
+                completedBatchExportStatus=error is CancellationError ? "Batch export cancelled." : "Batch export failed: "+error.localizedDescription
+                throw error
+            }
+        }
+    }
     func exportResults(_ op:GarlicCore.Operation)->[URL] {
         items.filter{$0.operation==op && $0.phase=="done"}.compactMap{resultURL($0)}
     }
@@ -2098,8 +2124,21 @@ struct Item: Codable, Identifiable {
             do{try persist()}catch{items[i]=previous;throw error}
             reportQueueItem(item.id,"Processing on local PS5…")
             let file=directory.appendingPathComponent(item.localPath)
-            let result=try await session.process(operation:op,account:item.account,file:file,targetTitle:item.targetTitleID)
-            try await completeQueueItem(item.id,result:result,op:op,total:total)
+            let started=Date()
+            do{
+                let result=try await session.process(operation:op,account:item.account,file:file,targetTitle:item.targetTitleID,report:{[weak self] message in
+                    Task{@MainActor in self?.recordLog("Local worker",message)}
+                })
+                try await completeQueueItem(item.id,result:result,op:op,total:total)
+                TesterDiagnosticsStore.shared.capture("Local save processing",rows:[.init(title:op.rawValue.capitalized,state:"Pass",detail:"Worker returned a ZIP and the result was saved. In-game validity is not tested.")],started:started)
+            }catch{
+                let detail=PrivacyText.redact(error.localizedDescription)
+                TesterDiagnosticsStore.shared.capture("Local save processing",rows:[.init(title:op.rawValue.capitalized,state:error is CancellationError ? "Not tested" : "Fail",detail:detail)],started:started)
+                if detail.contains("Cannot finalize the populated CoW image"){
+                    recordLog("Local worker","Native PS5 CoW finalization failed. Output was withheld; original input retained. Console-side /data/garlic/log.txt may include the native conversion result and errno.")
+                }
+                throw error
+            }
         }
         status="Ready"
         recordLog("Queue","Local "+op.rawValue+" batch completed.")
@@ -2573,6 +2612,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     @State private var saveDeletion:SaveDeletionRequest?
     @State private var queueRemovalIDs:Set<UUID>=[]
+    @State private var selectedExportIDs:Set<UUID>=[]
     @State private var retryQueueID:UUID?
     @State private var cancelQueueID:UUID?
     @Environment(\.openURL) private var openURL
@@ -2887,7 +2927,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     HStack(alignment:.top,spacing:12) {
                         Image(systemName:"gamecontroller.fill").font(.system(size:30)).foregroundStyle(accent)
                         VStack(alignment:.leading,spacing:5) {
-                            Text(model.selectedConsole.map{ConsoleInfo.privacyDisplayName($0.info.name,enabled:privacyMode)} ?? model.localized("Find your PS5")).garlicFont(.headline)
+                            Text(model.selectedConsole.map{ConsoleInfo.privacyDisplayName($0.info.name,enabled:privacyMode)} ?? model.localized("Find your transfer PS5")).garlicFont(.headline)
                             Text(model.localized(model.selectedConsole.map{ConsoleApprovalStore.exists($0.info.hostID) ? "Paired" : "Discovered, not paired"} ?? "Not connected")).garlicFont(.caption).foregroundStyle(model.selectedConsole == nil ? Color.secondary : Color.green)
                             if let selected = model.selectedConsole {
                                 Text((privacyMode ? "" : selected.ip+" • ")+model.localized("Firmware \(JBFirmware(selected.info.firmware)?.description ?? model.localized("Unknown"))")).garlicFont(.caption2).foregroundStyle(.secondary)
@@ -2923,7 +2963,29 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             .foregroundStyle(model.backendReady ? Color.green : Color.orange)
                         Text(model.localized(model.useLocalWorker ? (model.backendReady ? "Local JB Worker selected" : "Select a JB PS5") : (model.credentials == nil ? "GarlicSaves not authorized" : "GarlicSaves authorized"))).garlicFont(.subheadline)
                         Spacer()
-                        if !model.backendReady { Button("Configure") { openSettings(.garlicSaves) } }
+                        if !model.backendReady { Button("Configure") { openSettings(model.useLocalWorker ? .localWorker : .garlicSaves) } }
+                    }
+                }
+                if model.useLocalWorker {
+                    panel {
+                        HStack {
+                            Image(systemName:"gamecontroller").foregroundStyle(accent)
+                            VStack(alignment:.leading,spacing:4){
+                                Text("Local JB Worker").garlicFont(.headline)
+                                if let config=model.localConfig {
+                                    Text(privacyMode ? "Configured — IP hidden" : "Configured — "+config.ip).garlicFont(.caption).foregroundStyle(.secondary)
+                                    Text("Worker configuration is separate from transfer pairing. Run JB diagnostics to verify the live connection.").garlicFont(.caption).foregroundStyle(.secondary)
+                                }else{Text("No local console configured").garlicFont(.caption).foregroundStyle(.secondary)}
+                            }
+                            Spacer()
+                        }
+                        Button("Configure JB Worker"){openSettings(.localWorker)}
+                        if let config=model.localConfig {
+                            Button("Check JB PS5 for transfers"){
+                                model.consoleIP=config.ip;model.discover(manual:true)
+                            }.disabled(!model.canManageConsoles)
+                            Text("Download and upload still require Sony discovery and console pairing; a worker greeting alone does not authorize transfers.").garlicFont(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if usesEBT { EBTSectionTitle(kicker:"02 / QUICK ACCESS",title:"Quick Actions",symbol:"bolt.fill") }
@@ -3602,6 +3664,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
                 if model.currentBatch(model.operation).isEmpty { Text("Import files from the Saves tab.").foregroundStyle(.secondary) }
                 queueClearButton
+                if model.operation != .decrypt {completedImageExportControls}
                 if model.operation == .encrypt && model.groupEncryptionDisplay {
                     ForEach(model.encryptionDisplayGroups(model.currentBatch(.encrypt))) {group in
                         if group.members.count>1 {encryptionBatchRow(group)}
@@ -3615,6 +3678,42 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
         }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
+    }
+    private var completedImageExportControls:some View {
+        let completed=model.currentBatch(model.operation).filter{$0.phase=="done" && model.resultURL($0) != nil}
+        let ids=Set(completed.map(\.id))
+        let selected=selectedExportIDs.intersection(ids)
+        return VStack(alignment:.leading,spacing:8){
+            if !completed.isEmpty {
+                Button{model.exportCompletedImages(ids,operation:model.operation)}label:{
+                    Label("Export completed saves as one ZIP (\(completed.count))",systemImage:"archivebox")
+                }.disabled(model.busy)
+                if completed.count>1 {
+                    DisclosureGroup("Choose saves to export"){
+                        Button(selected==ids ? "Deselect all" : "Select all"){
+                            selectedExportIDs=selected==ids ? [] : ids
+                        }.disabled(model.busy)
+                        ForEach(completed){item in
+                            Button{
+                                if selectedExportIDs.contains(item.id){selectedExportIDs.remove(item.id)}
+                                else{selectedExportIDs.insert(item.id)}
+                            }label:{
+                                Label(item.filename,systemImage:selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                            }.disabled(model.busy)
+                        }
+                        Button("Export selected (\(selected.count))"){model.exportCompletedImages(selected,operation:model.operation)}
+                            .disabled(model.busy || selected.isEmpty)
+                    }
+                }
+                Text("One ZIP containing the original encrypted image filenames (up to 128 MiB). Individual exports remain available.").garlicFont(.caption).foregroundStyle(.secondary)
+            }
+            if !model.completedBatchExportStatus.isEmpty {
+                Text(model.displayStatus(model.completedBatchExportStatus,privateMode:privacyMode)).garlicFont(.caption)
+            }
+            if let zip=model.completedBatchExport {
+                ShareLink(item:zip){Label("Share combined ZIP",systemImage:"square.and.arrow.up")}
+            }
+        }
     }
     private func activityFileRow(_ item:Item)->some View {
                     VStack(alignment:.leading,spacing:6) {

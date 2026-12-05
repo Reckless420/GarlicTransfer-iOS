@@ -79,7 +79,7 @@ private struct TesterReportDocument:FileDocument {
     @State private var checkTask:Task<Void,Never>?
     private var blocked:Bool {running || model.busy || model.searching || model.pairing}
     private var reportGroups:[String] {
-        localJB ? ["Local JB discovery","Local JB","Local helper startup","Disposable save"] : ["Network","Feature tests","Live pairing"]
+        localJB ? ["Local JB discovery","Local JB","Local helper startup","Local save processing","Disposable save"] : ["Network","Feature tests","Live pairing"]
     }
     private var report:String {
         var lines=[
@@ -140,6 +140,8 @@ private struct TesterReportDocument:FileDocument {
                         previousResults("Local JB discovery")
                         previousResults("Local JB")
                         previousResults("Local helper startup")
+                        previousResults("Local save processing")
+                        Text("For a native CoW finalization failure, include activity logs and ask the console owner for the relevant lines of /data/garlic/log.txt. Review logs for private data before sharing.").garlicFont(.caption).foregroundStyle(.secondary)
                         Text("Run all JB diagnostics on the previous screen first. Rerun after changing the console or payload port.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                     localSaveSection
