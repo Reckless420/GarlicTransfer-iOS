@@ -46,6 +46,18 @@ private enum UpdateTokenStore {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private(set) var useActions=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled") && UserDefaults.standard.bool(forKey:"updateUseActions") && UpdateTokenStore.load() != nil
+    // The existing developer unlock is persisted locally. Preview state is deliberately
+    // session-only and never passed into the worker or verified account model.
+    @Published private(set) var supporterPreviewEnabled=false
+    @Published var supporterPreviewPlan:SupporterPreviewPlan = .monthly
+    @Published var supporterPreviewDays=18
+    func setSupporterPreview(_ enabled:Bool) {
+        supporterPreviewEnabled=developerUpdatesEnabled && enabled
+    }
+    var supporterPreviewMembership:SupporterMembership? {
+        guard developerUpdatesEnabled,supporterPreviewEnabled else{return nil}
+        return .preview(plan:supporterPreviewPlan,days:supporterPreviewDays)
+    }
     func unlockDeveloperUpdates() {
         developerUpdatesEnabled=true
         UserDefaults.standard.set(true,forKey:"developerUpdatesEnabled")
@@ -54,6 +66,9 @@ private enum UpdateTokenStore {
     func hideDeveloperUpdates() {
         guard !busy else{return}
         developerUpdatesEnabled=false
+        supporterPreviewEnabled=false
+        supporterPreviewPlan = .monthly
+        supporterPreviewDays=18
         resetPublishingAccess()
         UserDefaults.standard.set(false,forKey:"developerUpdatesEnabled")
         if useActions {setActions(false)}
@@ -325,6 +340,10 @@ private enum UpdateTokenStore {
         List {
             if monitor.developerUpdatesEnabled {
             Section("Developer updates") {
+                LabeledContent("Developer mode") {
+                    Label("Open",systemImage:"lock.open.fill").foregroundStyle(.green)
+                }
+                Text("Developer tools are available in Experimental Features.").font(.caption).foregroundStyle(.secondary)
                 Picker("Source",selection:Binding(get:{monitor.useActions && monitor.hasLegacyToken},set:{monitor.setActions($0)})) {
                     Text("Public releases").tag(false)
                     Text("GitHub Actions").tag(true)

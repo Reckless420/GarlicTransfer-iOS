@@ -63,11 +63,11 @@ struct SupporterMembershipCard:View {
             if membership.plan == .oneTime || membership.automaticRenewal==false || isExpired {
                 Link(destination:URL(string:"https://garlicsaves.com/donate/priority")!) {
                     Text("Renew support").font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity).frame(minHeight:32)
-                }.buttonStyle(.borderedProminent).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10))
+                }.buttonStyle(.borderedProminent).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10)).disabled(preview)
             }
             Link(destination:dashboard) {
                 Label("GarlicSaves dashboard",systemImage:"arrow.up.right").font(.subheadline.weight(.medium)).frame(maxWidth:.infinity)
-            }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius:10))
+            }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius:10)).disabled(preview)
         }.frame(maxWidth:.infinity).padding(.vertical,9)
     }
     private var renewalNote:String {

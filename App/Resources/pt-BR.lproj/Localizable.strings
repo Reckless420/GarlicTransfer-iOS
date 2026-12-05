@@ -542,3 +542,25 @@
 "Checking publishing access…" = "Verificando acesso de publicação…";
 "Last verified" = "Última verificação";
 "Refresh publishing access" = "Atualizar acesso de publicação";
+
+"Developer mode" = "Modo desenvolvedor";
+"Open" = "Aberto";
+"Developer mode open" = "Modo desenvolvedor aberto";
+"Developer tools are available in Experimental Features." = "As ferramentas de desenvolvedor estão em Recursos experimentais.";
+"Developer tools" = "Ferramentas de desenvolvedor";
+"Preview supporter menu" = "Prévia do menu de apoiador";
+"Preview plan" = "Plano de prévia";
+"Days remaining" = "Dias restantes";
+"Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes." = "Volte aos Ajustes para ver a prévia. Apenas dados de exemplo, sem prioridade real ou alterações de cobrança.";
+"Test supporter API" = "Testar API de apoiador";
+"Authorize GarlicSaves to test the live account API." = "Autorize o GarlicSaves para testar a API real da conta.";
+"Account API responded" = "A API da conta respondeu";
+"Verified priority" = "Prioridade verificada";
+"Active" = "Ativo";
+"Inactive" = "Inativo";
+"Last checked" = "Última verificação";
+"The live API test reads the authorized account only. The preview does not change your real account or queue speed." = "O teste da API apenas lê a conta autorizada. A prévia não altera a conta real nem a velocidade da fila.";
+"Monthly · auto-renews" = "Mensal · renovação automática";
+"One-time · 30 days" = "Único · 30 dias";
+"Monthly · renewal off" = "Mensal · renovação desativada";
+"Monthly · renewal unknown" = "Mensal · renovação desconhecida";

@@ -542,3 +542,25 @@
 "Checking publishing access…" = "Checking publishing access…";
 "Last verified" = "Last verified";
 "Refresh publishing access" = "Refresh publishing access";
+
+"Developer mode" = "Developer mode";
+"Open" = "Open";
+"Developer mode open" = "Developer mode open";
+"Developer tools are available in Experimental Features." = "Developer tools are available in Experimental Features.";
+"Developer tools" = "Developer tools";
+"Preview supporter menu" = "Preview supporter menu";
+"Preview plan" = "Preview plan";
+"Days remaining" = "Days remaining";
+"Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes." = "Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes.";
+"Test supporter API" = "Test supporter API";
+"Authorize GarlicSaves to test the live account API." = "Authorize GarlicSaves to test the live account API.";
+"Account API responded" = "Account API responded";
+"Verified priority" = "Verified priority";
+"Active" = "Active";
+"Inactive" = "Inactive";
+"Last checked" = "Last checked";
+"The live API test reads the authorized account only. The preview does not change your real account or queue speed." = "The live API test reads the authorized account only. The preview does not change your real account or queue speed.";
+"Monthly · auto-renews" = "Monthly · auto-renews";
+"One-time · 30 days" = "One-time · 30 days";
+"Monthly · renewal off" = "Monthly · renewal off";
+"Monthly · renewal unknown" = "Monthly · renewal unknown";

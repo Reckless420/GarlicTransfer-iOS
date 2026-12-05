@@ -101,10 +101,57 @@ struct ReportLine: Codable, Identifiable {
 @MainActor struct ExperimentalView:View {
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
+    @ObservedObject var updates:UpdateMonitor
     @State private var confirmCache=false
     @State private var confirmMetadataReset=false
     var body:some View {
         List {
+            if updates.developerUpdatesEnabled {
+                Section {
+                    LabeledContent("Developer mode") {
+                        Label("Open",systemImage:"lock.open.fill").foregroundStyle(.green)
+                    }
+                    Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
+                    if updates.supporterPreviewEnabled {
+                        Picker("Preview plan",selection:$updates.supporterPreviewPlan) {
+                            ForEach(SupporterPreviewPlan.allCases,id:\.self){plan in
+                                Text(LocalizedStringKey(plan.rawValue)).tag(plan)
+                            }
+                        }
+                        Stepper(value:$updates.supporterPreviewDays,in:0...30) {
+                            LabeledContent("Days remaining",value:String(updates.supporterPreviewDays))
+                        }
+                        Text("Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        Task {await model.refreshAccountStatus(force:true)}
+                    } label:{
+                        HStack {
+                            Label("Test supporter API",systemImage:"antenna.radiowaves.left.and.right")
+                            if model.accountStatusLoading {Spacer();ProgressView()}
+                        }
+                    }.disabled(model.credentials==nil || model.accountStatusLoading)
+                    if model.credentials==nil {
+                        Text("Authorize GarlicSaves to test the live account API.").font(.caption).foregroundStyle(.secondary)
+                    } else if model.accountStatusLoading {
+                        Text("Checking account…").font(.caption).foregroundStyle(.secondary)
+                    } else if let account=model.garlicSavesAccount {
+                        Label("Account API responded",systemImage:"checkmark.circle").foregroundStyle(.green)
+                            .font(.caption)
+                        LabeledContent("Verified priority") {
+                            Text(LocalizedStringKey(account.activePriority() ? "Active" : "Inactive"))
+                        }.font(.caption)
+                    } else if model.accountStatusUnavailable {
+                        Label("Supporter status unavailable.",systemImage:"exclamationmark.circle")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    if let date=model.supporterAPICheckedAt {
+                        LabeledContent("Last checked") {Text(date,style:.relative)}.font(.caption).foregroundStyle(.secondary)
+                    }
+                } header:{Text("Developer tools")} footer:{
+                    Text("The live API test reads the authorized account only. The preview does not change your real account or queue speed.")
+                }
+            }
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {
                     ForEach(QueueProcessingMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}

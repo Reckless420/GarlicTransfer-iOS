@@ -542,3 +542,25 @@
 "Checking publishing access…" = "正在检查发布权限…";
 "Last verified" = "上次验证";
 "Refresh publishing access" = "刷新发布权限";
+
+"Developer mode" = "开发者模式";
+"Open" = "已开启";
+"Developer mode open" = "开发者模式已开启";
+"Developer tools are available in Experimental Features." = "开发者工具位于实验功能中。";
+"Developer tools" = "开发者工具";
+"Preview supporter menu" = "预览支持者菜单";
+"Preview plan" = "预览方案";
+"Days remaining" = "剩余天数";
+"Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes." = "返回设置查看支持者预览。仅使用示例数据，不会更改真实优先权限或账单。";
+"Test supporter API" = "测试支持者 API";
+"Authorize GarlicSaves to test the live account API." = "请授权 GarlicSaves 以测试真实账户 API。";
+"Account API responded" = "账户 API 已响应";
+"Verified priority" = "已验证优先权限";
+"Active" = "有效";
+"Inactive" = "无效";
+"Last checked" = "上次检查";
+"The live API test reads the authorized account only. The preview does not change your real account or queue speed." = "真实 API 测试仅查询已授权账户。预览不会更改真实账户或队列速度。";
+"Monthly · auto-renews" = "月度 · 自动续订";
+"One-time · 30 days" = "一次性 · 30 天";
+"Monthly · renewal off" = "月度 · 关闭续订";
+"Monthly · renewal unknown" = "月度 · 续订未知";

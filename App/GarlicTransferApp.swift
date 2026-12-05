@@ -45,6 +45,7 @@ struct Item: Codable, Identifiable {
     @Published private(set) var accountStatusLoading=false
     @Published private(set) var accountStatusUnavailable=false
     private var accountStatusChecked:Date?
+    var supporterAPICheckedAt:Date? {accountStatusChecked}
     private var accountRefreshTask:Task<Void,Never>?
     private var accountRefreshID=UUID()
     private func invalidateAccountStatus() {
@@ -2377,7 +2378,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }.accessibilityElement(children:.combine)
     }
     @ViewBuilder private var supportSettingsCard:some View {
-        if let account=model.garlicSavesAccount,let membership=account.membership() {
+        if let preview=updates.supporterPreviewMembership {
+            SupporterMembershipCard(membership:preview,accent:accent,dashboard:model.workerDashboard,preview:true)
+        } else if let account=model.garlicSavesAccount,let membership=account.membership() {
             SupporterMembershipCard(membership:membership,accent:accent,dashboard:model.workerDashboard,preview:false,username:privacyMode ? nil : account.username)
         } else if model.credentials != nil && (model.accountStatusLoading || model.accountStatusUnavailable || model.garlicSavesAccount==nil) {
             VStack(spacing:12) {
@@ -2490,7 +2493,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     settingsRow("Background Work",symbol:"clock.arrow.circlepath")
                 }
                 NavigationLink(value:SettingsPage.experimental) {
-                    settingsRow("Experimental Features",symbol:"flask")
+                    settingsRow("Experimental Features",symbol:"flask",detail:updates.developerUpdatesEnabled ? model.localized("Developer mode open") : nil,detailColor:.green)
                 }
             } header: {settingsHeader("Features")}
             Section {
@@ -2522,7 +2525,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .background: backgroundSettings
         case .files: filesSettings
-        case .experimental: ExperimentalView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .about: aboutSettings
         case .support: supportProjectSettings
         }
