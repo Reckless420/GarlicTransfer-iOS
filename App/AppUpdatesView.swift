@@ -48,7 +48,8 @@ private enum UpdateTokenStore {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private var prefersActions=UserDefaults.standard.bool(forKey:"updateUseActions")
-    var useActions:Bool {developerAccessGranted && prefersActions}
+    var wantsActions:Bool {hasLegacyToken && prefersActions}
+    var useActions:Bool {developerAccessGranted && wantsActions}
     // The developer menu visibility is persisted separately from token authorization.
     // Preview state is session-only and never passed into the worker or verified account model.
     @Published private(set) var supporterPreviewEnabled=false
@@ -283,10 +284,7 @@ private enum UpdateTokenStore {
         startupAttempted=true
         // Retire the old separate credential; never replace the selected update token.
         try? UpdateTokenStore.remove(publishing:true)
-        Task {
-            await refreshReadAccess()
-            if !busy {check()}
-        }
+        check()
     }
     func removeLegacyToken() {
         guard !busy else{return}
@@ -367,23 +365,34 @@ private enum UpdateTokenStore {
         let name=liveContainer ? "LiveContainer" : "Feather"
         signerMessage="Could not open "+name+". Check that it is installed, or import the saved IPA from Files."
     }
-    func check() {
+    func check(forceVerification:Bool=false) {
         guard !busy else{return}
-        let actions=useActions
-        let generation=readGeneration
-        checking=true;cachedLatest=nil;message=actions ? "Checking GitHub Actions…" : "Checking public releases…"
+        // Keep the selected source independent of the current verification
+        // state. A pending or failed check must not silently select releases.
+        let actions=wantsActions
+        checking=true;cachedLatest=nil;message=actions ? "Verifying GitHub read access…" : "Checking public releases…"
         task=Task { [weak self] in
             guard let self else{return}
             defer{self.checking=false;self.task=nil}
             do {
+                if actions {
+                    await self.refreshReadAccess(force:forceVerification)
+                    try Task.checkCancellation()
+                    guard self.developerAccessGranted else {
+                        throw WorkerError.invalid("An authorized GitHub token is required to unlock developer tools.")
+                    }
+                }
+                let generation=self.readGeneration
                 let result:AvailableAppBuild?
                 if actions {
-                    guard self.developerAccessGranted,self.readGeneration==generation else{return}
                     guard let token=UpdateTokenStore.load(),!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
+                    self.message="Checking GitHub Actions…"
                     result=try await ActionsUpdateCheck.latest(token:token)
                 } else {result=try await AppUpdateCheck.latest()}
                 try Task.checkCancellation()
-                guard !actions || (self.developerAccessGranted && self.readGeneration==generation) else{return}
+                guard !actions || (self.developerAccessGranted && self.readGeneration==generation) else{
+                    throw WorkerError.invalid("An authorized GitHub token is required to unlock developer tools.")
+                }
                 if let result,let installed=AppBuild.installed,result.version==installed {
                     if result.isActionsArtifact {
                         UserDefaults.standard.set(self.installedBuildKey(installed),forKey:"confirmedInstalledDevBuild")
@@ -521,7 +530,7 @@ private enum UpdateTokenStore {
                         }.foregroundStyle(monitor.developerAccessGranted ? Color.green : Color.secondary).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
                 if monitor.developerAccessGranted {
-                    Picker("Source",selection:Binding(get:{monitor.useActions},set:{monitor.setActions($0)})) {
+                    Picker("Source",selection:Binding(get:{monitor.wantsActions},set:{monitor.setActions($0)})) {
                         Text("Public releases").tag(false)
                         Text("GitHub Actions").tag(true)
                     }.disabled(monitor.busy)
@@ -587,6 +596,11 @@ private enum UpdateTokenStore {
                         .contentShape(Rectangle())
                         .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 }
+                if monitor.hasLegacyToken {
+                    LabeledContent("Source") {
+                        Text(LocalizedStringKey(monitor.wantsActions ? "GitHub Actions" : "Public releases"))
+                    }
+                }
                 if let latest=monitor.latest {
                     LabeledContent("Latest available",value:"\(latest.version.version) (\(latest.version.build))")
                     if AppBuild.installed != nil {
@@ -642,11 +656,7 @@ private enum UpdateTokenStore {
                     Link(destination:latest.page){Label(LocalizedStringKey(latest.isActionsArtifact ? "View build on GitHub" : "View release on GitHub"),systemImage:"safari")}
                 }
                 Button {
-                    Task {
-                        await monitor.refreshReadAccess(force:true)
-                        monitor.refreshPublishingAccess()
-                        monitor.check()
-                    }
+                    monitor.check(forceVerification:true)
                 } label:{
                     HStack {
                         Label("Check for Updates",systemImage:"arrow.triangle.2.circlepath")
@@ -660,7 +670,10 @@ private enum UpdateTokenStore {
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Updates")
-        .onAppear {refreshSigners();Task{await monitor.refreshReadAccess();monitor.refreshPublishingAccess()}}
+        .onAppear {
+            refreshSigners()
+            monitor.check()
+        }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)){_ in refreshSigners()}
         .background {
             IPADocumentHandoff(file:handoffFile,request:handoffRequest,onUnavailable:{handoffError=true})
