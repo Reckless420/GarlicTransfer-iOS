@@ -91,7 +91,7 @@ struct ReportLine: Codable, Identifiable {
             }
         }
         .safeAreaInset(edge:.bottom) {
-            Text("Review logs before sharing. Keys and common identifiers are redacted, error messages may contain other personal details.").font(.caption).padding().frame(maxWidth:.infinity).background(.regularMaterial)
+            Text("Review logs before sharing. Keys and common identifiers are redacted, error messages may contain other personal details.").garlicFont(.caption).padding().frame(maxWidth:.infinity).background(.regularMaterial)
         }
         .confirmationDialog("Clear diagnostic history?",isPresented:$confirmClear) {
             Button("Clear log",role:.destructive){if uploadsOnly {model.clearUploadHistory()} else {model.clearLogs()}}
@@ -121,7 +121,7 @@ struct ReportLine: Codable, Identifiable {
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
                     Toggle("Batch encryption (Experimental)",isOn:Binding(get:{model.experimentalBatchEncrypt},set:{model.setExperimentalBatchEncrypt($0)}))
                         .disabled(model.busy || model.useLocalWorker || model.workerOrigin != OnlineNetworkSettings.defaultOrigin)
-                    Text("Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.").font(.caption).foregroundStyle(.secondary)
+                    Text("Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.").garlicFont(.caption).foregroundStyle(.secondary)
                     Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
                     if updates.supporterPreviewEnabled {
                         Picker("Preview plan",selection:$updates.supporterPreviewPlan) {
@@ -132,7 +132,7 @@ struct ReportLine: Codable, Identifiable {
                         Stepper(value:$updates.supporterPreviewDays,in:0...30) {
                             LabeledContent("Days remaining",value:String(updates.supporterPreviewDays))
                         }
-                        Text("Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes.").font(.caption).foregroundStyle(.secondary)
+                        Text("Return to Settings to see the supporter preview. Sample data only, no actual priority access or billing changes.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                     Button {
                         Task {await model.refreshAccountStatus(force:true)}
@@ -143,21 +143,21 @@ struct ReportLine: Codable, Identifiable {
                         }
                     }.disabled(model.credentials==nil || model.accountStatusLoading)
                     if model.credentials==nil {
-                        Text("Authorize GarlicSaves to test the live account API.").font(.caption).foregroundStyle(.secondary)
+                        Text("Authorize GarlicSaves to test the live account API.").garlicFont(.caption).foregroundStyle(.secondary)
                     } else if model.accountStatusLoading {
-                        Text("Checking account…").font(.caption).foregroundStyle(.secondary)
+                        Text("Checking account…").garlicFont(.caption).foregroundStyle(.secondary)
                     } else if let account=model.garlicSavesAccount {
                         Label("Account API responded",systemImage:"checkmark.circle").foregroundStyle(.green)
-                            .font(.caption)
+                            .garlicFont(.caption)
                         LabeledContent("Verified priority") {
                             Text(LocalizedStringKey(account.activePriority() ? "Active" : "Inactive"))
-                        }.font(.caption)
+                        }.garlicFont(.caption)
                     } else if model.accountStatusUnavailable {
                         Label("Supporter status unavailable.",systemImage:"exclamationmark.circle")
-                            .font(.caption).foregroundStyle(.orange)
+                            .garlicFont(.caption).foregroundStyle(.orange)
                     }
                     if let date=model.supporterAPICheckedAt {
-                        LabeledContent("Last checked") {Text(date,style:.relative)}.font(.caption).foregroundStyle(.secondary)
+                        LabeledContent("Last checked") {Text(date,style:.relative)}.garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 } header:{Text("Developer tools")} footer:{
                     Text("The live API test reads the authorized account only. The preview does not change your real account or queue speed.")
@@ -169,32 +169,32 @@ struct ReportLine: Codable, Identifiable {
                 }.pickerStyle(.segmented).disabled(model.busy || model.congestionLocksFast || model.useLocalWorker)
                 if model.congestionLocksFast {
                     Label(LocalizedStringKey(model.loadAvailable ? "Server busy · Standard required" : "Server load unavailable · Standard required"),systemImage:"lock.fill")
-                        .font(.caption).foregroundStyle(.orange)
-                    Text("Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt.").font(.caption).foregroundStyle(.secondary)
+                        .garlicFont(.caption).foregroundStyle(.orange)
+                    Text("Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 if !model.useLocalWorker && updates.developerUpdatesEnabled {
                     if updates.canOverrideFast {
-                        Label("Developer Fast override available",systemImage:"checkmark.shield").font(.caption).foregroundStyle(.green)
+                        Label("Developer Fast override available",systemImage:"checkmark.shield").garlicFont(.caption).foregroundStyle(.green)
                     } else if updates.checkingReadAccess {
-                        ProgressView("Verifying GitHub read access…").font(.caption)
+                        ProgressView("Verifying GitHub read access…").garlicFont(.caption)
                     } else {
-                        Text("A verified GitHub read token is required for the developer override.").font(.caption).foregroundStyle(.secondary)
+                        Text("A verified GitHub read token is required for the developer override.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if model.manualProcessingMode != nil {
                     Button("Use account default"){model.resetProcessingMode()}.disabled(model.busy)
                 }
-                Text(model.localized("Account default")+": "+model.localized(model.accountDefaultProcessingMode.rawValue)+(model.hasVerifiedPriority ? " · "+model.localized("Priority account") : "")).font(.caption).foregroundStyle(.secondary)
-                Text(model.localized(model.useLocalWorker ? "Local JB processing always runs one job at a time." : (model.processingMode == .fast ? "Rolling queue, up to two jobs with automatic server-error fallback." : "One job at a time."))).font(.caption).foregroundStyle(.secondary)
+                Text(model.localized("Account default")+": "+model.localized(model.accountDefaultProcessingMode.rawValue)+(model.hasVerifiedPriority ? " · "+model.localized("Priority account") : "")).garlicFont(.caption).foregroundStyle(.secondary)
+                Text(model.localized(model.useLocalWorker ? "Local JB processing always runs one job at a time." : (model.processingMode == .fast ? "Rolling queue, up to two jobs with automatic server-error fallback." : "One job at a time."))).garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Cache") {
                 Button(role:.destructive){confirmCache=true} label:{Label("Clear Cache",systemImage:"trash")}
                     .disabled(!model.canClearCache)
-                Text("Removes temporary transfer data and cached upload logs. Keeps saves, accounts, pairing and PS5 metadata, so no new browse is required.").font(.caption).foregroundStyle(.secondary)
+                Text("Removes temporary transfer data and cached upload logs. Keeps saves, accounts, pairing and PS5 metadata, so no new browse is required.").garlicFont(.caption).foregroundStyle(.secondary)
                 Button(role:.destructive){confirmMetadataReset=true} label:{Label("Reset PS5 Metadata",systemImage:"arrow.clockwise")}
                     .disabled(!model.canResetPS5Metadata)
-                Text("For upload troubleshooting only. Removes the saved catalogue for the current or last selected PS5. Browse its save list once to restore it.").font(.caption).foregroundStyle(.secondary)
-                if !model.cacheStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.cacheStatus)).font(.caption).foregroundStyle(.secondary)}
+                Text("For upload troubleshooting only. Removes the saved catalogue for the current or last selected PS5. Browse its save list once to restore it.").garlicFont(.caption).foregroundStyle(.secondary)
+                if !model.cacheStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.cacheStatus)).garlicFont(.caption).foregroundStyle(.secondary)}
             }
             Section("Diagnostics") {
                 NavigationLink("Upload History"){ReportLogView(model:model,uploadsOnly:true)}
@@ -204,7 +204,7 @@ struct ReportLine: Codable, Identifiable {
                         Text(LocalizedStringKey(policy.rawValue)).tag(policy)
                     }
                 }
-                Text("Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected.").font(.caption).foregroundStyle(.secondary)
+                Text("Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Experimental")

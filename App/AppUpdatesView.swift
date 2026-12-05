@@ -506,7 +506,7 @@ private enum UpdateTokenStore {
                 if monitor.hasLegacyToken {
                     Button("Remove token",role:.destructive){monitor.removeLegacyToken()}.disabled(monitor.busy)
                 }
-                if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                 Button("Hide developer menu") {
                     tokenInput=""
                     monitor.hideDeveloperUpdates()
@@ -517,10 +517,10 @@ private enum UpdateTokenStore {
                 if monitor.hasLegacyToken {
                     if monitor.checkingPublishingAccess {
                         HStack {Text("Checking publishing access…");Spacer();ProgressView()}
-                            .font(.caption).foregroundStyle(.secondary)
+                            .garlicFont(.caption).foregroundStyle(.secondary)
                     } else if !monitor.publishingAccessMessage.isEmpty {
                         Label(localized(monitor.publishingAccessMessage),systemImage:monitor.canPublish ? "checkmark.shield" : "info.circle")
-                            .font(.caption).foregroundStyle(monitor.canPublish ? Color.green : Color.secondary)
+                            .garlicFont(.caption).foregroundStyle(monitor.canPublish ? Color.green : Color.secondary)
                     }
                 }
                 if monitor.canPublish {
@@ -540,7 +540,7 @@ private enum UpdateTokenStore {
                 } message:{
                     Text(LocalizedStringKey(releaseType == .stable ? "Build main, run tests and publish a stable release marked as latest if successful." : "Build main, run tests and publish a public testing release if successful."))
                 }
-                if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
                 }
             }
@@ -566,7 +566,7 @@ private enum UpdateTokenStore {
                         else {ProgressView()}
                         Button("Cancel download",role:.cancel){monitor.cancelDownload()}
                     }
-                    if !monitor.downloadMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).font(.caption).foregroundStyle(.secondary)}
+                    if !monitor.downloadMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                     signingAppControl(latest).disabled(monitor.busy)
                     .confirmationDialog(useLiveContainer ? "Import in LiveContainer?" : "Download in Feather?",isPresented:$signerConfirmation,titleVisibility:.visible) {
                         Button(LocalizedStringKey(useLiveContainer ? "Open in LiveContainer" : "Open in Feather")) {
@@ -600,7 +600,7 @@ private enum UpdateTokenStore {
                     } message:{_ in
                         Text("The verified IPA will be saved to Files. Import it from GarlicTransfer → Updates in your signing app.")
                     }
-                    if !monitor.signerMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
+                    if !monitor.signerMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                     if let file=monitor.localIPA(for:latest) {
                         ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
                     }
@@ -616,9 +616,9 @@ private enum UpdateTokenStore {
                     }
                 }.disabled(monitor.busy)
                 if let date=monitor.lastChecked {
-                    Text(localized("Last checked: ")+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+                    Text(localized("Last checked: ")+date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.caption).foregroundStyle(.secondary)
                 }
-                if !monitor.message.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
+                if !monitor.message.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.message)).garlicFont(.caption).foregroundStyle(.secondary)}
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Updates")

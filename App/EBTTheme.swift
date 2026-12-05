@@ -104,9 +104,9 @@ struct EBTBrand:View {
                 .accessibilityHidden(true)
                 .shadow(color:colors.gold.opacity(0.20),radius:9)
             VStack(alignment:.leading,spacing:2) {
-                Text("EBT").font(.custom("Rajdhani-Bold",size:38,relativeTo:.largeTitle)).foregroundStyle(colors.text)
-                Text("PS5 SAVE MANAGEMENT").font(.custom("Rajdhani-SemiBold",size:12,relativeTo:.caption)).tracking(2).foregroundStyle(colors.gold)
-                Text("GarlicTransfer · iOS").font(.custom("Rajdhani-Regular",size:14,relativeTo:.caption)).foregroundStyle(colors.muted)
+                Text("EBT").garlicBrandFont("Rajdhani-Bold",size:38,relativeTo:.largeTitle,weight:.bold).foregroundStyle(colors.text)
+                Text("PS5 SAVE MANAGEMENT").garlicBrandFont("Rajdhani-SemiBold",size:12,relativeTo:.caption,weight:.semibold).tracking(2).foregroundStyle(colors.gold)
+                Text("GarlicTransfer · iOS").garlicBrandFont("Rajdhani-Regular",size:14,relativeTo:.caption,weight:.regular).foregroundStyle(colors.muted)
             }
             Spacer(minLength:0)
         }.padding(.vertical,5)
@@ -127,8 +127,8 @@ struct EBTSectionTitle:View {
                 .overlay {RoundedRectangle(cornerRadius:11).strokeBorder(colors.border,lineWidth:1)}
                 .accessibilityHidden(true)
             VStack(alignment:.leading,spacing:2) {
-                Text(LocalizedStringKey(kicker)).font(.custom("Rajdhani-SemiBold",size:10,relativeTo:.caption2)).tracking(1.5).foregroundStyle(colors.gold)
-                Text(LocalizedStringKey(title)).font(.custom("Rajdhani-Bold",size:22,relativeTo:.headline)).foregroundStyle(colors.text)
+                Text(LocalizedStringKey(kicker)).garlicBrandFont("Rajdhani-SemiBold",size:10,relativeTo:.caption2,weight:.semibold).tracking(1.5).foregroundStyle(colors.gold)
+                Text(LocalizedStringKey(title)).garlicBrandFont("Rajdhani-Bold",size:22,relativeTo:.headline,weight:.bold).foregroundStyle(colors.text)
             }
         }.accessibilityElement(children:.combine)
     }
@@ -156,7 +156,7 @@ struct EBTRadar:View {
                 .shadow(color:colors.gold.opacity(0.20),radius:16)
                 .accessibilityHidden(true)
             Text(LocalizedStringKey(searching ? "SCANNING LOCAL NETWORK" : connected ? "CONSOLE DISCOVERED" : "LOCAL NETWORK"))
-                .font(.custom("Rajdhani-SemiBold",size:12,relativeTo:.caption)).tracking(1.4).foregroundStyle(colors.muted)
+                .garlicBrandFont("Rajdhani-SemiBold",size:12,relativeTo:.caption,weight:.semibold).tracking(1.4).foregroundStyle(colors.muted)
         }.frame(maxWidth:.infinity).padding(.vertical,8)
     }
 }
@@ -166,10 +166,10 @@ struct EBTLibraryAction:View {
     private var colors:EBTColors {EBTColors(scheme:scheme)}
     var body:some View {
         HStack(spacing:12) {
-            Image(systemName:"folder.fill").font(.title2).foregroundStyle(colors.gold)
+            Image(systemName:"folder.fill").garlicFont(.title2).foregroundStyle(colors.gold)
             VStack(alignment:.leading) {
-                Text("Browse local saves").font(.custom("Rajdhani-Bold",size:21,relativeTo:.headline)).foregroundStyle(colors.text)
-                Text("Manage downloaded files").font(.custom("Rajdhani-Regular",size:15,relativeTo:.subheadline)).foregroundStyle(colors.muted)
+                Text("Browse local saves").garlicBrandFont("Rajdhani-Bold",size:21,relativeTo:.headline,weight:.bold).foregroundStyle(colors.text)
+                Text("Manage downloaded files").garlicBrandFont("Rajdhani-Regular",size:15,relativeTo:.subheadline,weight:.regular).foregroundStyle(colors.muted)
             }
             Spacer()
             Image(systemName:"chevron.right").foregroundStyle(colors.gold)
@@ -182,23 +182,23 @@ struct EBTGuide:View {
     private var colors:EBTColors {EBTColors(scheme:scheme)}
     var body:some View {
         VStack(alignment:.leading,spacing:12) {
-            Text("GETTING STARTED").font(.custom("Rajdhani-SemiBold",size:11,relativeTo:.caption)).tracking(1.8).foregroundStyle(colors.gold)
-            Text("Three steps to a transfer").font(.custom("Rajdhani-Bold",size:22,relativeTo:.headline)).foregroundStyle(colors.text)
+            Text("GETTING STARTED").garlicBrandFont("Rajdhani-SemiBold",size:11,relativeTo:.caption,weight:.semibold).tracking(1.8).foregroundStyle(colors.gold)
+            Text("Three steps to a transfer").garlicBrandFont("Rajdhani-Bold",size:22,relativeTo:.headline,weight:.bold).foregroundStyle(colors.text)
             step("1","Find your PS5","Connect to the same local network.")
             step("2","Pair it once","Follow the pairing instructions on your console.")
             step("3","Download or upload","Keep a backup before transferring saves.")
             Divider().overlay(colors.border)
-            Text("EBT · PS5 SAVE MANAGEMENT").font(.custom("Rajdhani-SemiBold",size:10,relativeTo:.caption2)).tracking(1).foregroundStyle(colors.muted)
-            Text("Based on GarlicTransfer · GPL-3.0").font(.caption2).foregroundStyle(colors.muted)
+            Text("EBT · PS5 SAVE MANAGEMENT").garlicBrandFont("Rajdhani-SemiBold",size:10,relativeTo:.caption2,weight:.semibold).tracking(1).foregroundStyle(colors.muted)
+            Text("Based on GarlicTransfer · GPL-3.0").garlicFont(.caption2).foregroundStyle(colors.muted)
         }.padding(16).frame(maxWidth:.infinity,alignment:.leading).modifier(EBTCardStyle(enabled:palette.card==nil,fallback:palette.card ?? colors.base))
     }
     private func step(_ number:String,_ title:String,_ detail:String)->some View {
         HStack(alignment:.top,spacing:10) {
-            Text(number).font(.custom("Rajdhani-Bold",size:16,relativeTo:.body)).foregroundStyle(colors.gold)
+            Text(number).garlicBrandFont("Rajdhani-Bold",size:16,relativeTo:.body,weight:.bold).foregroundStyle(colors.gold)
                 .frame(width:24,height:24).overlay{Circle().strokeBorder(colors.gold.opacity(0.7),lineWidth:1)}
             VStack(alignment:.leading,spacing:2) {
-                Text(LocalizedStringKey(title)).font(.custom("Rajdhani-SemiBold",size:17,relativeTo:.body)).foregroundStyle(colors.text)
-                Text(LocalizedStringKey(detail)).font(.custom("Rajdhani-Regular",size:15,relativeTo:.subheadline)).foregroundStyle(colors.muted)
+                Text(LocalizedStringKey(title)).garlicBrandFont("Rajdhani-SemiBold",size:17,relativeTo:.body,weight:.semibold).foregroundStyle(colors.text)
+                Text(LocalizedStringKey(detail)).garlicBrandFont("Rajdhani-Regular",size:15,relativeTo:.subheadline,weight:.regular).foregroundStyle(colors.muted)
             }
         }
     }

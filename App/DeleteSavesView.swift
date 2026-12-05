@@ -168,23 +168,23 @@ import GarlicCore
     }
     private var managementSection:some View {
         Section {
-            Text("Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.").font(.caption).foregroundStyle(.secondary)
+            Text("Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.").garlicFont(.caption).foregroundStyle(.secondary)
             if !deletionStatus.isEmpty {
-                Text(model.localized(privacyMode ? "Hidden in Privacy mode" : deletionStatus)).font(.caption).textSelection(.enabled)
+                Text(model.localized(privacyMode ? "Hidden in Privacy mode" : deletionStatus)).garlicFont(.caption).textSelection(.enabled)
             }
             if !model.canManageSaves {
-                Text("Wait for active work to finish or check queue availability before deleting.").font(.caption).foregroundStyle(.secondary)
+                Text("Wait for active work to finish or check queue availability before deleting.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             if selecting {selectionActions}
             Button(role:.destructive) {request=DeletionRequest(ids:allIDs,all:true)} label:{
                 Label("Delete All Saves (\(allIDs.count))",systemImage:"trash").foregroundStyle(Color.red)
             }.disabled(allIDs.isEmpty || !model.canManageSaves)
-            Text("Delete All includes every downloaded original and completed result, even those hidden by search. Unlinked unfinished jobs are kept.").font(.caption).foregroundStyle(.secondary)
+            Text("Delete All includes every downloaded original and completed result, even those hidden by search. Unlinked unfinished jobs are kept.").garlicFont(.caption).foregroundStyle(.secondary)
         }
     }
     @ViewBuilder private var selectionActions:some View {
-        Text("\(validSelection.count) selected").font(.subheadline.weight(.semibold))
-        Text("Hold a selection circle and drag to select more saves.").font(.caption).foregroundStyle(.secondary)
+        Text("\(validSelection.count) selected").garlicFont(.subheadline,weight:.semibold)
+        Text("Hold a selection circle and drag to select more saves.").garlicFont(.caption).foregroundStyle(.secondary)
         Button(LocalizedStringKey(visibleIDs.isSubset(of:validSelection) ? "Deselect visible" : "Select all visible")) {
             if visibleIDs.isSubset(of:validSelection) {selected.subtract(visibleIDs)} else {selected.formUnion(visibleIDs)}
         }.disabled(visibleIDs.isEmpty || !model.canManageSaves)
@@ -257,10 +257,10 @@ import GarlicCore
     }
     private func rowText(id:UUID,title:String,detail:String?)->some View {
         VStack(alignment:.leading,spacing:4) {
-            Text(title).font(.subheadline.weight(.medium))
-            if let detail {Text(detail).font(.caption).foregroundStyle(.secondary)}
+            Text(title).garlicFont(.subheadline,weight:.medium)
+            if let detail {Text(detail).garlicFont(.caption).foregroundStyle(.secondary)}
             let count=model.linkedSaveIDs(id).count
-            if count>0 {Text("\(count) linked result(s) or jobs").font(.caption).foregroundStyle(.secondary)}
+            if count>0 {Text("\(count) linked result(s) or jobs").garlicFont(.caption).foregroundStyle(.secondary)}
         }
     }
 }
