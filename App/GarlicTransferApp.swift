@@ -2450,14 +2450,21 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         Text(LocalizedStringKey(title)).font(.headline.weight(.semibold)).foregroundStyle(Color(uiColor:.label)).textCase(nil)
             .accessibilityAddTraits(.isHeader)
     }
-    private func settingsRow(_ title:String,symbol:String,detail:String?=nil,detailColor:Color = .secondary,external:Bool=false)->some View {
+    private var settingsVersionColor:Color {
+        switch InstalledReleaseStatus.resolve(installed:AppBuild.installed,latest:updates.latest) {
+        case .outdated:return .red
+        case .current,.prerelease,.devBuild:return .green
+        case .unknown,.newerUnpublished:return .secondary
+        }
+    }
+    private func settingsRow(_ title:String,symbol:String,detail:String?=nil,detailColor:Color = .secondary,external:Bool=false,detailFont:Font = .caption)->some View {
         HStack(spacing:10) {
             Image(systemName:symbol).font(.system(size:19,weight:.medium)).foregroundStyle(accent)
                 .frame(width:26).accessibilityHidden(true)
             Text(LocalizedStringKey(title)).font(.subheadline).foregroundStyle(external ? accent : Color.primary)
                 .frame(maxWidth:.infinity,alignment:.leading)
             if let detail {
-                Text(detail).font(.caption).foregroundStyle(detailColor)
+                Text(detail).font(detailFont).foregroundStyle(detailColor)
                     .multilineTextAlignment(.trailing)
             }
         }.accessibilityElement(children:.combine)
@@ -2551,7 +2558,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     settingsRow("Support the project",symbol:"heart")
                 }
                 NavigationLink(value:SettingsPage.updates) {
-                    settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:AppBuild.installed?.version ?? model.localized("Unknown version"),detailColor:updates.updateAvailable ? accent : .secondary)
+                    settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:AppBuild.installed?.version ?? model.localized("Unknown version"),detailColor:settingsVersionColor,detailFont:.subheadline.weight(.medium))
                 }
                 Button {showFeedbackOptions=true} label: {
                     settingsRow("Submit Feedback",symbol:"bubble.left.and.exclamationmark.bubble.right",external:true)
