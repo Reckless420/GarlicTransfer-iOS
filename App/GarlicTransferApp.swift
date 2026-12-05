@@ -3923,22 +3923,23 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 ColorPicker("Background color",selection:Binding(get:{background},set:{model.setPaletteColor("background",$0)}),supportsOpacity:false)
                 ColorPicker("Card color",selection:Binding(get:{surface},set:{model.setPaletteColor("card",$0)}),supportsOpacity:false)
                 Toggle("Show Borders",isOn:Binding(get:{showCardBorders},set:{model.setCardBorders($0)}))
-                ColorPicker("Border color",selection:Binding(get:{selectedBorderColor},set:{model.setCardBorderColor($0)}),supportsOpacity:false)
-                    .disabled(!showCardBorders)
-                VStack(alignment:.leading,spacing:8) {
-                    HStack {
-                        Text("Border thickness")
-                        Spacer()
-                        Text(String(format:"%.1f pt",model.cardBorderWidth)).monospacedDigit().foregroundStyle(.secondary)
+                if showCardBorders {
+                    ColorPicker("Border color",selection:Binding(get:{selectedBorderColor},set:{model.setCardBorderColor($0)}),supportsOpacity:false)
+                    VStack(alignment:.leading,spacing:8) {
+                        HStack {
+                            Text("Border thickness")
+                            Spacer()
+                            Text(String(format:"%.1f pt",model.cardBorderWidth)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Slider(value:Binding(get:{model.cardBorderWidth},set:{model.setCardBorderWidth($0)}),in:0.5...6,step:0.5) {
+                            Text("Border thickness")
+                        }
                     }
-                    Slider(value:Binding(get:{model.cardBorderWidth},set:{model.setCardBorderWidth($0)}),in:0.5...6,step:0.5) {
-                        Text("Border thickness")
-                    }
-                }.disabled(!showCardBorders)
-                Button("Use theme accent for borders") {model.resetCardBorderColor()}
-                    .disabled(!showCardBorders || model.customBorderHex == nil)
-                Button("Reset border thickness") {model.setCardBorderWidth(1)}
-                    .disabled(!showCardBorders || model.cardBorderWidth == 1)
+                    Button("Use theme accent for borders") {model.resetCardBorderColor()}
+                        .disabled(model.customBorderHex == nil)
+                    Button("Reset border thickness") {model.setCardBorderWidth(1)}
+                        .disabled(model.cardBorderWidth == 1)
+                }
                 HStack(spacing:12) {
                     Label("Theme accent",systemImage:"sparkles").garlicFont(.caption,weight:.medium).foregroundStyle(accent)
                     Spacer(minLength:4)
