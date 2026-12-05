@@ -3858,63 +3858,61 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     private var settings: some View {
         List {
-            Group {
             Section {
                 supportSettingsCard
-                    .listRowInsets(EdgeInsets(top:12,leading:20,bottom:12,trailing:20))
+                    .listRowInsets(EdgeInsets(top:12,leading:20,bottom:12,trailing:20)).garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
             }
             Section {
                 NavigationLink(value:SettingsPage.support) {
                     settingsRow("Support the project",symbol:"heart")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.updates) {
                     settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:AppBuild.installed?.version ?? model.localized("Unknown version"),detailColor:settingsVersionColor,detailFont:.subheadline.weight(.medium))
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 Button {showFeedbackOptions=true} label: {
                     settingsRow("Submit Feedback",symbol:"bubble.left.and.exclamationmark.bubble.right",external:true)
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
             } footer: {
                 Text("Report bugs or suggest improvements on GitHub. Review your report before posting and never include private account or save data.")
             }
             Section {
                 Toggle(isOn:$privacyMode) {
                     settingsRow("Privacy Mode",symbol:"eye.slash")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
             }
             Section {
                 NavigationLink(value:SettingsPage.garlicSaves) {
                     settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker ? "Local" : (model.credentials == nil ? "Not authorized" : "Remote")),detailColor:model.backendReady ? .green : .orange)
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.accounts) {
                     settingsRow("PSN Accounts",symbol:"person.crop.circle")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
             } header: {settingsHeader("Accounts")}
             Section {
                 NavigationLink(value:SettingsPage.appearance) {
                     settingsRow("Appearance",symbol:"paintbrush")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.network) {
                     settingsRow("Networking",symbol:"network")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.diagnostics) {
                     settingsRow("Diagnostics",symbol:"stethoscope")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.language) {
                     settingsRow("Language",symbol:"globe")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.background) {
                     settingsRow("Background Work",symbol:"clock.arrow.circlepath")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
                 NavigationLink(value:SettingsPage.experimental) {
                     settingsRow("Experimental Features",symbol:"flask",detail:updates.developerAccessGranted ? model.localized("Developer mode open") : nil,detailColor:.green)
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
             } header: {settingsHeader("Features")}
             Section {
                 NavigationLink(value:SettingsPage.files) {
                     settingsRow("Files & Storage",symbol:"folder")
-                }
+                }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
             } header: {settingsHeader("Misc")}
-            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
         }.listStyle(.insetGrouped)
         .listSectionSpacing(10)
         .environment(\.defaultMinListRowHeight,44)
