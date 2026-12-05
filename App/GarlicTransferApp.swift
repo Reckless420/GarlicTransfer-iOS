@@ -2477,15 +2477,20 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     // Layout selection is independent of the current appearance.
     private var usesEBT:Bool {model.activeSkin?.definition.usesNativeEBTLayout == true}
     private var progress:(done:Int,total:Int) {model.batchProgress(model.runningOperation ?? model.operation)}
-    var body: some View {
+    // Keep large tab and destination view types out of the root SwiftUI
+    // metadata graph. Stable tab tags preserve navigation and view identity.
+    private var tabRoot:some View {
         TabView(selection:$tab) {
-            NavigationStack { home }.tabItem { Label("Home",systemImage:"house") }.tag(MobileTab.home)
-            NavigationStack { saves }.tabItem { Label("Saves",systemImage:"folder") }.tag(MobileTab.saves)
-            NavigationStack { activity }.tabItem { Label("Activity",systemImage:"list.bullet.rectangle") }.tag(MobileTab.activity)
+            NavigationStack { AnyView(home) }.tabItem { Label("Home",systemImage:"house") }.tag(MobileTab.home)
+            NavigationStack { AnyView(saves) }.tabItem { Label("Saves",systemImage:"folder") }.tag(MobileTab.saves)
+            NavigationStack { AnyView(activity) }.tabItem { Label("Activity",systemImage:"list.bullet.rectangle") }.tag(MobileTab.activity)
             NavigationStack(path:$settingsPath) {
-                settings.navigationDestination(for:SettingsPage.self){page in settingsDestination(page)}
+                AnyView(settings).navigationDestination(for:SettingsPage.self){page in settingsDestination(page)}
             }.tabItem { Label("Settings",systemImage:"gearshape") }.badge(updates.updateAvailable ? 1 : 0).tag(MobileTab.settings)
         }
+    }
+    var body: some View {
+        AnyView(tabRoot)
         .tint(accent)
         .onChange(of:tab){_,value in if value == .settings {Task{await model.refreshAccountStatus()}}}
         .environment(\.garlicFontChoice,appFontSelection)
@@ -3642,22 +3647,22 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         .task {await model.refreshAccountStatus()}
     }
-    @ViewBuilder private func settingsDestination(_ page:SettingsPage)->some View {
+    private func settingsDestination(_ page:SettingsPage)->AnyView {
         switch page {
-        case .updates: AppUpdatesView(monitor:updates)
-        case .garlicSaves: garlicSavesSettings
-        case .localWorker: LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
-        case .accounts: accountSettings
-        case .appearance: appearanceSettings
-        case .network: networkSettings
-        case .diagnostics: NetworkDiagnosticsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
-        case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
-        case .background: backgroundSettings
-        case .files: filesSettings
-        case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
-        case .support: supportProjectSettings
-        case .credits: creditsSettings
-        case .fonts: AppFontSettings().modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
+        case .updates: return AnyView(AppUpdatesView(monitor:updates))
+        case .garlicSaves: return AnyView(garlicSavesSettings)
+        case .localWorker: return AnyView(LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
+        case .accounts: return AnyView(accountSettings)
+        case .appearance: return AnyView(appearanceSettings)
+        case .network: return AnyView(networkSettings)
+        case .diagnostics: return AnyView(NetworkDiagnosticsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
+        case .language: return AnyView(LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
+        case .background: return AnyView(backgroundSettings)
+        case .files: return AnyView(filesSettings)
+        case .experimental: return AnyView(ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
+        case .support: return AnyView(supportProjectSettings)
+        case .credits: return AnyView(creditsSettings)
+        case .fonts: return AnyView(AppFontSettings().modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
         }
     }
     @State private var oracleMessage=""
