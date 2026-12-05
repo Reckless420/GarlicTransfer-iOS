@@ -16,15 +16,6 @@ title: "[Bug] "
 
 ### Issue Description
 
-### Steps to Reproduce
-1.
-2.
-3.
-
-### Expected Behavior
-
-### Actual Behavior
-
 ### Additional Information
 
 Please check existing issues first. Review screenshots and logs before posting. Do not include account IDs, IP addresses, credentials or save files.
