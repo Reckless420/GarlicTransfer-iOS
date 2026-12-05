@@ -290,6 +290,7 @@ import GarlicCore
                     DestinationTitleField(model:model,title:$destinationTitle)
                 }
                 Section("Transfer to PS5") {
+                    LabeledContent("Transfer Oracle",value:model.useLocalTransferOracle ? "Local JB Worker" : "GarlicSaves")
                     if !model.uploading {
                         if model.canStartUpload(selected) {
                             Label("Ready to transfer",systemImage:"checkmark.circle.fill").foregroundStyle(.green)

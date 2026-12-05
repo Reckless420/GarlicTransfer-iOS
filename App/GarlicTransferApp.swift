@@ -1502,7 +1502,12 @@ struct Item: Codable, Identifiable {
     }
     func authorize() {
         launch { [self] in
-            guard !items.contains(where: { $0.phase != "done" }) else { throw WorkerError.invalid("Finish the existing queue before changing authorization.") }
+            // A local queue has no hosted job tokens. Permit obtaining remote
+            // authorization for transfers without requiring its deletion.
+            let remoteBound=items.contains{item in
+                item.phase != "done" && (item.job != nil || item.remoteBatchID != nil || item.remoteEncryptImage != nil || item.phase=="submitting" || item.phase=="known" || item.phase=="failed")
+            }
+            guard !remoteBound && (useLocalWorker || !items.contains(where:{$0.phase != "done"})) else {throw WorkerError.invalid("Finish the existing queue before changing authorization.")}
             status = "Requesting authorization"; authorization = try await api.authorize()
             guard let authorization else { return }; status = "Approve the displayed code in Safari"
             let c = try await api.waitForAuthorization(authorization); try Keychain.save(c,origin:workerOrigin)
