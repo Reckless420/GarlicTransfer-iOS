@@ -60,6 +60,18 @@ public struct JobStatus: Decodable, Sendable {
     public let queue_position: Int?
     public let queue_total: Int?
     public let error: String?
+    /// Running jobs may still carry queue counters of zero. Only show a
+    /// position for a genuinely queued job with a meaningful positive total.
+    public var progressLabel:String {
+        if status=="running" {return "Processing…"}
+        if status=="queued" {
+            if let position=queue_position,let total=queue_total,position>0,total>=position {
+                return "Queued \(position) of \(total)"
+            }
+            return "Queued · waiting for worker"
+        }
+        return status
+    }
 }
 public enum RetryPolicy {
     public static func recoverable(_ status: Int) -> Bool { [408,429,500,502,503,504,520,521,522,523,524].contains(status) }
@@ -385,7 +397,7 @@ public final class WorkerClient: @unchecked Sendable {
                 return zip
             }
             guard ["queued","running"].contains(status.status) else { throw WorkerError.invalid("Unexpected worker status: \(status.status)") }
-            await report(status.queue_position.map { "Queued \($0) of \(status.queue_total ?? 0)" } ?? status.status)
+            await report(status.progressLabel)
             try await Task.sleep(for: .seconds(2))
         }
         throw WorkerError.expired
@@ -437,7 +449,7 @@ public final class WorkerClient: @unchecked Sendable {
                 throw WorkerError.expired
             }
             guard ["queued","running"].contains(status.status) else{throw WorkerError.invalid("Unexpected worker status: \(status.status)")}
-            await report(status.queue_position.map{"Queued \($0) of \(status.queue_total ?? 0)"} ?? status.status)
+            await report(status.progressLabel)
             try await Task.sleep(for:.seconds(2))
         }
         throw WorkerError.expired
@@ -488,7 +500,7 @@ public final class WorkerClient: @unchecked Sendable {
                 return try DerivedKeys(receiveKey:field("key1",16),sendKey:field("key2",16),receiveNonce:field("nonce1",4),sendNonce:field("nonce2",4))
             }
             guard ["queued","running"].contains(state.status) else { throw WorkerError.invalid("Unexpected derivation status") }
-            await report(state.queue_position.map{"Derivation queued: \($0) of \(state.queue_total ?? 0)"} ?? "Deriving session keys…")
+            await report(state.status=="running" ? "Deriving session keys…" : state.progressLabel)
             try await Task.sleep(for:.seconds(1))
         }
         throw WorkerError.expired
