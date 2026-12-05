@@ -717,3 +717,5 @@
 "Select decrypted workspaces to encrypt for the target account." = "选择要为目标账户加密的已解密工作区。";
 "Select encrypted originals or completed encrypted results to resign." = "选择要重签名的加密原始存档或已完成的加密结果。";
 "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "重签名加密镜像无需重建工作区。批量重签名可以合并兼容镜像。现有文件保持不变。";
+"Queue all from download (%lld)" = "将本次下载全部加入队列（%lld）";
+"Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "主题强调色控制图标、链接和选中状态。按钮颜色控制操作按钮。卡片颜色控制面板和列表行。可将当前配色导出为皮肤 ZIP。";
