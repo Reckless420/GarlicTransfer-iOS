@@ -11,7 +11,7 @@ permissions:
 jobs:
   notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - name: Send private build updates
         env:
@@ -21,7 +21,7 @@ jobs:
           LEGACY_DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
         run: |
           python3 - <<'PY'
-          import json, os, re, subprocess, time, urllib.request, urllib.error
+          import base64, json, os, re, subprocess, time, urllib.request, urllib.error
           from datetime import datetime, timezone
 
           token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
@@ -61,6 +61,82 @@ jobs:
                   return data if raw else json.loads(data)
               except (subprocess.SubprocessError, ValueError, OSError):
                   return None
+
+          def run_jobs():
+              pages = gh(f"{base}/attempts/{attempt}/jobs?per_page=100", paginate=True) or []
+              return [j for page in pages for j in page.get("jobs", [])]
+
+          def superseded():
+              # Only pushes share the auto-cancelling concurrency group.
+              # Do not suppress manually dispatched releases or failures.
+              if run.get("event") != "push" or not run.get("workflow_id"):
+                  return False
+              newer = gh(f'repos/{repo}/actions/workflows/{run["workflow_id"]}/runs?branch=main&event=push&per_page=30')
+              return any(
+                  item.get("id") != rid and item.get("run_number", 0) > run["run_number"]
+                  for item in (newer or {}).get("workflow_runs", [])
+              )
+
+          if event["action"] == "completed" and run.get("conclusion") == "cancelled":
+              if superseded():
+                  print("::notice::Superseded development build; cancellation DM suppressed.")
+                  raise SystemExit(0)
+
+          if event["action"] == "in_progress":
+              # A queued runner or a test run is not yet an IPA build.
+              # Wait off the macOS runner; never delay the actual build.
+              deadline = time.monotonic() + 540
+              while time.monotonic() < deadline:
+                  current = gh(f"{base}/attempts/{attempt}")
+                  if current and current.get("status") == "completed":
+                      print("::notice::Build already finished; start DM suppressed.")
+                      raise SystemExit(0)
+                  if superseded():
+                      print("::notice::Superseded development build; start DM suppressed.")
+                      raise SystemExit(0)
+                  jobs = run_jobs()
+                  compile_step = next((s for j in jobs if j.get("name") == "build" for s in j.get("steps", []) if s.get("name") == "Build device app without signing"), None)
+                  if compile_step and compile_step.get("status") == "in_progress":
+                      # Use compilation time, not initial runner assignment.
+                      try:
+                          timestamp = int(datetime.fromisoformat(compile_step["started_at"].replace("Z", "+00:00")).timestamp())
+                      except (KeyError, AttributeError, ValueError, TypeError):
+                          timestamp = int(datetime.now(timezone.utc).timestamp())
+                      current = gh(f"{base}/attempts/{attempt}")
+                      if current and current.get("status") == "completed":
+                          raise SystemExit(0)
+                      break
+                  if compile_step and compile_step.get("status") == "completed":
+                      print("::notice::Compilation already finished; start DM suppressed.")
+                      raise SystemExit(0)
+                  time.sleep(15)
+              else:
+                  print("::notice::Compilation start not observed within polling window; completion DM remains enabled.")
+                  raise SystemExit(0)
+
+          def build_metadata():
+              full_sha = run.get("head_sha", "")
+              if not re.fullmatch(r"[a-f0-9]{40}", full_sha):
+                  return None, None
+              result = gh(f"repos/{repo}/contents/project.yml?ref={full_sha}") or {}
+              try:
+                  project = base64.b64decode(result["content"], validate=False).decode("utf-8")
+                  version = re.findall(r"(?m)^\s*MARKETING_VERSION:\s*(\d+\.\d+\.\d+)\s*$", project)
+                  offset = re.findall(r"(?m)^\s*GARLIC_CI_BUILD_OFFSET:\s*(\d+)\s*$", project)
+                  if len(version) != 1 or len(offset) != 1:
+                      return None, None
+                  return version[0], int(offset[0]) + int(run["run_number"])
+              except (KeyError, TypeError, ValueError, UnicodeError):
+                  return None, None
+
+          def duration():
+              try:
+                  start = datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00"))
+                  end = datetime.fromisoformat(run["updated_at"].replace("Z", "+00:00"))
+                  seconds = max(0, int((end - start).total_seconds()))
+                  return f"{seconds // 60}m {seconds % 60:02d}s"
+              except (KeyError, AttributeError, ValueError, TypeError):
+                  return "Unavailable"
 
           def scrub(text):
               # GitHub masks registered secrets in its logs. Also redact common
@@ -161,8 +237,7 @@ jobs:
                   "cancelled": ("⚪ Build cancelled", 0x747F8D),
                   "timed_out": ("❌ Build timed out", 0xED4245),
               }.get(status, (f"Build {status or 'finished'}", 0x747F8D))
-              pages = gh(f"{base}/attempts/{attempt}/jobs?per_page=100", paginate=True) or []
-              jobs = [j for page in pages for j in page.get("jobs", [])]
+              jobs = run_jobs()
               test_step = next((s for j in jobs if j.get("name") == "build" for s in j.get("steps", []) if s.get("name") == "Swift core tests"), None)
               tests = {"success": "Passed", "failure": "Failed", "skipped": "Not run", "cancelled": "Cancelled", "timed_out": "Timed out"}.get((test_step or {}).get("conclusion"), "Unavailable")
               version = "Unavailable"
@@ -201,9 +276,20 @@ jobs:
                       links.append(f"[View releases](https://github.com/{repo}/releases)")
 
           if event["action"] == "completed":
+              expected_version, build_number = build_metadata()
+              # The package step verifies the embedded build number against
+              # the exact commit's offset and run number. Only show it as
+              # an actual build number if packaging succeeded.
+              packaged = any(s.get("name") == "Ad-hoc sign and package IPA" and s.get("conclusion") == "success" for j in jobs for s in j.get("steps", []))
+              if packaged and version == "Unavailable" and expected_version:
+                  version = expected_version
+              version_display = version
+              if packaged and build_number is not None and version == expected_version:
+                  version_display += f" ({build_number})"
               fields = [
-                  {"name": "Version", "value": f"{version}\n**Tests**\n{tests}", "inline": True},
+                  {"name": "Version", "value": f"{version_display}\n**Tests**\n{tests}", "inline": True},
                   {"name": "Branch", "value": f"{branch[:100]}\n**Distribution**\n{distribution}", "inline": True},
+                  {"name": "Build duration", "value": duration(), "inline": False},
               ]
           else:
               fields = [{"name": "Branch", "value": branch[:100], "inline": True}]

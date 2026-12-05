@@ -125,6 +125,12 @@ The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local w
 
 GarlicTransfer iOS is developed as a standalone client using GarlicTransfer's existing protocol and worker interfaces.
 
+### Development build batching
+
+A push to main still automatically builds the app unless it is documentation-only or the commit message contains GitHub's `[skip ci]` directive. When making a multi-step change, use `[skip ci]` on intermediate commits and leave it off the final commit, or dispatch the iOS workflow manually with distribution set to `none`. Do not skip the final verification build. Skipped commits are included in the next build of main.
+
+New pushes cancel obsolete push-triggered builds, but manually dispatched builds and public release builds have separate concurrency groups. The exact Swift core-test cache is keyed to the toolchain and core/test sources; tests still execute and device IPA compilation/signing always run fresh. Discord notifications wait for compilation to start, suppress superseded push cancellations, and report completion, real failures and non-superseded cancellations with duration and verified build metadata when available.
+
 The proposed upstream integration would place the iOS client alongside the desktop and Android clients, with its own build workflow and release configuration, subject to maintainer approval.
 
 ## Current limitations
