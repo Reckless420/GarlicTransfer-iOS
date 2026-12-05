@@ -73,7 +73,7 @@ struct SupporterMembershipCard:View {
             }
             Link(destination:dashboard) {
                 Label("GarlicSaves dashboard",systemImage:"arrow.up.right").font(.subheadline.weight(.medium)).frame(maxWidth:.infinity)
-            }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius:10)).disabled(preview)
+            }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius:10))
         }.frame(maxWidth:.infinity).padding(.vertical,9)
     }
     private var renewalNote:String {
