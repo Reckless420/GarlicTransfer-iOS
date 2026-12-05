@@ -77,6 +77,9 @@ public enum QueueRecovery {
     public static func blocksNewSubmissions(phase:String,hasJob:Bool)->Bool {
         isUnconfirmed(phase:phase,hasJob:hasJob) || phase=="failed"
     }
+    public static func canRetryFailed(phase:String,hasJob:Bool,hasOutput:Bool)->Bool {
+        phase=="failed" && hasJob && !hasOutput
+    }
     public static func canRemoveLocally(phase:String,hasOutput:Bool,hasDependents:Bool)->Bool {
         ["pending","known","submitting","failed","local-interrupted"].contains(phase) && !hasOutput && !hasDependents
     }

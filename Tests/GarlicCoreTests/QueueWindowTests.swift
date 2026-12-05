@@ -42,6 +42,14 @@ final class QueueWindowTests:XCTestCase {
         XCTAssertFalse(QueueRecovery.canRemoveLocally(phase:"done",hasOutput:true,hasDependents:false))
         XCTAssertFalse(QueueRecovery.canRemoveLocally(phase:"known",hasOutput:false,hasDependents:true))
     }
+    func testRetryRequiresConfirmedFailure() {
+        XCTAssertTrue(QueueRecovery.canRetryFailed(phase:"failed",hasJob:true,hasOutput:false))
+        XCTAssertFalse(QueueRecovery.canRetryFailed(phase:"failed",hasJob:false,hasOutput:false))
+        XCTAssertFalse(QueueRecovery.canRetryFailed(phase:"failed",hasJob:true,hasOutput:true))
+        for phase in ["known","submitting","pending","local-interrupted","done"] {
+            XCTAssertFalse(QueueRecovery.canRetryFailed(phase:phase,hasJob:true,hasOutput:false))
+        }
+    }
     func testRateLimitDelay() {
         XCTAssertEqual(WorkerSubmissionRateLimit(header:"90").retryAfter,90)
         XCTAssertEqual(WorkerSubmissionRateLimit(header:nil).retryAfter,60)

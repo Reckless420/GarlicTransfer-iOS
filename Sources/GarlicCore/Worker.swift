@@ -15,6 +15,12 @@ public enum WorkerError: Error, LocalizedError {
         }
     }
 }
+/// A terminal failure explicitly reported by the worker, not a transport or result download error.
+public struct WorkerJobFailed: LocalizedError, Sendable {
+    public let reason:String
+    public init(_ reason:String) {self.reason=reason}
+    public var errorDescription:String? {reason}
+}
 public enum Operation: String, Codable, CaseIterable, Sendable { case decrypt, encrypt, resign }
 public struct Job: Codable, Equatable, Sendable {
     public let job_id: String
@@ -392,7 +398,7 @@ public final class WorkerClient: @unchecked Sendable {
         while Date()<deadline {
             let data=try await retryGet(jobRequest(job,key:key),deadline:deadline,onTransientHTTP:onTransientHTTP,report:report)
             let status=try JSONDecoder().decode(JobStatus.self,from:data)
-            if status.status=="failed" {throw WorkerError.invalid(status.error ?? "Worker job failed")}
+            if status.status=="failed" {throw WorkerJobFailed(status.error ?? "Worker job failed")}
             if status.status=="done" {
                 await report("Downloading result")
                 let req=try jobRequest(job,key:key,result:true)

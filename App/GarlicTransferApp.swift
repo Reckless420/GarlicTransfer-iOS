@@ -911,23 +911,46 @@ struct Item: Codable, Identifiable {
     func removableQueueIDs(_ op:GarlicCore.Operation)->Set<UUID> {
         Set(pendingQueue(op).filter{canRemoveQueueItem($0) && $0.phase=="pending" && $0.job==nil}.map(\.id))
     }
-    func canRetryUnconfirmed(_ item:Item)->Bool {
+    func canRetryFailedBatch(_ item:Item)->Bool {
         !busy && queueAvailable && remoteBatchMembers(item).allSatisfy {
-            $0.output==nil && QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)
+            QueueRecovery.canRetryFailed(phase:$0.phase,hasJob:$0.job != nil,hasOutput:$0.output != nil)
         }
     }
-    func retryUnconfirmed(_ id:UUID) {
-        guard let i=items.firstIndex(where:{$0.id==id}),canRetryUnconfirmed(items[i]) else{return}
+    func retryFailedBatch(_ id:UUID) {
+        guard let item=items.first(where:{$0.id==id}),canRetryFailedBatch(item) else{return}
         let old=items
-        let ids=queueRemovalGroup(items[i])
+        let ids=queueRemovalGroup(item)
         for index in items.indices where ids.contains(items[index].id) {
-            items[index].phase="pending";items[index].remoteBatchID=nil
+            items[index].phase="pending";items[index].job=nil;items[index].remoteBatchID=nil
         }
         do {
             try persist()
-            status="Submission reset. Tap Start / resume queue."
-            recordLog("Queue","User confirmed retry of an unconfirmed submission. Original file retained; remote acceptance was not verified.")
+            for member in ids {queueMessages.removeValue(forKey:member)}
+            status="Failed saves requeued. Tap Start / resume queue."
+            recordLog("Queue","Requeued \(ids.count) saves after confirmed worker failure. Original files retained.")
         } catch {items=old;status="Recovery failed: "+error.localizedDescription}
+    }
+    func canCancelQueueBatch(_ item:Item)->Bool {
+        busy && queueAvailable && runningOperation==item.operation && item.phase != "failed" &&
+        remoteBatchMembers(item).allSatisfy {
+            QueueRecovery.canRemoveLocally(phase:$0.phase,hasOutput:$0.output != nil,hasDependents:!linkedSaveIDs($0.id).isEmpty)
+        }
+    }
+    func cancelQueueBatch(_ id:UUID) async {
+        guard let item=items.first(where:{$0.id==id}),canCancelQueueBatch(item),let running=task else{return}
+        let ids=queueRemovalGroup(item)
+        cancel()
+        await running.value
+        // The batch may have finished or changed while cancellation was being drained.
+        // Never delete a completed result or a newly expanded remote batch.
+        guard !busy else{return}
+        guard let current=items.first(where:{$0.id==id}),queueRemovalGroup(current)==ids,
+              canRemoveQueueItem(current) else {
+            status="Queue paused. The selected batch changed; review it before removing."
+            return
+        }
+        removeQueueItems(ids)
+        if !items.contains(where:{ids.contains($0.id)}) && pendingQueue(item.operation).count>0 {status="Batch cancelled locally. Other saves are paused."}
     }
     func queueRemovalDescription(_ ids:Set<UUID>)->String {
         let selected=items.filter{ids.contains($0.id)}
@@ -1890,7 +1913,7 @@ struct Item: Codable, Identifiable {
                         if let terminalError {throw terminalError}
                         let remaining=pendingQueue(op)
                         if remaining.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
-                            throw WorkerError.invalid("Accepted jobs recovered. Resolve the unconfirmed submission below: check GarlicSaves, then retry or remove it.")
+                            throw WorkerError.invalid("Accepted jobs recovered. Check GarlicSaves before removing the unconfirmed submission.")
                         }
                         guard remaining.isEmpty else{throw WorkerError.invalid("Queue contains an unresolved job. Check the dashboard.")}
                         break
@@ -1919,7 +1942,18 @@ struct Item: Codable, Identifiable {
                     case .finishFailed(let id,let error):
                         active.remove(id)
                         terminalError=terminalError ?? error
-                        reportQueueItem(id,"Paused, accepted job retained")
+                        if let failure=error as? WorkerJobFailed,let item=items.first(where:{$0.id==id}) {
+                            let ids=queueRemovalGroup(item)
+                            let previous=items
+                            for index in items.indices where ids.contains(items[index].id) && items[index].phase != "done" {
+                                items[index].phase="failed"
+                            }
+                            do {try persist()} catch {items=previous;throw error}
+                            reportQueueItem(id,"Failed")
+                            recordLog("Queue","Worker confirmed job failure: "+failure.localizedDescription)
+                        } else {
+                            reportQueueItem(id,"Paused, accepted job retained")
+                        }
                     }
                     // On terminal failure, drain other already-started work,
                     // then surface the error. Never start another submission.
@@ -2222,6 +2256,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var saveDeletion:SaveDeletionRequest?
     @State private var queueRemovalIDs:Set<UUID>=[]
     @State private var retryQueueID:UUID?
+    @State private var cancelQueueID:UUID?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -2317,15 +2352,17 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             importRequest=nil
             model.reportImportEvent("File selection cancelled.")
         })
-        .alert(LocalizedStringKey(retryQueueID == nil ? "Remove from queue?" : "Retry unconfirmed submission?"),isPresented:Binding(get:{!queueRemovalIDs.isEmpty || retryQueueID != nil},set:{if !$0 {queueRemovalIDs=[];retryQueueID=nil}})) {
-            if let id=retryQueueID {
-                Button("Retry anyway",role:.destructive) {model.retryUnconfirmed(id);retryQueueID=nil}
+        .alert(LocalizedStringKey(cancelQueueID != nil ? "Cancel batch locally?" : (retryQueueID != nil ? "Retry failed batch?" : "Remove from queue?")),isPresented:Binding(get:{!queueRemovalIDs.isEmpty || retryQueueID != nil || cancelQueueID != nil},set:{if !$0 {queueRemovalIDs=[];retryQueueID=nil;cancelQueueID=nil}})) {
+            if let id=cancelQueueID {
+                Button("Cancel batch locally",role:.destructive) {cancelQueueID=nil;Task{await model.cancelQueueBatch(id)}}
+            } else if let id=retryQueueID {
+                Button("Retry batch") {model.retryFailedBatch(id);retryQueueID=nil}
             } else {
                 Button("Remove",role:.destructive) {model.removeQueueItems(queueRemovalIDs);queueRemovalIDs=[]}
             }
-            Button("Cancel",role:.cancel){queueRemovalIDs=[];retryQueueID=nil}
+            Button("Keep batch",role:.cancel){queueRemovalIDs=[];retryQueueID=nil;cancelQueueID=nil}
         } message:{
-            Text(model.localized(retryQueueID == nil ? model.queueRemovalDescription(queueRemovalIDs) : "Check the GarlicSaves dashboard first. If the earlier upload was accepted, retrying may create a duplicate job and use another request. The original file will be retained."))
+            Text(model.localized(cancelQueueID != nil ? "Pause processing and remove this batch from the local queue. Other saves remain queued. An accepted server job may continue. Original files are kept." : (retryQueueID != nil ? "The server confirmed this batch failed. Requeue its saves for a new attempt? Original files are kept." : model.queueRemovalDescription(queueRemovalIDs))))
         }
         .alert("Cannot import yet",isPresented:Binding(get:{importAlert != nil},set:{if !$0 {importAlert=nil}})) {
             Button("OK",role:.cancel){
@@ -2961,6 +2998,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                                     Text("\(members.count) saves · 1 server job").font(.caption).foregroundStyle(.secondary)
                                     Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
                                 }
+                                .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                                .contextMenu {queueBatchMenu(item)}
                             }
                         } else {
                             VStack(alignment:.leading,spacing:5) {
@@ -2968,6 +3007,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                                 Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
                                 queueRemoveButton(item)
                             }
+                            .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                            .contextMenu {queueBatchMenu(item)}
                         }
                     }
                 }
@@ -3008,16 +3049,37 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
+    @ViewBuilder private func queueBatchMenu(_ item:Item)->some View {
+        let isBatch=model.remoteBatchMembers(item).count>1
+        if model.canRetryFailedBatch(item) {
+            Button {retryQueueID=item.id} label:{Label(isBatch ? "Retry batch" : "Retry save",systemImage:"arrow.clockwise")}
+        }
+        if QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
+            Link(destination:model.workerDashboard){Label("Check GarlicSaves dashboard",systemImage:"safari")}
+        }
+        if model.canCancelQueueBatch(item) {
+            Button(role:.destructive){cancelQueueID=item.id} label:{Label("Cancel batch locally",systemImage:"xmark.circle")}
+        }
+        if model.canRemoveQueueItem(item) {
+            Button(role:.destructive){queueRemovalIDs=model.queueRemovalGroup(item)} label:{
+                Label(isBatch ? "Delete batch" : "Remove from queue",systemImage:"trash")
+            }
+        }
+    }
     @ViewBuilder private func queueRemoveButton(_ item:Item)->some View {
         if item.phase != "done" {
-            if model.canRetryUnconfirmed(item) {
-                Text("Upload interrupted. Check the dashboard before retrying.").font(.caption).foregroundStyle(.secondary)
+            if model.canRetryFailedBatch(item) {
+                Button("Retry batch"){retryQueueID=item.id}.buttonStyle(.borderless)
+            } else if !model.busy && QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
+                Text("Upload interrupted. Check the dashboard before removing this batch.").font(.caption).foregroundStyle(.secondary)
                 Link("Check GarlicSaves dashboard",destination:model.workerDashboard)
-                Button("Retry submission"){retryQueueID=item.id}.buttonStyle(.borderless)
             } else if item.phase=="local-interrupted" && !model.busy {
                 Text("Local job stopped. Start / resume to run it again from the original input. No remote job exists.").font(.caption).foregroundStyle(.secondary)
-            } else if item.job != nil && !model.busy {
+            } else if item.job != nil && item.phase != "failed" && !model.busy {
                 Text("Tap Start / resume queue to recover the accepted job.").font(.caption).foregroundStyle(.secondary)
+            }
+            if model.canCancelQueueBatch(item) {
+                Button(role:.destructive){cancelQueueID=item.id} label:{Label("Cancel batch locally",systemImage:"xmark.circle")}.buttonStyle(.borderless)
             }
             if model.canRemoveQueueItem(item) {
                 Button(role:.destructive){queueRemovalIDs=model.queueRemovalGroup(item)} label:{
