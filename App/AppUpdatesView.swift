@@ -314,7 +314,7 @@ private enum UpdateTokenStore {
     private var installedColor:Color {
         switch installedStatus {
         case .outdated:return .red
-        case .prerelease:return .yellow
+        case .prerelease,.devBuild:return .yellow
         case .current:return .green
         case .unknown,.newerUnpublished:return .secondary
         }
@@ -323,6 +323,7 @@ private enum UpdateTokenStore {
         switch installedStatus {
         case .outdated:return "Update available"
         case .prerelease:return "Up to date · Prerelease"
+        case .devBuild:return "Up to date · Dev Build"
         case .current:return "You're up to date"
         case .newerUnpublished:return "Installed build is newer than the published release"
         case .unknown:return "Version status unavailable"
@@ -332,6 +333,7 @@ private enum UpdateTokenStore {
         switch installedStatus {
         case .outdated:return "arrow.down.circle"
         case .prerelease:return "exclamationmark.circle"
+        case .devBuild:return "hammer.circle"
         case .current:return "checkmark.circle"
         case .unknown,.newerUnpublished:return "info.circle"
         }

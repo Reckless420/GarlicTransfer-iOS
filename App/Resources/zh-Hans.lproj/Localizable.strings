@@ -631,3 +631,5 @@
 "3 hours" = "3 小时";
 "Keep forever" = "永久保留";
 "Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected." = "自动删除超过三小时的活动日志，或保留至手动清除。上传历史和存档不受影响。";
+
+"Up to date · Dev Build" = "已是最新 · 开发版";

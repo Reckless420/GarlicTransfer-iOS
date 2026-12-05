@@ -631,3 +631,5 @@
 "3 hours" = "3 horas";
 "Keep forever" = "Manter para sempre";
 "Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected." = "Remove automaticamente registros de atividades com mais de três horas ou os mantém até a limpeza manual. O histórico de envios e os saves não são afetados.";
+
+"Up to date · Dev Build" = "Atualizado · Dev Build";

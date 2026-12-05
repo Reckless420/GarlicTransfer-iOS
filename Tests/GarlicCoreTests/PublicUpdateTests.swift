@@ -75,6 +75,8 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertFalse(result.supportsDirectSigner)
         XCTAssertTrue(result.isActionsArtifact)
         XCTAssertTrue(result.isPrerelease)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:version,latest:result),.devBuild)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:AppBuildVersion(version:"0.4.97",build:108),latest:result),.outdated)
         XCTAssertEqual(result.page.path,"/jxz4y/GarlicTransfer-iOS/actions/runs/4")
         XCTAssertThrowsError(try ActionsUpdateCheck.validatedStorageURL("https://example.org/archive"))
         XCTAssertNoThrow(try ActionsUpdateCheck.validatedStorageURL("https://example.blob.core.windows.net/archive?sig=example"))

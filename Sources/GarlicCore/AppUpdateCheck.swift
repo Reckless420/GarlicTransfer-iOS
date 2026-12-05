@@ -53,11 +53,12 @@ public struct AvailableAppBuild:Sendable {
     public var downloadURL:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/\(tag)/\(assetName)")!}
 }
 public enum InstalledReleaseStatus:Equatable,Sendable {
-    case unknown, newerUnpublished, outdated, prerelease, current
+    case unknown, newerUnpublished, outdated, prerelease, devBuild, current
     public static func resolve(installed:AppBuildVersion?,latest:AvailableAppBuild?)->Self {
         guard let installed,let latest else{return .unknown}
         if installed<latest.version {return .outdated}
         if latest.version<installed {return .newerUnpublished}
+        if latest.isActionsArtifact {return .devBuild}
         return latest.isPrerelease ? .prerelease : .current
     }
 }
