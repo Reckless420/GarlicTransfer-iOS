@@ -2929,6 +2929,15 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         else {Text("Decryption date unavailable").font(.subheadline.weight(.semibold))}
                         (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button {
+                            handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)
+                        } label:{
+                            Label("Encrypt all (\(ids.count))",systemImage:"lock")
+                        }.disabled(model.busy)
+                    }
                 }
             }
         }
