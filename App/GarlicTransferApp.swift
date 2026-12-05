@@ -2504,16 +2504,22 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }.accessibilityElement(children:.combine)
     }
+    private var centerSupportOffer:Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private func supporterBenefit(_ title:String,detail:String,symbol:String)->some View {
         HStack(alignment:.center,spacing:12) {
             Image(systemName:symbol).font(.system(size:24,weight:.semibold))
                 .foregroundStyle(accent).frame(width:34).accessibilityHidden(true)
-            VStack(alignment:.leading,spacing:2) {
+            VStack(alignment:centerSupportOffer ? .center : .leading,spacing:2) {
                 Text(LocalizedStringKey(title)).font(.subheadline.weight(.semibold))
                 Text(LocalizedStringKey(detail)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }.multilineTextAlignment(centerSupportOffer ? .center : .leading)
+            if centerSupportOffer {
+                Color.clear.frame(width:34,height:1).accessibilityHidden(true)
+            } else {
+                Spacer(minLength:0)
             }
-            Spacer(minLength:0)
-        }.accessibilityElement(children:.combine)
+        }.frame(maxWidth:.infinity,alignment:centerSupportOffer ? .center : .leading)
+            .accessibilityElement(children:.combine)
     }
     @ViewBuilder private var supportSettingsCard:some View {
         if let preview=updates.supporterPreviewMembership {
@@ -2540,33 +2546,33 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Image(systemName:"heart").font(.system(size:33,weight:.semibold))
                 .foregroundStyle(.pink).accessibilityHidden(true)
             Text("Support GarlicSaves").font(.title2.bold()).multilineTextAlignment(.center)
-            VStack(alignment:.leading,spacing:11) {
+            VStack(alignment:centerSupportOffer ? .center : .leading,spacing:11) {
                 supporterBenefit("Priority Queue",detail:"Get priority job processing.",symbol:"bolt.fill")
                 supporterBenefit("Faster Decryption & Encryption",detail:"Spend less time waiting for saves.",symbol:"timer")
                 supporterBenefit("No API Job Rate Limits",detail:"Process jobs without API job rate limits.",symbol:"infinity")
-            }.frame(maxWidth:.infinity,alignment:.leading)
+            }.frame(maxWidth:.infinity,alignment:centerSupportOffer ? .center : .leading)
             Divider()
             ViewThatFits(in:.horizontal) {
                 HStack(alignment:.top,spacing:14) {
-                    VStack(alignment:.leading,spacing:3) {
+                    VStack(alignment:centerSupportOffer ? .center : .leading,spacing:3) {
                         Text("One-time").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                         Text("$5 for 30 days").font(.subheadline.weight(.semibold)).fixedSize()
                         Text("No automatic renewal").font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth:.infinity,alignment:.leading)
+                    }.frame(maxWidth:.infinity,alignment:centerSupportOffer ? .center : .leading)
                     Divider()
-                    VStack(alignment:.leading,spacing:3) {
+                    VStack(alignment:centerSupportOffer ? .center : .leading,spacing:3) {
                         Text("Monthly").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                         Text("$5 per month").font(.subheadline.weight(.semibold)).fixedSize()
                         Text("Auto-renews, cancel anytime").font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth:.infinity,alignment:.leading)
+                    }.frame(maxWidth:.infinity,alignment:centerSupportOffer ? .center : .leading)
                 }.fixedSize(horizontal:false,vertical:true)
-                VStack(alignment:.leading,spacing:6) {
+                VStack(alignment:centerSupportOffer ? .center : .leading,spacing:6) {
                     Text("One-time: $5 for 30 days").font(.subheadline.weight(.semibold))
                     Text("No automatic renewal").font(.caption).foregroundStyle(.secondary)
                     Text("Monthly: $5 per month").font(.subheadline.weight(.semibold))
                     Text("Auto-renews, cancel anytime").font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth:.infinity,alignment:.leading)
-            }
+                }.frame(maxWidth:.infinity,alignment:centerSupportOffer ? .center : .leading)
+            }.multilineTextAlignment(centerSupportOffer ? .center : .leading)
             Link(destination:URL(string:"https://garlicsaves.com/donate/priority")!) {
                 Text("Get Priority").font(.subheadline.weight(.semibold))
                     .frame(maxWidth:.infinity).frame(minHeight:32)
