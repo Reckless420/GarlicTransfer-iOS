@@ -2236,6 +2236,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var buttonColor:Color {
         model.paletteColor("button") ?? (model.activeSkin?.definition.button != nil ? model.activeSkin?.button : nil) ?? (usesEBT ? EBTColors(scheme:colorScheme).accent : model.activeSkin?.accent ?? model.theme.accent)
     }
+    private var buttonLabelColor:Color {
+        guard let value=Model.colorHex(buttonColor,scheme:colorScheme) else{return .white}
+        let red=Double((value>>16)&255),green=Double((value>>8)&255),blue=Double(value&255)
+        return red*0.299+green*0.587+blue*0.114>150 ? .black : .white
+    }
     private var surface:Color {
         if let custom=model.paletteColor("card") {return custom}
         if usesEBT && colorScheme == .light {return EBTColors(scheme:colorScheme).panelTop}
@@ -2909,7 +2914,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if pendingCount>0 {
                     Label("\(pendingCount) save(s) queued",systemImage:"tray.full").font(.caption).foregroundStyle(accent)
                 }
-                Button("Start / resume queue") { model.runQueue(model.operation) }.disabled(model.busy || !model.backendReady || !model.currentBatch(model.operation).contains(where:{$0.phase != "done"}))
+                Button("Start / resume queue") { model.runQueue(model.operation) }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(model.busy || !model.backendReady || !model.currentBatch(model.operation).contains(where:{$0.phase != "done"}))
                 if model.busy { Button("Pause",role:.cancel) {model.cancel()} }
             }
             if !model.pendingQueue(model.operation).isEmpty {
@@ -3009,7 +3014,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ProgressView(value:Double(progress.done),total:Double(progress.total)).tint(.green)
                     Text("\(progress.done) of \(progress.total) in current batch").font(.caption)
                 }
-                Button("Start / resume queue") { model.runQueue() }.disabled(model.busy || !model.currentBatch(model.operation).contains(where:{$0.phase != "done"}) || !model.backendReady)
+                Button("Start / resume queue") { model.runQueue() }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(model.busy || !model.currentBatch(model.operation).contains(where:{$0.phase != "done"}) || !model.backendReady)
                 NavigationLink("View full activity log") {ReportLogView(model:model)}
                 if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
             }
@@ -3393,7 +3398,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Label("Theme accent",systemImage:"sparkles").font(.caption.weight(.medium)).foregroundStyle(accent)
                     Spacer(minLength:4)
                     Text("Button color").font(.caption.weight(.semibold)).padding(.horizontal,12).padding(.vertical,8)
-                        .foregroundStyle(Model.colorHex(buttonColor,scheme:colorScheme).map{value in ((Double((value>>16)&255)*0.299+Double((value>>8)&255)*0.587+Double(value&255)*0.114)>150 ? Color.black : Color.white)} ?? .white)
+                        .foregroundStyle(buttonLabelColor)
                         .background(buttonColor,in:RoundedRectangle(cornerRadius:8))
                 }.padding(10).background(surface,in:RoundedRectangle(cornerRadius:10))
                     .padding(6).background(background,in:RoundedRectangle(cornerRadius:12))
@@ -4110,7 +4115,7 @@ private struct HandoffDraft: Identifiable {
                     Text("1").tag(UInt32(1))
                     Text("2").tag(UInt32(2))
                 }
-                Button("Connect and browse saves", action: start).disabled(!model.canDownload)
+                Button("Connect and browse saves", action: start).buttonStyle(.borderedProminent).tint(palette.button ?? Color.accentColor).disabled(!model.canDownload)
                 Text("Keep the iPhone unlocked. The PS5 may prompt you to briefly press its power button. This preview does not upload or overwrite any console saves.").font(.caption)
             }
             if model.downloading && model.downloadPhase != "closing" {
@@ -4215,7 +4220,7 @@ private struct HandoffDraft: Identifiable {
     }
     private var selectionSection: some View {
         Section("Download session") {
-            Button("Download \(selection.count) selected", action: downloadSelected).disabled(selection.isEmpty)
+            Button("Download \(selection.count) selected", action: downloadSelected).buttonStyle(.borderedProminent).tint(palette.button ?? Color.accentColor).disabled(selection.isEmpty)
             if !selection.isEmpty {
                 Text("Selected size: "+ByteCountFormatter.string(fromByteCount:Int64(selectedBytes),countStyle:.binary)).font(.caption).foregroundStyle(.secondary)
             }
