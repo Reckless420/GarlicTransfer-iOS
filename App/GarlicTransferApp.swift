@@ -41,8 +41,6 @@ struct Item: Codable, Identifiable {
     // The leader's local UUID identifies all members of one accepted remote job.
     var remoteBatchID: UUID?
     var completedAt: Date?
-    // Preserve completed resign batch identity separately from live remote jobs.
-    var completedRemoteBatchID: UUID?
 }
 @MainActor final class Model: ObservableObject {
     @Published var credentials = Keychain.load(origin:OnlineNetworkSettings.savedOrigin)
@@ -1561,18 +1559,47 @@ struct Item: Codable, Identifiable {
         }
         return BatchDecryptPolicy.select(candidates,starting:item.id)
     }
-    private func batchResignIDs(_ item:Item)->[UUID] {
-        guard experimentalBatchResign,usesOfficialLoadPolicy,item.operation == .resign,AccountID.valid(item.account) else{return [item.id]}
-        let candidates=pendingQueue(.resign).compactMap { entry -> BatchDecryptPolicy.Input? in
+    private func resignBatchCandidates()->[BatchDecryptPolicy.Input] {
+        guard experimentalBatchResign,usesOfficialLoadPolicy else{return []}
+        return pendingQueue(.resign).compactMap { entry -> BatchDecryptPolicy.Input? in
             guard entry.phase=="pending",entry.job==nil,entry.remoteBatchID==nil,
-                  entry.account.lowercased()==item.account.lowercased() else{return nil}
+                  AccountID.valid(entry.account) else{return nil}
             let url=directory.appendingPathComponent(entry.localPath)
             guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
                   let header=try? DiskSaveIO.prefix(url,count:0x808),header.count==0x808,
                   header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{return nil}
             return .init(id:entry.id,group:entry.account.lowercased(),name:url.lastPathComponent,size:size)
         }
-        return BatchDecryptPolicy.select(candidates,starting:item.id)
+    }
+    private func batchResignIDs(_ item:Item)->[UUID] {
+        guard item.operation == .resign else{return [item.id]}
+        return BatchDecryptPolicy.select(resignBatchCandidates(),starting:item.id)
+    }
+    struct QueueDisplayGroup:Identifiable {
+        let leader:Item
+        let members:[Item]
+        let planned:Bool
+        var id:UUID {leader.id}
+    }
+    func queueDisplayGroups(_ op:GarlicCore.Operation)->[QueueDisplayGroup] {
+        let pending=pendingQueue(op)
+        var candidates=op == .resign ? resignBatchCandidates() : []
+        var seen=Set<UUID>()
+        var groups:[QueueDisplayGroup]=[]
+        for item in visibleQueueJobs(op) where !seen.contains(item.id) {
+            let actual=remoteBatchMembers(item)
+            if actual.count>1 {
+                seen.formUnion(actual.map(\.id))
+                groups.append(.init(leader:item,members:actual,planned:false))
+            } else {
+                let ids=Set(BatchDecryptPolicy.select(candidates,starting:item.id))
+                let members=pending.filter{ids.contains($0.id)}
+                seen.formUnion(ids)
+                candidates.removeAll{ids.contains($0.id)}
+                groups.append(.init(leader:item,members:members.isEmpty ? [item] : members,planned:members.count>1))
+            }
+        }
+        return groups
     }
     private func submitQueueItem(_ id:UUID,key:String)async throws->Job {
         guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Queue item unavailable.")}
@@ -1700,7 +1727,6 @@ struct Item: Codable, Identifiable {
         for index in items.indices where ids.contains(items[index].id) {
             items[index].phase="done";items[index].completedAt=completed
             items[index].output=items[index].id.uuidString+"/result-resign.zip"
-            items[index].completedRemoteBatchID=leader.id
             items[index].remoteBatchID=nil
         }
         do {try persist()} catch {items=previous;throw error}
@@ -2773,15 +2799,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let accounts=model.psnAccounts.accounts
         func accountID(_ item:Item)->String? {
-            let value=item.operation == .resign ? item.account : item.ownerID
-            guard let id=value?.lowercased(),AccountID.valid(id),id != "0000000000000000" else{return nil}
+            guard let id=item.ownerID?.lowercased(),AccountID.valid(id),id != "0000000000000000" else{return nil}
             return id
         }
         let grouped=Dictionary(grouping:entries){item -> String in
-            if item.operation == .resign {
-                // The destination account owns the resigned result, not the original console user.
-                return accountID(item).map{"account:"+$0} ?? "unknown:"+item.id.uuidString
-            }
             let original=item.sourceResultID.flatMap{originals[$0]}
             if let original {
                 // Match the Originals user grouping. Reading a save's Account
@@ -2797,7 +2818,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             let original=sources.first(where:{$0.ownerName?.isEmpty==false}) ?? sources.first
             let account=items.compactMap{accountID($0)}.first
             let saved=account.flatMap{value in accounts.first(where:{$0.accountID.lowercased()==value})}
-            let name=(items.first?.operation == .resign ? nil : original?.displayOwner) ?? saved?.name ?? account ?? model.localized("Unknown user")
+            let name=original?.displayOwner ?? saved?.name ?? account ?? model.localized("Unknown user")
             return ResultOwnerGroup(id:id,name:name,entries:items)
         }.sorted{lhs,rhs in
             let order=lhs.name.localizedStandardCompare(rhs.name)
@@ -2807,14 +2828,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func resultDateGroups(_ entries:[Item])->[ResultDateGroup] {
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let grouped=Dictionary(grouping:entries){item -> String in
-            if item.operation == .resign {
-                if let batch=item.completedRemoteBatchID {return "remote:"+batch.uuidString}
-                // Older combined results share the exact persisted completion time.
-                if let batch=item.batchID,let date=item.completedAt {
-                    return batch.uuidString+":"+String(date.timeIntervalSinceReferenceDate)
-                }
-                return item.id.uuidString
-            }
             let original=item.sourceResultID.flatMap{originals[$0]}
             let selection=original.map{file in
                 file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
@@ -2832,20 +2845,20 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             return a==b ? lhs.id<rhs.id : a>b
         }
     }
-    private func resultOwnerKey(_ game:String,_ owner:String)->String {"result:"+model.operation.rawValue+":"+game+":owner:"+owner}
+    private func resultOwnerKey(_ game:String,_ owner:String)->String {"result:decrypt:"+game+":owner:"+owner}
     private func resultDateKey(_ game:String,_ owner:String,_ date:String)->String {resultOwnerKey(game,owner)+":date:"+date}
     private func resultExpansionKeys(_ game:String,entries:[Item])->[String] {
         resultOwnerGroups(entries).flatMap{owner in
             [resultOwnerKey(game,owner.id)]+resultDateGroups(owner.entries).map{resultDateKey(game,owner.id,$0.id)}
         }
     }
-    @ViewBuilder private func datedResultRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
+    @ViewBuilder private func datedDecryptedRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
         let visible=Set(group.entries.map(\.id))
         let owners=resultOwnerGroups(all)
         ForEach(Array(owners.enumerated()),id:\.element.id){index,owner in
             if owner.entries.contains(where:{visible.contains($0.id)}) {
                 DisclosureGroup(isExpanded:groupExpansion(resultOwnerKey(group.id,owner.id))) {
-                    resultOwnerDates(game:group,owner:owner,visible:visible)
+                    decryptedOwnerDates(game:group,owner:owner,visible:visible)
                 } label:{
                     VStack(alignment:.leading,spacing:3) {
                         if privacyMode {Text("User \(index+1)").font(.subheadline.weight(.semibold))}
@@ -2856,39 +2869,23 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
-    @ViewBuilder private func resultOwnerDates(game:SaveGameGroup<Item>,owner:ResultOwnerGroup,visible:Set<UUID>)->some View {
+    @ViewBuilder private func decryptedOwnerDates(game:SaveGameGroup<Item>,owner:ResultOwnerGroup,visible:Set<UUID>)->some View {
         ForEach(resultDateGroups(owner.entries)){session in
             let matching=session.entries.filter{visible.contains($0.id)}
             if !matching.isEmpty {
                 let ids=Set(session.entries.map(\.id))
                 DisclosureGroup(isExpanded:groupExpansion(resultDateKey(game.id,owner.id,session.id))) {
-                    if model.operation == .decrypt {
-                        Button("Encrypt all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
-                            .buttonStyle(.borderless).disabled(model.busy)
-                        Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
-                            Label("Export all",systemImage:"square.and.arrow.up.on.square")
-                        }.buttonStyle(.borderless).disabled(model.busy || model.publishingFiles)
-                    } else {
-                        let urls=session.entries.compactMap{model.resultURL($0)}
-                        if !urls.isEmpty {
-                            ShareLink(items:urls){Label("Export all",systemImage:"square.and.arrow.up.on.square")}.buttonStyle(.borderless)
-                        }
-                    }
+                    Button("Encrypt all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
+                        .buttonStyle(.borderless).disabled(model.busy)
+                    Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
+                        Label("Export all",systemImage:"square.and.arrow.up.on.square")
+                    }.buttonStyle(.borderless).disabled(model.busy || model.publishingFiles)
                     ForEach(matching){item in completedSaveRow(item)}
                 } label:{
                     VStack(alignment:.leading,spacing:3) {
                         if let date=session.date {Text(date.formatted(date:.abbreviated,time:.standard)).font(.subheadline.weight(.semibold))}
-                        else {Text(model.operation == .decrypt ? "Decryption date unavailable" : "Unknown date").font(.subheadline.weight(.semibold))}
+                        else {Text("Decryption date unavailable").font(.subheadline.weight(.semibold))}
                         (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves")).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-                    .contextMenu {
-                        if model.operation == .resign {
-                            Button(role:.destructive){
-                                requestGroupDeletion(ids,title:game.title,scope:model.localized("Resign")+" "+model.localized("Completed results"))
-                            } label:{Label("Delete batch",systemImage:"trash")}
-                            .disabled(!model.canManageSaves)
-                        }
                     }
                 }
             }
@@ -2903,11 +2900,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         let all=Dictionary(uniqueKeysWithValues:resultGameGroups(search:"").map{($0.id,$0.entries)})
         if !groups.isEmpty {groupControls(groups.flatMap{group in
-            [prefix+group.id]+(model.operation != .encrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : [])
+            [prefix+group.id]+(model.operation == .decrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : [])
         })}
         ForEach(groups){group in
             DisclosureGroup(isExpanded:groupExpansion(prefix+group.id)) {
-                if model.operation != .encrypt {datedResultRows(group,all:all[group.id] ?? group.entries)}
+                if model.operation == .decrypt {datedDecryptedRows(group,all:all[group.id] ?? group.entries)}
                 else {ForEach(group.entries){item in completedSaveRow(item)}}
             } label:{
                 gameGroupLabel(group.title,id:group.id,count:group.entries.count)
@@ -3014,22 +3011,39 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if !model.pendingQueue(model.operation).isEmpty {
                 Section("Queued files") {
                     queueClearButton
-                    ForEach(model.visibleQueueJobs(model.operation)) {item in
-                        let members=model.remoteBatchMembers(item)
+                    ForEach(model.queueDisplayGroups(model.operation)) {group in
+                        let item=group.leader
+                        let members=group.members
                         if members.count>1 {
                             DisclosureGroup {
                                 ForEach(members){member in
                                     Text(member.filename).font(.subheadline).lineLimit(2)
                                 }
-                                queueRemoveButton(item)
+                                if group.planned {
+                                    if members.allSatisfy({model.canRemoveQueueItem($0)}) {
+                                        Button(role:.destructive){queueRemovalIDs=Set(members.map(\.id))} label:{
+                                            Label("Delete batch",systemImage:"trash")
+                                        }.buttonStyle(.borderless)
+                                    }
+                                } else {queueRemoveButton(item)}
                             } label:{
                                 VStack(alignment:.leading,spacing:5) {
-                                    Text(item.filename.components(separatedBy:" / ").first ?? item.filename).font(.headline)
-                                    Text("\(members.count) saves · 1 server job").font(.caption).foregroundStyle(.secondary)
+                                    let titles=Set(members.map{$0.filename.components(separatedBy:" / ").first ?? $0.filename})
+                                    if titles.count==1,let title=titles.first {Text(title).font(.headline)}
+                                    else if model.operation == .resign {Text("Resign batch").font(.headline)}
+                                    else {Text(item.filename.components(separatedBy:" / ").first ?? item.filename).font(.headline)}
+                                    if group.planned {Text("\(members.count) saves").font(.caption).foregroundStyle(.secondary)}
+                                    else {Text("\(members.count) saves · 1 server job").font(.caption).foregroundStyle(.secondary)}
                                     Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
                                 }
                                 .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-                                .contextMenu {queueBatchMenu(item)}
+                                .contextMenu {
+                                    if group.planned {
+                                        if members.allSatisfy({model.canRemoveQueueItem($0)}) {
+                                            Button(role:.destructive){queueRemovalIDs=Set(members.map(\.id))} label:{Label("Delete batch",systemImage:"trash")}
+                                        }
+                                    } else {queueBatchMenu(item)}
+                                }
                             }
                         } else {
                             VStack(alignment:.leading,spacing:5) {
