@@ -182,19 +182,24 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]
-          tag="ios-build-${GITHUB_RUN_ID}-b${BUILD_NUMBER}"
+          version="${ARTIFACT#GarlicTransfer-iOS-}"
+          [[ "$ARTIFACT" == "GarlicTransfer-iOS-$version" && "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          tag="v${version}"
           asset="ipa/${ARTIFACT}.ipa"
           unzip -t "$asset"
-          # Never replace an existing public release asset.
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::Release already exists. Review it manually."
-            exit 1
-          fi
           (cd ipa && sha256sum "${ARTIFACT}.ipa" > "${ARTIFACT}.ipa.sha256")
           case "$RELEASE_TYPE" in
             prerelease)
               pre=true
               latest=false
+              # Include reserved tags from unfinished releases.
+              refs="$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/$tag-beta." --jq '.[].ref')"
+              next=1
+              while IFS= read -r ref; do
+                n="${ref#refs/tags/$tag-beta.}"
+                if [[ "$n" =~ ^[1-9][0-9]{0,8}$ ]] && (( n >= next )); then next=$((n+1)); fi
+              done <<< "$refs"
+              tag="$tag-beta.$next"
               title="GarlicTransfer iOS ${ARTIFACT#GarlicTransfer-iOS-} (${BUILD_NUMBER}) — Prerelease"
               note="Ad-hoc signed testing IPA. Re-sign before installation."
               ;;
@@ -209,5 +214,12 @@ jobs:
               exit 1
               ;;
           esac
-          gh release create "$tag" "$asset" "$asset.sha256" --target "$GITHUB_SHA" --draft --prerelease="$pre" --latest=false --title "$title" --notes "$note Back up saves before transfer. Corresponding source: https://github.com/${GH_REPO}/tree/${GITHUB_SHA}. Actions run: ${GITHUB_RUN_ID}."
+          # Ref creation is atomic: an existing tag is never reused or moved.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists. Bump the version for another stable release."
+            exit 1
+          fi
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          # Keep updater metadata on the checksum asset, separate from editable notes.
+          gh release create "$tag" "$asset" "$asset.sha256#SHA-256 checksum (build $BUILD_NUMBER, run $GITHUB_RUN_ID)" --verify-tag --draft --prerelease="$pre" --latest=false --title "$title" --notes "$note Back up saves before transfer. Corresponding source: https://github.com/${GH_REPO}/tree/${GITHUB_SHA}. Actions run: ${GITHUB_RUN_ID}."
           gh release edit "$tag" --draft=false --prerelease="$pre" --latest="$latest"

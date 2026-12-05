@@ -122,3 +122,7 @@ PS5 title names are derived from [andshrew/PlayStation-Titles](https://github.co
 Licensed under GPL-3.0. See [LICENSE](LICENSE).
 
 This contribution is not affiliated with Sony Interactive Entertainment. Upstream acceptance and official release status remain subject to maintainer review.
+
+### Release tags
+
+Stable releases use `v<version>` and prereleases use `v<version>-beta.1`, `-beta.2` and so on. Stable versions cannot be reused, and existing Git tags are never moved. The IPA filename stays `GarlicTransfer-iOS-<version>.ipa`. Keep the checksum asset and its display label intact: it records the internal build number and Actions run ID for the updater independently of the editable release title and notes. The updated app also accepts legacy `ios-build-` releases. Older installed clients need to install a compatible build manually or through the Actions update channel before they can discover version-tagged public releases.
