@@ -144,13 +144,17 @@ struct GameCoverThumbnail:View {
     @State private var bytes:Data?
     var body:some View {
         ZStack {
-            RoundedRectangle(cornerRadius:10).fill(accent.opacity(0.12))
             if enabled,let bytes,let image=UIImage(data:bytes) {
-                Image(uiImage:image).resizable().scaledToFit()
+                Image(uiImage:image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width:44,height:64)
+                    .clipped()
             } else {
+                RoundedRectangle(cornerRadius:8).fill(accent.opacity(0.12))
                 Image(systemName:"gamecontroller.fill").font(.system(size:20)).foregroundStyle(accent)
             }
-        }.frame(width:46,height:60).clipShape(RoundedRectangle(cornerRadius:8))
+        }.frame(width:44,height:64).clipShape(RoundedRectangle(cornerRadius:8))
             .accessibilityHidden(true)
             .task(id:titleID+String(enabled)) {
                 bytes=nil
