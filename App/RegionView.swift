@@ -143,6 +143,7 @@ import GarlicCore
                         else {confirmSimple=true}
                     }.disabled(!ready)
                     Text("Creates a separate prepared archive and queues normal encryption. Original files are unchanged. ReRegion is experimental.").font(.caption)
+                    Label("Remember to resign the converted save to your PSN account if needed before uploading to your PS5.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
                     if !error.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.orange)}
                 }
             }

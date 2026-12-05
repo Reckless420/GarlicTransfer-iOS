@@ -2168,6 +2168,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if item.operation == .decrypt {
                 Button("Encrypt this result") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
             } else if item.operation == .encrypt {
+                if item.targetTitleID != nil {
+                    Label("ReRegion complete. Remember to resign if needed before uploading.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+                }
                 Button("Resign this result") { handoff = HandoffDraft(operation:.resign,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
             }
         }
@@ -2321,6 +2324,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             if item.operation == .decrypt {
                                 Button("Encrypt this result") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
                             } else if item.operation == .encrypt {
+                                if item.targetTitleID != nil {
+                                    Label("ReRegion complete. Remember to resign if needed before uploading.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+                                }
                                 Button("Resign this result") { handoff = HandoffDraft(operation:.resign,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
                             }
                         }

@@ -623,3 +623,6 @@
 "Developer mode closed" = "Mode développeur fermé";
 "PPR Derive" = "Dérivation PPR";
 "Create Save" = "Créer une sauvegarde";
+
+"Remember to resign the converted save to your PSN account if needed before uploading to your PS5." = "Pensez à resigner la sauvegarde convertie pour votre compte PSN si nécessaire avant de l’envoyer sur votre PS5.";
+"ReRegion complete. Remember to resign if needed before uploading." = "ReRegion terminé. Pensez à resigner si nécessaire avant l’envoi.";
