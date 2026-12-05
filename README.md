@@ -2,7 +2,9 @@
 
 Native Swift / SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer) for iPhone and iPad, developed by jxz4y as a proposed contribution to the upstream project.
 
-**Alpha — 0.4.100 (build 111)**
+**Alpha — native iOS client**
+
+[Download a release](https://github.com/jxz4y/GarlicTransfer-iOS/releases) · [Development builds](https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml) · [GarlicSaves](https://garlicsaves.com)
 
 GarlicTransfer iOS brings PS5 save downloads, uploads and save processing to iOS using the existing GarlicTransfer Data Transfer protocol and GarlicSaves worker API. It is intended to complement the desktop and Android clients with a native mobile implementation.
 
@@ -17,24 +19,28 @@ This port is pending upstream review. Back up your saves before using Upload: tr
 - Multi-save upload selection and a searchable destination title picker.
 - Local save library grouped by game, ZIP import/export, editable decrypted workspaces in Files and confirmed individual or group deletion.
 - Standard and Fast queue processing, job recovery and verified GarlicSaves supporter status.
-- Experimental ReRegion and local JB worker support.
-- Native appearance settings and community skin palettes.
-- Release-based updates and IPA handoff to Feather, LiveContainer or other signing apps.
+- Experimental native PS5 ReRegion with optional destination sample or keystone, plus local JB worker support.
+- Privacy Mode, native appearance settings, custom skins and multilingual interface.
+- Native GarlicSaves statistics through the public stats API, including queue activity, user counts and operation breakdowns.
+- Activity log retention with a three-hour default or Keep Forever option.
+- Public release and developer build updates with IPA handoff to Feather, LiveContainer or other signing apps.
 
 ## Requirements
 
 - iOS or iPadOS 17 or newer.
 - A compatible PS5 and iOS device on the same local network, with iOS Local Network permission enabled.
 - A GarlicSaves account for remote processing, or a compatible jailbroken PS5 for the experimental local oracle.
-- A trusted method of signing and installing an unsigned IPA.
+- A trusted iOS signing and installation method. CI produces ad-hoc signed IPAs, which still need an appropriate installation method or re-signing.
 
 A jailbreak is not required on the destination PS5 when using supported remote-worker transfers.
 
 ## Install
 
-Development builds use the filename `GarlicTransfer-iOS-<version>.ipa` and, when available, are published as unsigned IPAs under [Releases](https://github.com/jxz4y/GarlicTransfer-iOS/releases). These are builds of the proposed iOS port, not official upstream releases.
+Download `GarlicTransfer-iOS-<version>.ipa` from [Releases](https://github.com/jxz4y/GarlicTransfer-iOS/releases). Development builds are available through [GitHub Actions](https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml). These are builds of the proposed iOS port, not official upstream releases.
 
-Sign and install the IPA using your preferred trusted signing method. Preserve the existing app data container when updating. Public release updates work without a GitHub token. To use successful GitHub Actions builds instead, add an optional fine-grained token with Actions read-only permission for this repository in Settings → Check for Updates (tap the installed version seven times to reveal Developer updates). Hide developer menu returns to the public release source and retains the token until explicitly removed. Actions ZIPs are verified and unpacked locally before signer handoff. LiveContainer runtime compatibility and the new public update flow still require device verification.
+CI compiles the device app, ad-hoc signs its executable and nested code, verifies the signature and packages the IPA. Ad-hoc signing does not include an Apple Developer certificate or provisioning profile. Re-sign as required by your installation method.
+
+Sign and install the IPA using your preferred trusted signing method. Preserve the existing app data container when updating. Public release updates work without a GitHub token. To use successful GitHub Actions builds instead, add an optional fine-grained token with Actions read-only permission for this repository in Settings → Check for Updates (tap the installed version seven times to reveal Developer updates). Hide developer menu returns to the public release source and retains the token until explicitly removed. The update screen distinguishes GitHub Actions Dev Builds from public Prereleases and stable releases. Actions ZIPs are verified and unpacked locally for IPA downloads, and builds with a raw IPA artifact can be handed to supported signing apps directly. LiveContainer runtime compatibility and the public update flow still require device verification.
 
 ## Configuration
 
@@ -58,6 +64,24 @@ Use **Saves → Decrypt, Encrypt or Resign** to import supported files or proces
 
 Decrypted workspaces are available in the iOS Files app. Keep the original backups when modifying a save. Each remote worker input is limited to 80 MiB.
 
+## ReRegion — Experimental
+
+Open ReRegion and choose a completed decrypted save, a destination PPSA title ID and a target PSN account. Convert & Encrypt Save prepares a separate workspace and queues encryption through the selected processing backend. The original save is preserved.
+
+The default method modifies regional metadata locally and retains the source keystone. Enable **Use destination sample** to supply a decrypted save from the destination region or its keystone when needed. This is not a universal game-specific conversion or cryptographic re-key. Compatibility varies by game. Remember to resign the result to the desired account if needed before uploading and verify the save in-game.
+
+## GarlicSaves statistics
+
+Open **Settings → GarlicSaves Stats** for the native dashboard. It reads the public [stats API](https://garlicsaves.com/api/v1/stats) without authentication and shows aggregate user, worker, queue and save-processing statistics, including operation totals, completed and failed jobs and success rates.
+
+The app caches responses for five minutes across restarts, refreshes only on demand or when opening the page after the cooldown, and keeps the previous snapshot if a request fails. There is no background network polling. The current API does not supply historical graph data. Historical activity remains available on the official [statistics page](https://garlicsaves.com/stats).
+
+## Privacy and diagnostics
+
+Privacy Mode hides sensitive information in supported screens and reports. In **Settings → Experimental Features → Diagnostics**, Activity Log Retention defaults to three hours. Choose Keep Forever to retain activity logs until manually cleared. Upload History, saves and queue recovery data are separate and unaffected by this setting.
+
+Developer mode also exposes a sample-data statistics dashboard preview and supporter menu preview. These previews do not change real account privileges or request live statistics.
+
 ## Upload saves
 
 1. Ensure the destination PS5 is paired and its saved catalogue is current.
@@ -80,7 +104,7 @@ The port uses SwiftUI for the native application and a Swift package for shared 
 | `Tests/GarlicCoreTests/` | Automated core tests |
 | `Scripts/` | Build-time resource generation |
 | `project.yml` | XcodeGen application project |
-| `.github/workflows/ios.yml` | Unsigned arm64 IPA build and release workflow |
+| `.github/workflows/ios.yml` | Ad-hoc signed arm64 IPA build and release workflow |
 
 On macOS with a compatible Xcode and XcodeGen:
 
@@ -94,7 +118,7 @@ xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
 ```
 
-The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local worker, verifies its SHA-256 and bundles the application and helper licenses and source notices. Use the same helper-fetch steps for equivalent local builds. No signing credentials are needed to build the unsigned IPA. A successful build produces an Actions artifact. To publish from main, open Actions → Build GarlicTransfer iOS → Run workflow and choose `release_type`: `none` (default, Actions artifact only), `prerelease` (public testing release), or `stable` (normal public release, marked as latest). Push builds never publish automatically. In the hidden Developer updates menu, the same GitHub token can request the workflow if it has Actions read and write permission. The app verifies write access through a separate skipped-job permission-check workflow; this may create a skipped Actions entry but never builds or publishes anything. Read-only tokens do not show publishing controls. Select Stable or Prerelease and confirm Push Public Update. Publication occurs only after the workflow succeeds. Both public release types include the unsigned IPA and its SHA-256 checksum.
+The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local worker, verifies its SHA-256 and bundles the application and helper licenses and source notices. Use the same helper-fetch steps for equivalent local builds. No private signing credentials are needed for the ad-hoc signing stage. The local build command above compiles without signing, while CI signs nested code and the app with `codesign --sign -`, verifies the result and packages it. A successful build produces ZIP and raw IPA Actions artifacts. To publish from main, open Actions → Build GarlicTransfer iOS → Run workflow and choose `release_type`: `none` (default, Actions artifact only), `prerelease` (public testing release), or `stable` (normal public release, marked as latest). Push builds never publish automatically. In the hidden Developer updates menu, the same GitHub token can request the workflow if it has Actions read and write permission. The app verifies write access through a separate permission-check workflow with no build job and temporarily caches the result to avoid repeated checks. The check may create a skipped Actions entry but never builds or publishes anything. Read-only tokens do not show publishing controls. Select Stable or Prerelease and confirm Push Public Update. Publication occurs only after the workflow succeeds. Both public release types include the ad-hoc signed IPA and its SHA-256 checksum.
 
 ## Upstream Integration
 
@@ -106,7 +130,8 @@ The proposed upstream integration would place the iOS client alongside the deskt
 
 - Alpha software. Complete hardware and firmware coverage is not established.
 - Local JB Worker, ReRegion and LiveContainer remain experimental or require further testing.
-- The clean release build and anonymous update flow have not yet been verified.
+- Hardware testing of the latest build, signing-app installation and the public update flow remain necessary.
+- The statistics API provides aggregate snapshots only. Historical graph support depends on additional API data.
 - iOS background execution is subject to system limits.
 - Game cover thumbnails are enabled by default, with a Settings opt-out. Only cover URLs are bundled, not artwork files. Artwork use remains subject to rights review before official upstream distribution.
 - Local save deletion preserves separate copies in Files and does not delete PS5 saves or cancel hosted jobs.
@@ -117,7 +142,7 @@ See [PRIVACY.md](PRIVACY.md) for data handling and [SECURITY.md](SECURITY.md) fo
 
 GarlicTransfer is originally developed by earthonion and contributors. The iOS port adapts its Data Transfer protocol, worker interfaces and project design in native Swift.
 
-PS5 title names are derived from [andshrew/PlayStation-Titles](https://github.com/andshrew/PlayStation-Titles). The local worker and other third-party components retain their upstream license notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+PS5 title names are derived from [andshrew/PlayStation-Titles](https://github.com/andshrew/PlayStation-Titles). The metadata-only ReRegion workflow was inspired by [m2k7m/re-region-web](https://github.com/m2k7m/re-region-web). The local worker and other third-party components retain their upstream license notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Licensed under GPL-3.0. See [LICENSE](LICENSE).
 
