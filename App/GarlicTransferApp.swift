@@ -945,7 +945,7 @@ struct Item: Codable, Identifiable {
         // checkpoints, original downloads, results, accounts or receipts.
         let fm=FileManager.default
         let targets=[directory.appendingPathComponent("UploadStaging",isDirectory:true),
-                     directory.appendingPathComponent("FilePublicationStaging",isDirectory:true)]
+                     directory.appendingPathComponent("FilePublicationStaging",isDirectory:true),saveIOStagingRoot]
         var failures=0
         for url in targets {
             if fm.fileExists(atPath:url.path) {
@@ -1051,6 +1051,8 @@ struct Item: Codable, Identifiable {
             accountsAvailable = false
             accountsError = "Saved accounts could not be read. Existing data was preserved."
         }
+        // Staging never contains the sole copy of a queued save or accepted job.
+        try? FileManager.default.removeItem(at:saveIOStagingRoot)
         restoreDownloadedFiles()
         let defaults=UserDefaults.standard
         if let cached=defaults.string(forKey:"lastPS5HostID"),ConsoleInfo.isTransferSource(hostID:cached) {
@@ -1196,20 +1198,9 @@ struct Item: Codable, Identifiable {
                     try Task.checkCancellation()
                     status="Inspecting "+url.lastPathComponent+" for "+op.rawValue+"…"
                     let inputLimit=saveInputLimit
-                    let work=Task.detached(priority:.utility) {
-                        let values=try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey])
-                        guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB.")}
-                        guard SaveInputBudget.canBuffer(size,ceiling:WorkerClient.maxRemoteInput) else{throw WorkerError.invalid("Not enough available iOS memory to inspect this save. Close other work or use a desktop client.")}
-                        let bytes=try Data(contentsOf:url,options:.mappedIfSafe)
-                        let zip=url.pathExtension.lowercased()=="zip" || bytes.starts(with:[80,75,3,4])
-                        if op == .encrypt {
-                            guard zip else{throw WorkerError.invalid("Encrypt needs a decrypted ZIP or an editable folder. For encrypted images, choose Resign or Decrypt.")}
-                            return try SaveOwner.importDecryptedArchives(bytes,limit:inputLimit)
-                        }
-                        if zip {return try SaveOwner.importEncryptedImages(bytes,limit:inputLimit)}
-                        guard bytes.count<=inputLimit else{throw WorkerError.invalid("Save exceeds the selected worker input limit.")}
-                        return [SaveOwner.HandoffEntry(name:url.lastPathComponent,bytes:bytes)]
-                    }
+                    let staging=try makeSaveIOStaging()
+                    defer{try? FileManager.default.removeItem(at:staging)}
+                    let work=Task.detached(priority:.utility){try SaveOwner.importToDisk(url,operation:op,limit:inputLimit,staging:staging)}
                     let entries=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                     for entry in entries {
                         try Task.checkCancellation()
@@ -1219,7 +1210,9 @@ struct Item: Codable, Identifiable {
                         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
                         let old=items
                         do {
-                            try entry.bytes.write(to:folder.appendingPathComponent(name),options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+                            let local=folder.appendingPathComponent(name)
+                            try FileManager.default.copyItem(at:entry.url,to:local)
+                            try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
                             appendToQueue(Item(id:id,filename:name,localPath:"\(id.uuidString)/\(name)",operation:op,account:target))
                             try persist()
                             added+=1
@@ -1233,6 +1226,14 @@ struct Item: Codable, Identifiable {
                 throw error
             }
         }
+    }
+    private var saveIOStagingRoot:URL {directory.appendingPathComponent("SaveIOStaging",isDirectory:true)}
+    private func makeSaveIOStaging()throws->URL {
+        let root=saveIOStagingRoot
+        try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+        let url=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:url,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+        return url
     }
     func queueHandoff(_ ids:[UUID], operation next:GarlicCore.Operation, target:String, region:String? = nil, keystone:Data? = nil) {
         guard !busy,queueAvailable else { return }
@@ -1248,32 +1249,42 @@ struct Item: Codable, Identifiable {
                 status = "Preparing \(source.filename) for \(next.rawValue)"
                 // Read the live editable copy, not the private original ZIP.
                 let inputLimit=saveInputLimit
-                let edited = next == .encrypt ? try await publicLibrary.workspaceArchive(id,limit:inputLimit) : nil
-                let prepared = try await Task.detached(priority:.utility) { () throws -> SaveOwner.HandoffEntry in
-                    let size = try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-                    guard size>0,size<=128*1024*1024,SaveInputBudget.canBuffer(size,ceiling:WorkerClient.maxRemoteInput) else { throw WorkerError.invalid("Result exceeds the inspection limit or available iOS memory.") }
-                    let data = try edited ?? Data(contentsOf:url,options:.mappedIfSafe)
-                    if next == .encrypt {
-                        if let region {
-                            let copy=try SaveOwner.prepareRegion(data,target:region,keystone:keystone,limit:inputLimit)
-                            return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:copy)
+                let staging=try makeSaveIOStaging()
+                defer{try? FileManager.default.removeItem(at:staging)}
+                let prepared:(name:String,url:URL)
+                if next == .encrypt {
+                    let workspace=try await publicLibrary.workspaceURL(id)
+                    let staged=staging.appendingPathComponent("workspace.zip")
+                    let work=Task.detached(priority:.utility){try SaveWorkspace.archive(workspace,to:staged,limit:inputLimit)}
+                    try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                    if let region {
+                        // The experimental metadata rewrite still uses the
+                        // existing guarded in-memory path.
+                        let converted=staging.appendingPathComponent("converted.zip")
+                        let rewrite=Task.detached(priority:.utility){
+                            let size=try staged.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                            guard SaveInputBudget.canBuffer(size,ceiling:inputLimit) else{throw WorkerError.invalid("Not enough available iOS memory for ReRegion.")}
+                            let bytes=try SaveOwner.prepareRegion(Data(contentsOf:staged,options:.mappedIfSafe),target:region,keystone:keystone,limit:inputLimit)
+                            try bytes.write(to:converted,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
                         }
-                        guard data.count<=inputLimit else { throw WorkerError.invalid("Encryption job input exceeds the selected worker limit.") }
-                        try SaveOwner.validateEncryptArchive(data)
-                        return SaveOwner.HandoffEntry(name:"workspace.zip",bytes:data)
-                    }
-                    return try SaveOwner.encryptedImage(data,limit:inputLimit)
-                }.value
+                        try await withTaskCancellationHandler(operation:{try await rewrite.value},onCancel:{rewrite.cancel()})
+                        prepared=("workspace.zip",converted)
+                    } else {prepared=("workspace.zip",staged)}
+                } else {
+                    let work=Task.detached(priority:.utility){try SaveOwner.extractEncryptedResult(at:url,to:staging,limit:inputLimit)}
+                    prepared=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                }
                 try Task.checkCancellation()
                 if items.contains(where:{
                     $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==region && $0.phase != "failed" &&
-                    (try? Data(contentsOf:directory.appendingPathComponent($0.localPath),options:.mappedIfSafe))==prepared.bytes
+                    FileManager.default.contentsEqual(atPath:directory.appendingPathComponent($0.localPath).path,andPath:prepared.url.path)
                 }) {continue}
                 let newID=UUID(), folder=directory.appendingPathComponent(newID.uuidString,isDirectory:true)
                 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
                 let local=folder.appendingPathComponent(prepared.name)
                 do {
-                    try prepared.bytes.write(to:local,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+                    try FileManager.default.copyItem(at:prepared.url,to:local)
+                    try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
                     var item=Item(id:newID,filename:source.filename,localPath:"\(newID.uuidString)/\(prepared.name)",operation:next,account:target)
                     item.sourceResultID=id
                     item.targetTitleID=region
@@ -1294,10 +1305,13 @@ struct Item: Codable, Identifiable {
     private func createWorkspaceExport(_ url:URL)async throws {
         let access=url.startAccessingSecurityScopedResource()
         defer{if access {url.stopAccessingSecurityScopedResource()}}
-        let work=Task.detached(priority:.utility){try SaveWorkspace.archive(url,limit:128*1024*1024,single:false)}
-        let bytes=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+        let staging=try makeSaveIOStaging()
+        defer{try? FileManager.default.removeItem(at:staging)}
+        let staged=staging.appendingPathComponent("workspace-export.zip")
+        let work=Task.detached(priority:.utility){try SaveWorkspace.archive(url,to:staged,limit:128*1024*1024,single:false)}
+        try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         try Task.checkCancellation()
-        let target=try await publicLibrary.writeWorkspaceExport(bytes,name:url.lastPathComponent)
+        let target=try await publicLibrary.writeWorkspaceExport(staged,name:url.lastPathComponent)
         workspaceExport=target
         workspaceStatus="ZIP saved in Files → On My iPhone → GarlicTransfer → Exports → "+target.lastPathComponent
         status=workspaceStatus
@@ -1339,12 +1353,13 @@ struct Item: Codable, Identifiable {
             for root in roots {
                 try Task.checkCancellation()
                 let inputLimit=saveInputLimit
-                let bytes=try await Task.detached(priority:.utility){try SaveWorkspace.archive(root,limit:inputLimit)}.value
                 let id=UUID(),folder=directory.appendingPathComponent(id.uuidString,isDirectory:true)
                 try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
                 let local=folder.appendingPathComponent("workspace.zip")
                 do {
-                    try bytes.write(to:local,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+                    let work=Task.detached(priority:.utility){try SaveWorkspace.archive(root,to:local,limit:inputLimit)}
+                    try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                    try Task.checkCancellation()
                     appendToQueue(Item(id:id,filename:root.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target))
                     do{try persist()}catch{items.removeLast();throw error}
                     count+=1
@@ -1406,6 +1421,22 @@ struct Item: Codable, Identifiable {
         let relative="\(id.uuidString)/result-\(previous.operation.rawValue).zip"
         let outputURL=directory.appendingPathComponent(relative)
         try result.write(to:outputURL,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+        try await finalizeQueueItem(id,op:op,total:total)
+    }
+    private func completeQueueFile(_ id:UUID,staged:URL,op:GarlicCore.Operation,total:Int)async throws {
+        try Task.checkCancellation()
+        guard let item=items.first(where:{$0.id==id}),item.job != nil else{throw WorkerError.invalid("Accepted job unavailable.")}
+        let outputURL=directory.appendingPathComponent("\(id.uuidString)/result-\(item.operation.rawValue).zip")
+        let fm=FileManager.default
+        if fm.fileExists(atPath:outputURL.path) {try fm.removeItem(at:outputURL)}
+        try fm.moveItem(at:staged,to:outputURL)
+        try await finalizeQueueItem(id,op:op,total:total)
+    }
+    private func finalizeQueueItem(_ id:UUID,op:GarlicCore.Operation,total:Int)async throws {
+        guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Accepted job unavailable.")}
+        let previous=items[i]
+        let relative="\(id.uuidString)/result-\(previous.operation.rawValue).zip"
+        let outputURL=directory.appendingPathComponent(relative)
         var completed=previous
         completed.output=relative;completed.phase="done"
         if completed.operation == .decrypt {
@@ -1422,7 +1453,7 @@ struct Item: Codable, Identifiable {
     }
     private enum QueueEvent:Sendable {
         case submitted(UUID,Job)
-        case finished(UUID,Data)
+        case finished(UUID,URL)
         case submissionFailed(UUID,Error)
         case finishFailed(UUID,Error)
     }
@@ -1435,7 +1466,9 @@ struct Item: Codable, Identifiable {
     }
     private func pollQueueJob(_ id:UUID,job:Job,key:String)async->QueueEvent {
         do {
-            let result=try await api.finish(job:job,key:key,onTransientHTTP:{[weak self] code in
+            let result=saveIOStagingRoot.appendingPathComponent("result-\(id.uuidString).partial")
+            try FileManager.default.createDirectory(at:saveIOStagingRoot,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+            try await api.finishToFile(job:job,key:key,destination:result,onTransientHTTP:{[weak self] code in
                 await self?.noteQueueGateway(code)
             },report:{[weak self] message in
                 await self?.reportQueueItem(id,message)
@@ -1476,7 +1509,7 @@ struct Item: Codable, Identifiable {
             guard queueAvailable,let key=credentials?.worker_key else{throw WorkerError.invalid("Authorize GarlicSaves first")}
             runningOperation=op
             queueMessages=[:]
-            defer{runningOperation=nil;queueMessages=[:]}
+            defer{runningOperation=nil;queueMessages=[:];try? FileManager.default.removeItem(at:saveIOStagingRoot)}
             // Refresh account status before choosing the automatic speed. A
             // failed lookup is not a queue failure; Standard remains available.
             if manualProcessingMode==nil {await refreshAccountStatus()}
@@ -1531,7 +1564,7 @@ struct Item: Codable, Identifiable {
                         active.insert(id)
                         group.addTask {[self] in await pollQueueJob(id,job:job,key:key)}
                     case .finished(let id,let result):
-                        try await completeQueueItem(id,result:result,op:op,total:total)
+                        try await completeQueueFile(id,staged:result,op:op,total:total)
                         active.remove(id)
                     case .submissionFailed(let id,let error):
                         submitting=nil
@@ -1652,7 +1685,7 @@ struct Item: Codable, Identifiable {
         do {
             let size = try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             guard size > 0,size <= 128*1024*1024 else { return (nil,"Result exceeds the metadata inspection limit.") }
-            let owner = try SaveOwner.fromZIP(Data(contentsOf:url,options:.mappedIfSafe))
+            let owner = try SaveOwner.fromZIP(at:url)
             return (owner, owner == nil ? "No sce_sys/param.sfo found." : nil)
         } catch { return (nil,error.localizedDescription) }
     }

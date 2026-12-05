@@ -1,15 +1,16 @@
 import Foundation
+import CZlib
 #if canImport(Compression)
 import Compression
 #endif
 
 public enum SaveOwner {
     private static func invalid() -> WorkerError { .invalid("Invalid or unsupported save ownership metadata") }
-    private static func u16(_ b: [UInt8],_ p:Int) throws -> Int {
+    private static func u16<B:RandomAccessCollection>(_ b:B,_ p:Int) throws -> Int where B.Index == Int,B.Element == UInt8 {
         guard p >= 0,p <= b.count-2 else { throw invalid() }
         return Int(b[p]) | Int(b[p+1]) << 8
     }
-    private static func u32(_ b:[UInt8],_ p:Int) throws -> Int {
+    private static func u32<B:RandomAccessCollection>(_ b:B,_ p:Int) throws -> Int where B.Index == Int,B.Element == UInt8 {
         let lo = try u16(b,p), hi = try u16(b,p+2)
         return lo | hi << 16
     }
@@ -63,7 +64,7 @@ public enum SaveOwner {
     // Read metadata only; never extract paths to the filesystem.
     public static func fromZIP(_ data:Data) throws -> String? {
         guard data.count >= 22,data.count <= 128*1024*1024 else { throw invalid() }
-        let b = Array(data)
+        let b = data
         var eocd:Int?
         for p in stride(from:b.count-22,through:max(0,b.count-65557),by:-1) {
             if try u32(b,p) == 0x06054b50, p+22+(try u16(b,p+20)) == b.count { eocd = p; break }
@@ -114,7 +115,7 @@ public enum SaveOwner {
         let local:Int
         let directory:Bool
     }
-    private static func handoffEntries(_ b:[UInt8]) throws -> ([Entry],Int) {
+    private static func handoffEntries<B:RandomAccessCollection>(_ b:B) throws -> ([Entry],Int) where B.Index == Int,B.Element == UInt8 {
         guard b.count >= 22,b.count <= 128*1024*1024 else { throw invalid() }
         var end:Int?
         for p in stride(from:b.count-22,through:max(0,b.count-65557),by:-1) {
@@ -487,6 +488,132 @@ extension SaveOwner {
         guard let png=Data(base64Encoded:encoded),png.count<=4*1024*1024,
               png.starts(with:[137,80,78,71,13,10,26,10]) else{return nil}
         return png
+    }
+    /// Map the archive read-only and stream each entry into a fresh private
+    /// staging directory. No full-size uncompressed buffer is allocated.
+    public static func extractArchive(at source:URL,to directory:URL)throws {
+        let fm=FileManager.default
+        let size=try source.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+        guard size>0,size<=128*1024*1024 else{throw invalid()}
+        let b=try Data(contentsOf:source,options:.alwaysMapped)
+        let (entries,offset)=try handoffEntries(b)
+        for entry in entries where !entry.directory {
+            try Task.checkCancellation()
+            guard entry.name.utf8.count<=4096,
+                  entry.name.split(separator:"/").allSatisfy({$0.utf8.count<=255 && !$0.utf8.contains(where:{$0<32 || $0==127})}) else{throw invalid()}
+            let p=entry.local
+            guard p<=offset-30,try u32(b,p)==0x04034b50,try u16(b,p+6)==entry.flags,try u16(b,p+8)==entry.method else{throw invalid()}
+            let n=try u16(b,p+26),extra=try u16(b,p+28),start=p+30+n+extra
+            guard start<=offset,entry.packed<=offset-start,Array(b[p+30..<p+30+n])==Array(entry.name.utf8) else{throw invalid()}
+            let target=directory.appendingPathComponent(entry.name)
+            try fm.createDirectory(at:target.deletingLastPathComponent(),withIntermediateDirectories:true)
+            guard !fm.fileExists(atPath:target.path) else{throw invalid()}
+            try DiskSaveIO.writeNewFile(target){out in
+                var written=0,crc=UInt32(0)
+                func emit(_ bytes:Data)throws {
+                    guard bytes.count<=entry.size-written else{throw invalid()}
+                    crc=DiskSaveIO.checksum(bytes,previous:crc)
+                    try out.write(contentsOf:bytes);written+=bytes.count
+                }
+                if entry.method==0 {
+                    guard entry.size==entry.packed else{throw invalid()}
+                    var cursor=start
+                    while cursor<start+entry.packed {
+                        try Task.checkCancellation()
+                        let end=min(cursor+DiskSaveIO.blockSize,start+entry.packed)
+                        try emit(b.subdata(in:cursor..<end));cursor=end
+                    }
+                } else {
+                    try DiskSaveIO.inflateRaw(b,range:start..<(start+entry.packed),emit:emit)
+                }
+                guard written==entry.size,crc==entry.checksum else{throw invalid()}
+            }
+            #if os(iOS)
+            try fm.setAttributes([.protectionKey:FileProtectionType.complete],ofItemAtPath:target.path)
+            #endif
+        }
+    }
+    /// Inputs live in a caller-owned staging directory, removed after the
+    /// queue has copied each validated file into its private job folder.
+    public static func importToDisk(_ source:URL,operation:Operation,limit:Int,staging:URL)throws->[(name:String,url:URL)] {
+        let fm=FileManager.default
+        let values=try source.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey])
+        guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,
+              size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB.")}
+        let header=try DiskSaveIO.prefix(source,count:4)
+        let zip=source.pathExtension.lowercased()=="zip" || header==Data([80,75,3,4])
+        if !zip {
+            guard operation != .encrypt,size<=limit else{throw WorkerError.invalid("Save exceeds the selected worker input limit or is not a decrypted ZIP.")}
+            return [(source.lastPathComponent,source)]
+        }
+        let b=try Data(contentsOf:source,options:.alwaysMapped)
+        let (entries,_)=try handoffEntries(b)
+        let files=entries.filter{!$0.directory}
+        let metadata=files.filter{$0.name.split(separator:"/").suffix(2).map(String.init)==["sce_sys","param.sfo"]}
+        let extracted=staging.appendingPathComponent("extracted",isDirectory:true)
+        try fm.createDirectory(at:extracted,withIntermediateDirectories:false)
+        try extractArchive(at:source,to:extracted)
+        if operation != .encrypt {
+            guard metadata.isEmpty else{throw WorkerError.invalid("This ZIP contains already decrypted saves. Select Encrypt, then Import files.")}
+            var result:[(name:String,url:URL)]=[],names=Set<String>()
+            for entry in files {
+                try Task.checkCancellation()
+                let parts=entry.name.split(separator:"/")
+                guard let last=parts.last else{throw invalid()}
+                let name=String(last)
+                if parts.first=="__MACOSX" || name==".DS_Store" {continue}
+                let url=extracted.appendingPathComponent(entry.name)
+                let header=try DiskSaveIO.prefix(url,count:0x808)
+                guard entry.size>=0x808,entry.size<=limit,result.count<512,
+                      header.count==0x808,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8),
+                      names.insert(name.lowercased()).inserted else{throw WorkerError.invalid("Invalid, duplicate or oversized encrypted save: "+name)}
+                result.append((name,url))
+            }
+            guard !result.isEmpty else{throw WorkerError.invalid("No encrypted PS5 save images found in ZIP.")}
+            return result
+        }
+        guard !metadata.isEmpty,metadata.count<=512 else{throw WorkerError.invalid("No valid decrypted save slots found.")}
+        if metadata.count==1,size<=limit,files.allSatisfy({$0.size<=limit}) {
+            guard try fromZIP(at:source) != nil else{throw invalid()}
+            return [("workspace.zip",source)]
+        }
+        let roots=metadata.map{String($0.name.dropLast("sce_sys/param.sfo".count))}.sorted()
+        for (i,root) in roots.enumerated() {
+            guard !roots.enumerated().contains(where:{$0.offset != i && root.hasPrefix($0.element)}) else{throw invalid()}
+        }
+        var groups:[String:[Entry]]=[:]
+        for file in files {
+            guard let root=roots.first(where:{file.name.hasPrefix($0)}) else{throw invalid()}
+            groups[root,default:[]].append(file)
+        }
+        var result:[(name:String,url:URL)]=[],used=Set<String>()
+        for (i,root) in roots.enumerated() {
+            let group=groups[root] ?? []
+            let names=Set(group.map{String($0.name.dropFirst(root.count))})
+            guard names.contains("chives.json"),names.contains("sce_sys/keystone"),names.contains("sce_sys/param.sfo") else{throw invalid()}
+            let target=staging.appendingPathComponent("slot-\(i).zip")
+            try DiskSaveIO.storedZIP(group.map{(name:String($0.name.dropFirst(root.count)),url:extracted.appendingPathComponent($0.name))},to:target,limit:limit)
+            guard try fromZIP(at:target) != nil else{throw invalid()}
+            var name=String((root.split(separator:"/").last.map(String.init) ?? "workspace").prefix(48))+".zip"
+            if name.utf8.count>255 || !used.insert(name.lowercased()).inserted {
+                name="slot-\(i+1)-\(UUID().uuidString).zip";used.insert(name.lowercased())
+            }
+            result.append((name,target))
+        }
+        return result
+    }
+    public static func extractEncryptedResult(at source:URL,to directory:URL,limit:Int)throws->(name:String,url:URL) {
+        let b=try Data(contentsOf:source,options:.alwaysMapped)
+        let (entries,_)=try handoffEntries(b)
+        guard entries.count==1,let entry=entries.first,!entry.directory,!entry.name.contains("/"),
+              entry.size>0,entry.size<=limit else{throw WorkerError.invalid("Expected exactly one encrypted image within the supported size limit.")}
+        try extractArchive(at:source,to:directory)
+        return (entry.name,directory.appendingPathComponent(entry.name))
+    }
+    public static func fromZIP(at url:URL)throws->String? {
+        let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+        guard size>0,size<=128*1024*1024 else{throw invalid()}
+        return try fromZIP(Data(contentsOf:url,options:.alwaysMapped))
     }
     public static func visitArchiveFiles(_ data:Data,write:(String,Data)throws->Void)throws {
         let b=Array(data)

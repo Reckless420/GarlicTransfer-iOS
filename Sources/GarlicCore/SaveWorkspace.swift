@@ -51,6 +51,16 @@ public enum SaveWorkspace {
         }
         return roots
     }
+    public static func archive(_ root:URL,to destination:URL,limit:Int=WorkerClient.maxInput,single:Bool=true)throws {
+        let found=try roots(root)
+        guard !single || found.count==1 else{throw WorkerError.invalid("Select one save slot or use batch workspace import")}
+        let base=single ? found[0] : root
+        let entries=try files(base,limit:limit).map{(name:try path($0,under:base),url:$0)}
+        try DiskSaveIO.storedZIP(entries,to:destination,limit:limit)
+        do {
+            if single,try SaveOwner.fromZIP(at:destination)==nil {throw WorkerError.invalid("Invalid decrypted save metadata.")}
+        } catch {try? FileManager.default.removeItem(at:destination);throw error}
+    }
     public static func archive(_ root:URL,limit:Int=WorkerClient.maxInput,single:Bool=true)throws->Data {
         let base:URL
         if single {

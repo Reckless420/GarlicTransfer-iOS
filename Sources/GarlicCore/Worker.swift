@@ -212,7 +212,9 @@ public final class WorkerClient: @unchecked Sendable {
         let boundary="GarlicIOS-\(UUID().uuidString)"
         var req=request("api/v1/jobs",method:"POST",key:key)
         req.setValue("multipart/form-data; boundary=\(boundary)",forHTTPHeaderField:"Content-Type")
-        if size>Self.maxInput || !SaveInputBudget.canBuffer(size,ceiling:Self.maxInput) {
+        var multipartFile:URL?
+        defer{if let multipartFile {try? FileManager.default.removeItem(at:multipartFile)}}
+        if size>Self.maxInput {
             // Stage chunks before the job creation POST. A staging failure
             // cannot have created a worker job.
             do {
@@ -223,11 +225,25 @@ public final class WorkerClient: @unchecked Sendable {
                 throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
             }
         } else {
-            req.httpBody=try Self.multipart(operation:operation,account:account,filename:file.lastPathComponent,input:Data(contentsOf:file),boundary:boundary)
+            let staged=file.deletingLastPathComponent().appendingPathComponent(".multipart-"+UUID().uuidString)
+            do {
+                // Queue inputs have a private directory and only one active submission.
+                try Self.writeMultipart(operation:operation,account:account,file:file,size:size,boundary:boundary,to:staged)
+                multipartFile=staged
+            } catch {
+                if Task.isCancelled {throw CancellationError()}
+                throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
+            }
         }
         // Never automatically repeat a POST whose outcome is unknown.
         let data: Data, http: HTTPURLResponse
-        do { (data,http) = try await raw(req) } catch {
+        do {
+            if let multipartFile {
+                let (response,rawResponse)=try await session.upload(for:req,fromFile:multipartFile)
+                guard let status=rawResponse as? HTTPURLResponse else{throw WorkerError.invalid("Missing HTTP response")}
+                data=response;http=status
+            } else {(data,http)=try await raw(req)}
+        } catch {
             if Task.isCancelled { throw CancellationError() }
             throw WorkerError.submissionUnconfirmed("transport error \((error as NSError).code)")
         }
@@ -235,6 +251,18 @@ public final class WorkerClient: @unchecked Sendable {
         if http.statusCode >= 500 || http.statusCode == 408 { throw WorkerError.submissionUnconfirmed("HTTP \(http.statusCode)") }
         try check(data,http)
         return try Self.decodeCreatedJob(data,status:http.statusCode)
+    }
+    public static func writeMultipart(operation:Operation,account:String,file:URL,size:Int,boundary:String,to destination:URL)throws {
+        guard size>0,size<=maxInput,!file.lastPathComponent.utf8.contains(where:{$0<32 || $0==127}),operation == .decrypt || AccountID.valid(account) else{throw WorkerError.invalid("Invalid multipart save input.")}
+        // Generate the exact existing multipart header and footer using a
+        // one-byte sentinel; replace only the sentinel with streamed bytes.
+        let sample=try multipart(operation:operation,account:account,filename:file.lastPathComponent,input:Data([0]),boundary:boundary)
+        guard let marker=sample.firstIndex(of:0) else{throw WorkerError.invalid("Invalid multipart envelope.")}
+        try DiskSaveIO.writeNewFile(destination){out in
+            try out.write(contentsOf:sample.prefix(upTo:marker))
+            try DiskSaveIO.copy(file,to:out,expected:size)
+            try out.write(contentsOf:sample.suffix(from:marker+1))
+        }
     }
     public static func chunkedJobBody(operation:Operation,account:String,uploadID:String,boundary:String)throws->Data {
         guard UUID(uuidString:uploadID) != nil,uploadID==uploadID.lowercased(),
@@ -353,6 +381,58 @@ public final class WorkerClient: @unchecked Sendable {
             guard ["queued","running"].contains(status.status) else { throw WorkerError.invalid("Unexpected worker status: \(status.status)") }
             await report(status.queue_position.map { "Queued \($0) of \(status.queue_total ?? 0)" } ?? status.status)
             try await Task.sleep(for: .seconds(2))
+        }
+        throw WorkerError.expired
+    }
+
+    /// The app uses a private per-job staging URL. A failed or interrupted
+    /// download never changes the persisted accepted job identifier.
+    public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},report:@escaping @Sendable (String) async -> Void)async throws {
+        let deadline=Date().addingTimeInterval(30*60)
+        while Date()<deadline {
+            let data=try await retryGet(jobRequest(job,key:key),deadline:deadline,onTransientHTTP:onTransientHTTP,report:report)
+            let status=try JSONDecoder().decode(JobStatus.self,from:data)
+            if status.status=="failed" {throw WorkerError.invalid(status.error ?? "Worker job failed")}
+            if status.status=="done" {
+                await report("Downloading result")
+                let req=try jobRequest(job,key:key,result:true)
+                for attempt in 0...5 {
+                    try Task.checkCancellation()
+                    guard Date()<deadline else{throw WorkerError.expired}
+                    var retryAfter:String?,message="Network connection lost"
+                    do {
+                        let (temporary,response)=try await session.download(for:req)
+                        defer{try? FileManager.default.removeItem(at:temporary)}
+                        guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Missing HTTP response")}
+                        if (200..<300).contains(http.statusCode) {
+                            let size=try temporary.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                            guard size>4,try DiskSaveIO.prefix(temporary,count:4)==Data([80,75,3,4]) else{throw WorkerError.invalid("Result is not a nonempty ZIP archive")}
+                            try Task.checkCancellation()
+                            let fm=FileManager.default
+                            if fm.fileExists(atPath:destination.path) {try fm.removeItem(at:destination)}
+                            try fm.moveItem(at:temporary,to:destination)
+                            #if os(iOS)
+                            try fm.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:destination.path)
+                            #endif
+                            return
+                        }
+                        if RetryPolicy.recoverable(http.statusCode) {await onTransientHTTP(http.statusCode)}
+                        if !RetryPolicy.recoverable(http.statusCode) || attempt==5 {try check(try DiskSaveIO.prefix(temporary,count:65536),http)}
+                        retryAfter=http.value(forHTTPHeaderField:"Retry-After");message="HTTP \(http.statusCode)"
+                    } catch let e as WorkerError {throw e}
+                    catch let e as URLError {
+                        guard !Task.isCancelled,[.timedOut,.networkConnectionLost,.notConnectedToInternet,.cannotConnectToHost,.cannotFindHost,.dnsLookupFailed].contains(e.code),attempt<5 else{throw e}
+                    }
+                    let delay=RetryPolicy.delay(attempt:attempt,retryAfter:retryAfter)
+                    guard Date().addingTimeInterval(delay)<deadline else{throw WorkerError.expired}
+                    await report("\(message) — retrying known job in \(Int(delay.rounded(.up))) seconds")
+                    try await Task.sleep(for:.seconds(delay))
+                }
+                throw WorkerError.expired
+            }
+            guard ["queued","running"].contains(status.status) else{throw WorkerError.invalid("Unexpected worker status: \(status.status)")}
+            await report(status.queue_position.map{"Queued \($0) of \(status.queue_total ?? 0)"} ?? status.status)
+            try await Task.sleep(for:.seconds(2))
         }
         throw WorkerError.expired
     }

@@ -106,11 +106,11 @@ actor PublicSaveLibrary {
         guard let group else{throw WorkerError.invalid("Workspace unavailable")}
         return group
     }
-    func writeWorkspaceExport(_ bytes:Data,name:String)throws->URL {
+    func writeWorkspaceExport(_ source:URL,name:String)throws->URL {
         let folder=documents.appendingPathComponent("Exports",isDirectory:true)
         try ensureGroup(folder)
         let target=unique(folder,clean(name)+".zip")
-        try bytes.write(to:target,options:[.atomic,.completeFileProtection])
+        try copyProtected(source,to:target)
         return target
     }
     func workspaceArchive(_ id:UUID,limit:Int=WorkerClient.maxInput)throws->Data {
@@ -151,12 +151,7 @@ actor PublicSaveLibrary {
         try mkdir(temp);defer{try? fm.removeItem(at:temp)}
         let size=try source.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Result exceeds extraction limit")}
-        try SaveOwner.visitArchiveFiles(Data(contentsOf:source,options:.mappedIfSafe)){name,bytes in
-            let path=temp.appendingPathComponent(name)
-            try mkdir(path.deletingLastPathComponent())
-            guard !fm.fileExists(atPath:path.path) else{throw WorkerError.invalid("Conflicting archive path")}
-            try bytes.write(to:path,options:[.atomic,.completeFileProtection])
-        }
+        try SaveOwner.extractArchive(at:source,to:temp)
         _=try SaveWorkspace.roots(temp)
         try fm.moveItem(at:temp,to:destination)
         do {try receiptData.write(to:workspaceReceipt(id),options:[.atomic,.completeFileProtection])}
@@ -193,12 +188,7 @@ actor PublicSaveLibrary {
             try mkdir(extracted)
             let size=try zip.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             guard size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Result exceeds automatic extraction limit")}
-            try SaveOwner.visitArchiveFiles(Data(contentsOf:zip,options:.mappedIfSafe)){name,bytes in
-                let path=extracted.appendingPathComponent(name)
-                try mkdir(path.deletingLastPathComponent())
-                guard !fm.fileExists(atPath:path.path) else {throw WorkerError.invalid("Conflicting archive path")}
-                try bytes.write(to:path,options:[.atomic,.completeFileProtection])
-            }
+            try SaveOwner.extractArchive(at:zip,to:extracted)
         } catch {
             try? fm.removeItem(at:extracted)
             warning="Result ZIP published, but automatic extraction failed: \(error.localizedDescription)"
