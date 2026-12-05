@@ -799,11 +799,18 @@ struct Item: Codable, Identifiable {
         let stored=UserDefaults.standard.dictionary(forKey:"customThemePalette") as? [String:Int] ?? [:]
         return stored.filter{["button","background","card"].contains($0.key) && (0...0xffffff).contains($0.value)}
     }()
+    @Published private(set) var cardBorderPreference:Bool? = UserDefaults.standard.object(forKey:"showCardBorders") as? Bool
+    func setCardBorders(_ enabled:Bool) {
+        guard cardBorderPreference != enabled else{return}
+        cardBorderPreference=enabled
+        UserDefaults.standard.set(enabled,forKey:"showCardBorders")
+    }
     func paletteColor(_ slot:String)->Color? {
         customPalette[slot].map{LocalSkin.color(UInt32($0))}
     }
     func setPaletteColor(_ slot:String,_ color:Color) {
         guard ["button","background","card"].contains(slot),let value=Self.colorHex(color) else{return}
+        guard customPalette[slot] != Int(value) else{return}
         customPalette[slot]=Int(value)
         UserDefaults.standard.set(customPalette,forKey:"customThemePalette")
     }
@@ -848,6 +855,7 @@ struct Item: Codable, Identifiable {
         guard UIColor(color).getRed(&red,green:&green,blue:&blue,alpha:&alpha) else{return}
         func channel(_ value:CGFloat)->Int {Int((min(1,max(0,value))*255).rounded())}
         let value=(channel(red)<<16)|(channel(green)<<8)|channel(blue)
+        guard customAccentHex != value else{return}
         customAccentHex=value
         UserDefaults.standard.set(value,forKey:"customAccentHex")
     }
@@ -2506,6 +2514,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         return model.activeSkin != nil || model.theme == .neon
     }
     private var skinListBackground:Color? {usesCustomSurfaces ? background : nil}
+    private var showCardBorders:Bool {model.cardBorderPreference ?? usesEBT}
+    private var cardBorder:Color? {showCardBorders ? accent.opacity(0.75) : nil}
     // Layout selection is independent of the current appearance.
     private var usesEBT:Bool {model.activeSkin?.definition.usesNativeEBTLayout == true}
     private var progress:QueueBatchProgress {model.batchProgress(model.runningOperation ?? model.operation)}
@@ -2613,7 +2623,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if model.operation != .decrypt && model.psnAccounts.selected==nil {accountFocused=true}
             }
         } message: {Text(model.localized(privacyMode ? "Import could not be completed. Turn off Privacy Mode to view details." : importAlert ?? ""))}
-        .environment(\.garlicScreenPalette,GarlicScreenPalette(card:usesCustomSurfaces ? surface : nil,background:skinListBackground,button:buttonColor))
+        .environment(\.garlicScreenPalette,GarlicScreenPalette(card:usesCustomSurfaces ? surface : nil,background:skinListBackground,button:buttonColor,border:cardBorder,showCardBorders:showCardBorders))
     }
     private func openImport(_ mode:ImportMode) {
         guard !importing,filePickRequest==nil,localPickRequest==nil else{return}
@@ -3364,7 +3374,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
                 completedGameGroups
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Saves")
         .searchable(text:$saveGameSearch,placement:.navigationBarDrawer(displayMode:.always),prompt:Text("Search saved games or files"))
         .confirmationDialog(saveDeletion?.groupTitle.map{"Delete all saves in \($0)?"} ?? "Delete local save?",
@@ -3494,7 +3504,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                 }
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
     }
     private func activityFileRow(_ item:Item)->some View {
@@ -3696,7 +3706,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     settingsRow("Files & Storage",symbol:"folder")
                 }
             } header: {settingsHeader("Misc")}
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped)
         .listSectionSpacing(10)
         .environment(\.defaultMinListRowHeight,44)
@@ -3763,7 +3773,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text("Uses your selected jailbroken PS5 for pairing and save processing, one job at a time.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !oracleMessage.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : oracleMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Oracle")
             .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
 
@@ -3805,7 +3815,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text("Save a display name and the exact 16-character hexadecimal PSN Account ID. These are stored on your device.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : error)).garlicFont(.caption).foregroundStyle(.orange) }
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("PSN Accounts")
         .confirmationDialog("Remove saved account?",isPresented:Binding(get:{ deleteAccount != nil },set:{ if !$0 { deleteAccount = nil } }),titleVisibility:.visible) {
             Button("Remove",role:.destructive) {
@@ -3827,17 +3837,17 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)
                 Text("Downloads artwork from PlayStation's image CDN and caches it on this device.").garlicFont(.caption).foregroundStyle(.secondary)
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
             Section {
                 Picker("Appearance",selection:Binding(get:{model.appearanceMode},set:{model.setAppearanceMode($0)})) {
                     ForEach(AppearanceMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
                 }.pickerStyle(.segmented).accessibilityLabel("Color appearance")
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
             Section {
                 NavigationLink(value:SettingsPage.fonts) {
                     settingsRow("Fonts",symbol:"textformat",detail:model.localized(AppFontChoice.name(appFontSelection)))
                 }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
             if UIDevice.current.userInterfaceIdiom == .pad {
                 Section {
                     VStack(alignment:.leading,spacing:12) {
@@ -3862,7 +3872,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 } footer:{
                     Text("Adjust the app's text size relative to your iPad's system setting.")
                 }
-                .listRowBackground(usesCustomSurfaces ? surface : nil)
+                .garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
             }
             Section {
                 ScrollView(.horizontal) {
@@ -3881,6 +3891,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 ColorPicker("Button color",selection:Binding(get:{buttonColor},set:{model.setPaletteColor("button",$0)}),supportsOpacity:false)
                 ColorPicker("Background color",selection:Binding(get:{background},set:{model.setPaletteColor("background",$0)}),supportsOpacity:false)
                 ColorPicker("Card color",selection:Binding(get:{surface},set:{model.setPaletteColor("card",$0)}),supportsOpacity:false)
+                Toggle("Show Borders",isOn:Binding(get:{showCardBorders},set:{model.setCardBorders($0)}))
                 HStack(spacing:12) {
                     Label("Theme accent",systemImage:"sparkles").garlicFont(.caption,weight:.medium).foregroundStyle(accent)
                     Spacer(minLength:4)
@@ -3888,6 +3899,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         .foregroundStyle(buttonLabelColor)
                         .background(buttonColor,in:RoundedRectangle(cornerRadius:8))
                 }.padding(10).background(surface,in:RoundedRectangle(cornerRadius:10))
+                    .overlay {
+                        if let cardBorder {RoundedRectangle(cornerRadius:10).strokeBorder(cardBorder,lineWidth:1).allowsHitTesting(false)}
+                    }
                     .padding(6).background(background,in:RoundedRectangle(cornerRadius:12))
                 if model.customAccentHex != nil || !model.customPalette.isEmpty {
                     Button("Reset theme colors"){model.resetCustomPalette();exportedTheme=nil}
@@ -3896,7 +3910,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if let exportedTheme {ShareLink(item:exportedTheme){Label("Share exported skin",systemImage:"square.and.arrow.up")}}
             } header:{settingsHeader("Custom colors")} footer:{
                 Text("Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP.")
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
             Section {
                 Button {
                     model.reportSkinEvent("Choose a skin ZIP or JSON.")
@@ -3926,7 +3940,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
                 if !model.skinStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.skinStatus)).garlicFont(.caption).foregroundStyle(.secondary)}
             } header:{settingsHeader("Skins")}
-            .listRowBackground(usesCustomSurfaces ? surface : nil)
+            .garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped)
         .listSectionSpacing(18)
         .modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
@@ -3993,7 +4007,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     .disabled(model.busy)
                 Text("Run socket and port diagnostics only when you are not transferring files.").garlicFont(.caption).foregroundStyle(.secondary)
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Networking")
 
     }
@@ -4005,7 +4019,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Toggle("Continue work in background",isOn:Binding(get:{model.backgroundWork},set:{model.setBackgroundWork($0)})).disabled(model.busy)
                 Text("iOS grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.").garlicFont(.caption).foregroundStyle(.secondary)
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Background Work")
 
     }
@@ -4025,7 +4039,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Save management") {
                 NavigationLink {DeleteSavesView(model:model)} label:{Label("Delete Saves",systemImage:"trash")}
             }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Files & Storage")
         .onChange(of:model.publishingFiles){_,publishing in
             if !publishing && requestedFilesUpdate {
@@ -4076,7 +4090,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Link("Third-party notices",destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/blob/main/THIRD_PARTY_NOTICES.md")!)
                     Link("GPL-3.0 license",destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/blob/main/LICENSE")!)
                 }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped)
          .modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
          .navigationTitle("Credits")
@@ -4119,7 +4133,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         settingsRow("Credits",symbol:"person.2")
                     }
                 }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Support the project")
     }
 
@@ -4157,7 +4171,7 @@ private struct AccountDraft: Identifiable {
                 }
                 NavigationLink("Find Account ID") { FindingAccountIDView() }
                 Text("The name is a local label. The exact hexadecimal ID is used for save operations, it is not automatically reversed.").garlicFont(.caption).foregroundStyle(.secondary)
-                }.listRowBackground(palette.card)
+                }.garlicCardRowBackground(palette.card,border:palette.border)
             }.garlicListBackground(palette.background)
             .navigationTitle(LocalizedStringKey(draft.id == nil ? "Add account" : "Edit account"))
             .navigationBarTitleDisplayMode(.inline)
@@ -4195,7 +4209,7 @@ private struct FindingAccountIDView: View {
                 Text("0123456789abcdef").font(.system(.body,design:.monospaced)).textSelection(.enabled)
                 Text("An Account ID is not your PSN username. Keep the exact value from the save. Missing or inconsistent metadata may prevent detection.").garlicFont(.caption)
             }
-            }.listRowBackground(palette.card)
+            }.garlicCardRowBackground(palette.card,border:palette.border)
         }.garlicListBackground(palette.background).navigationTitle("Finding your Account ID").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -4747,7 +4761,7 @@ private struct HandoffDraft: Identifiable {
             if !model.downloadedFiles.isEmpty && !model.downloading {
                 Section { Button("Open downloaded saves", action: onSaves) }
             }
-            }.listRowBackground(palette.card)
+            }.garlicCardRowBackground(palette.card,border:palette.border)
         }.garlicListBackground(palette.background)
     }
     private var connectionSection: some View {
