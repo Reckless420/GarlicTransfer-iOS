@@ -48,6 +48,7 @@ private enum TransferHost: Sendable {
 private enum ConnectFailure: Error { case refused, other(String), handshake(String) }
 private final class DownloadChannel: @unchecked Sendable {
     private let fd:Int32
+    private var closed=false
     private let keys:WorkerClient.DerivedKeys
     private let version:UInt16
     private var outgoing:UInt64=0
@@ -56,7 +57,12 @@ private final class DownloadChannel: @unchecked Sendable {
     private init(fd:Int32,keys:WorkerClient.DerivedKeys,version:UInt16) {
         self.fd=fd;self.keys=keys;self.version=version
     }
-    deinit {Darwin.close(fd)}
+    func close() {
+        guard !closed else{return}
+        closed=true
+        Darwin.close(fd)
+    }
+    deinit {close()}
     static func connectSocket(_ host:TransferHost,port:UInt16,local:UInt32) throws -> Int32 {
         let fd:Int32
         switch host {
@@ -423,6 +429,9 @@ enum NativeDownload {
                 await onDownloaded(files)
             }
         }
+        // Complete the data connection before asking the command channel to end Data Transfer.
+        // The user's finish intent is latched by the model; never replay the end command.
+        data.close()
         await report("Closing download session. Originals are stored on your iPhone.")
         if try await finish() {
             await report("Ending Data Transfer mode, PS5 will reboot.")

@@ -57,10 +57,10 @@ struct EBTListStyle:ViewModifier {
     let enabled:Bool
     var skinBackground:Color?=nil
     @ViewBuilder func body(content:Content)->some View {
-        if enabled {
-            content.scrollContentBackground(.hidden).background(EBTBackdrop().ignoresSafeArea())
-        } else if let skinBackground {
+        if let skinBackground {
             content.scrollContentBackground(.hidden).background(skinBackground.ignoresSafeArea())
+        } else if enabled {
+            content.scrollContentBackground(.hidden).background(EBTBackdrop().ignoresSafeArea())
         } else {content}
     }
 }

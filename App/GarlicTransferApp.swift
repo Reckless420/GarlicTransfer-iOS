@@ -207,10 +207,11 @@ struct Item: Codable, Identifiable {
         downloadPhase="receiving"
     }
     func endDownload(reboot:Bool) {
-        guard downloading,downloadPhase=="finish" || downloadPhase=="select" else {return}
+        guard downloading,finishDownload==nil,downloadPhase=="finish" || downloadPhase=="select" else {return}
         finishDownload=reboot
-        if downloadPhase=="select" {chosenEntries=[]}
+        chosenEntries=[]
         downloadPhase="closing"
+        downloadStatus=reboot ? "Ending Data Transfer mode, PS5 will reboot." : "Closing download session."
     }
     // Store only title IDs, not save names, owners or account information.
     // The console-specific cache lives alongside the existing metadata and
@@ -255,7 +256,9 @@ struct Item: Codable, Identifiable {
     }
     private func waitForSelection(_ entries:[ConsoleSaveEntry],profiles:[ConsoleDownloadProfile],host:String) async throws -> [UInt32] {
         rememberDestinationTitles(entries,profiles:profiles,host:host)
-        downloadEntries=entries;downloadProfiles=profiles;chosenEntries=nil;downloadPhase="select"
+        if finishDownload != nil {return []}
+        downloadEntries=entries;downloadProfiles=profiles;chosenEntries=nil
+        downloadPhase=entries.isEmpty ? "finish" : "select"
         let deadline=Date().addingTimeInterval(240)
         while Date()<deadline {
             try Task.checkCancellation()
@@ -703,7 +706,7 @@ struct Item: Codable, Identifiable {
                                let x=old.definition,y=skin.definition
                                return old.mascot==nil && x.brandLogo==nil && x.name==y.name &&
                                    x.version==y.version && x.mode==y.mode && x.background==y.background &&
-                                   x.card==y.card && x.accent==y.accent && x.mascot==y.mascot &&
+                                   x.card==y.card && x.accent==y.accent && x.button==y.button && x.mascot==y.mascot &&
                                    x.desktopLayout==y.desktopLayout && x.adjusted==y.adjusted
                            }) {
                             next.skins[index]=LocalSkin(id:next.skins[index].id,definition:skin.definition,mascot:skin.mascot)
@@ -727,7 +730,7 @@ struct Item: Codable, Identifiable {
         guard let skin=localSkins.skins.first(where:{$0.id==id}) else{return}
         var next=localSkins;next.selectedID=id
         do {
-            try next.persist();localSkins=next;resetCustomAccent()
+            try next.persist();localSkins=next;resetCustomPalette()
             setAppearanceMode(skin.scheme == .light ? .light : .dark)
             skinStatus=skin.definition.adjusted ? "Applied with contrast adjustments for readability." : "Applied "+skin.definition.name+"."
         } catch {skinStatus=error.localizedDescription}
@@ -744,6 +747,45 @@ struct Item: Codable, Identifiable {
         guard let value=UserDefaults.standard.object(forKey:"customAccentHex") as? Int,(0...0xffffff).contains(value) else{return nil}
         return value
     }()
+    @Published private(set) var customPalette:[String:Int] = {
+        let stored=UserDefaults.standard.dictionary(forKey:"customThemePalette") as? [String:Int] ?? [:]
+        return stored.filter{["button","background","card"].contains($0.key) && (0...0xffffff).contains($0.value)}
+    }()
+    func paletteColor(_ slot:String)->Color? {
+        customPalette[slot].map{LocalSkin.color(UInt32($0))}
+    }
+    func setPaletteColor(_ slot:String,_ color:Color) {
+        guard ["button","background","card"].contains(slot),let value=Self.colorHex(color) else{return}
+        customPalette[slot]=Int(value)
+        UserDefaults.standard.set(customPalette,forKey:"customThemePalette")
+    }
+    static func colorHex(_ color:Color,scheme:ColorScheme?=nil)->UInt32? {
+        var red:CGFloat=0,green:CGFloat=0,blue:CGFloat=0,alpha:CGFloat=0
+        let raw=UIColor(color)
+        let resolved=scheme.map{raw.resolvedColor(with:UITraitCollection(userInterfaceStyle:$0 == .light ? .light : .dark))} ?? raw
+        guard resolved.getRed(&red,green:&green,blue:&blue,alpha:&alpha) else{return nil}
+        func channel(_ value:CGFloat)->UInt32 {UInt32((min(1,max(0,value))*255).rounded())}
+        return (channel(red)<<16)|(channel(green)<<8)|channel(blue)
+    }
+    func resetCustomPalette() {
+        resetCustomAccent()
+        customPalette=[:]
+        UserDefaults.standard.removeObject(forKey:"customThemePalette")
+    }
+    func exportPalette(name:String,scheme:ColorScheme,background:Color,card:Color,accent:Color,button:Color)throws->URL {
+        guard let bg=Self.colorHex(background,scheme:scheme),let panel=Self.colorHex(card,scheme:scheme),
+              let ink=Self.colorHex(accent,scheme:scheme),let action=Self.colorHex(button,scheme:scheme) else {
+            throw WorkerError.invalid("Could not resolve theme colors.")
+        }
+        let mascot=activeSkin?.mascot
+        let manifest=try SkinDefinition.exportPalette(name:name,mode:scheme == .light ? "light" : "dark",background:bg,card:panel,accent:ink,button:action,mascot:mascot != nil)
+        var entries:[SaveOwner.HandoffEntry]=[.init(name:"skin.json",bytes:manifest)]
+        if let mascot {entries.append(.init(name:"mascot.png",bytes:mascot))}
+        let archive=try SaveOwner.storedZIP(entries,limit:2*1024*1024)
+        let file=try LocalSkins.inbox().appendingPathComponent("Theme-"+String(UUID().uuidString.prefix(8))+".zip")
+        try archive.write(to:file,options:.atomic)
+        return file
+    }
     var effectiveAccent:Color {
         guard let value=customAccentHex else{return activeSkin?.accent ?? theme.accent}
         return Color(red:Double((value>>16)&255)/255,green:Double((value>>8)&255)/255,blue:Double(value&255)/255)
@@ -774,7 +816,7 @@ struct Item: Codable, Identifiable {
         }
         theme=value
         UserDefaults.standard.set(value.rawValue,forKey:"mobileTheme")
-        resetCustomAccent()
+        resetCustomPalette()
         if value == .neon {setAppearanceMode(.dark)}
     }
     private func recordLog(_ category:String,_ message:String) {
@@ -1917,15 +1959,21 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         guard let skin=model.activeSkin,skin.scheme==colorScheme else{return nil}
         return skin
     }
+    private var buttonColor:Color {
+        model.paletteColor("button") ?? (model.activeSkin?.definition.button != nil ? model.activeSkin?.button : nil) ?? (usesEBT ? EBTColors(scheme:colorScheme).accent : model.activeSkin?.accent ?? model.theme.accent)
+    }
     private var surface:Color {
+        if let custom=model.paletteColor("card") {return custom}
         if usesEBT && colorScheme == .light {return EBTColors(scheme:colorScheme).panelTop}
         return matchingSkin?.card ?? model.theme.surface(for:colorScheme)
     }
     private var background:Color {
+        if let custom=model.paletteColor("background") {return custom}
         if usesEBT {return EBTColors(scheme:colorScheme).base}
         return matchingSkin?.background ?? model.theme.background(for:colorScheme)
     }
     private var usesCustomSurfaces:Bool {
+        if !model.customPalette.isEmpty {return true}
         if usesEBT {return colorScheme == .light}
         return model.activeSkin != nil || model.theme == .neon
     }
@@ -1942,7 +1990,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 settings.navigationDestination(for:SettingsPage.self){page in settingsDestination(page)}
             }.tabItem { Label("Settings",systemImage:"gearshape") }.badge(updates.updateAvailable ? 1 : 0).tag(MobileTab.settings)
         }
-        .tint(accent)
+        .tint(buttonColor)
         .onChange(of:tab){_,value in if value == .settings {Task{await model.refreshAccountStatus()}}}
         .environment(\.font,usesEBT ? Font.custom("Rajdhani-Regular",size:17,relativeTo:.body) : nil)
         .onChange(of:scenePhase,initial:true) { _, phase in
@@ -2063,7 +2111,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func panel<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment:.leading,spacing:12,content:content)
             .padding(16).frame(maxWidth:.infinity,alignment:.leading)
-            .modifier(EBTCardStyle(enabled:usesEBT,fallback:surface))
+            .modifier(EBTCardStyle(enabled:usesEBT && model.paletteColor("card")==nil,fallback:surface))
     }
     private var home: some View {
         ScrollView {
@@ -2165,7 +2213,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(16)
         }
-        .background { if usesEBT { EBTBackdrop().ignoresSafeArea() } else { background.ignoresSafeArea() } }
+        .background { if usesEBT && model.paletteColor("background")==nil { EBTBackdrop().ignoresSafeArea() } else { background.ignoresSafeArea() } }
         .toolbar(.hidden,for:.navigationBar)
 
     }
@@ -2176,7 +2224,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text(LocalizedStringKey(title)).font(.subheadline.bold()).foregroundStyle(.primary)
                 Text(LocalizedStringKey(detail)).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }.padding(.vertical,18).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:114)
-                .modifier(EBTCardStyle(enabled:usesEBT,fallback:surface,quickAction:true))
+                .modifier(EBTCardStyle(enabled:usesEBT && model.paletteColor("card")==nil,fallback:surface,quickAction:true))
         }.buttonStyle(.plain).disabled(!enabled)
     }
     private func choose(_ operation: GarlicCore.Operation) {
@@ -2765,6 +2813,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
     }
     @State private var pickingSkin=false
+    @State private var exportThemeName="My Theme"
+    @State private var showExportTheme=false
+    @State private var exportedTheme:URL?
+    @State private var themeExportError:String?
     private var appearanceSettings:some View {
         List {
             Section("Game artwork") {
@@ -2815,10 +2867,17 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 .listRowSeparator(.hidden)
             } header: {settingsHeader("Theme")}
             Section {
-                ColorPicker("Custom Theme Color",selection:Binding(get:{accent},set:{model.setCustomAccent($0)}),supportsOpacity:false)
-                if model.customAccentHex != nil {
-                    Button("Reset to theme color"){model.resetCustomAccent()}
+                ColorPicker("Theme accent",selection:Binding(get:{accent},set:{model.setCustomAccent($0)}),supportsOpacity:false)
+                ColorPicker("Button color",selection:Binding(get:{buttonColor},set:{model.setPaletteColor("button",$0)}),supportsOpacity:false)
+                ColorPicker("Background color",selection:Binding(get:{background},set:{model.setPaletteColor("background",$0)}),supportsOpacity:false)
+                ColorPicker("Card color",selection:Binding(get:{surface},set:{model.setPaletteColor("card",$0)}),supportsOpacity:false)
+                if model.customAccentHex != nil || !model.customPalette.isEmpty {
+                    Button("Reset theme colors"){model.resetCustomPalette();exportedTheme=nil}
                 }
+                Button {showExportTheme=true} label:{Label("Export Theme as Skin",systemImage:"square.and.arrow.up")}
+                if let exportedTheme {ShareLink(item:exportedTheme){Label("Share exported skin",systemImage:"square.and.arrow.up")}}
+            } header:{settingsHeader("Custom colors")} footer:{
+                Text("Export saves the current light or dark palette as an importable skin ZIP. Native desktop layouts are not exported.")
             }
             Section {
                 Button {
@@ -2854,6 +2913,18 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         .navigationTitle("Appearance")
         .onAppear {model.prepareSkinFolder()}
+        .alert("Export Theme as Skin",isPresented:$showExportTheme) {
+            TextField("Skin name",text:$exportThemeName)
+            Button("Export") {
+                do {
+                    exportedTheme=try model.exportPalette(name:exportThemeName,scheme:colorScheme,background:background,card:surface,accent:accent,button:buttonColor)
+                } catch {themeExportError=error.localizedDescription}
+            }
+            Button("Cancel",role:.cancel){}
+        }
+        .alert("Export failed",isPresented:Binding(get:{themeExportError != nil},set:{if !$0 {themeExportError=nil}})) {
+            Button("OK",role:.cancel){themeExportError=nil}
+        } message:{Text(themeExportError ?? "")}
         .sheet(isPresented:$pickingSkin) {
             SkinDocumentPicker(onPick:{url in
                 model.importSkinFile(url)
@@ -3191,7 +3262,7 @@ private struct HandoffDraft: Identifiable {
                         Button("Close") { dismiss() }.disabled(model.downloading)
                     }
                 }
-                .confirmationDialog("Finish Data Transfer and reboot PS5?", isPresented: $confirmReboot, titleVisibility: .visible) {
+                .alert("Finish Data Transfer and reboot PS5?", isPresented: $confirmReboot) {
                     Button("Reboot PS5", role: .destructive) { model.endDownload(reboot: true) }
                     Button("Cancel", role: .cancel) {}
                 } message: {
@@ -3246,7 +3317,7 @@ private struct HandoffDraft: Identifiable {
                 Button("Connect and browse saves", action: start).disabled(!model.canDownload)
                 Text("Keep the iPhone unlocked. The PS5 may prompt you to briefly press its power button. This preview does not upload or overwrite any console saves.").font(.caption)
             }
-            if model.downloading {
+            if model.downloading && model.downloadPhase != "closing" {
                 Button("Cancel session", role: .cancel) { confirmCancel = true }.buttonStyle(.borderless)
             }
         }
