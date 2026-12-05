@@ -3,24 +3,34 @@ import UIKit
 import ImageIO
 import GarlicCore
 
-private final class CoverNoRedirect:NSObject,URLSessionTaskDelegate,@unchecked Sendable {
+private final class CoverRedirectPolicy:NSObject,URLSessionTaskDelegate,@unchecked Sendable {
     func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping @Sendable (URLRequest?)->Void) {
-        completionHandler(nil)
+        // Only follow image-to-image HTTPS redirects within the trusted CDN.
+        // Never follow Store API redirects or send requests to another host.
+        guard let original=task.originalRequest?.url,
+              GameCoverIndex.trustedURL(original.absoluteString) != nil,
+              let destination=request.url,
+              GameCoverIndex.trustedURL(destination.absoluteString) != nil else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(request)
     }
 }
 private actor GameCoverCache {
     static let shared=GameCoverCache()
     private let titles=GameTitles.coverCatalogue
     // Do not reuse the old generic artwork cache.
-    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v3",isDirectory:true)
+    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v4",isDirectory:true)
     private var requests:[String:Task<Data?,Never>]=[:]
     private var retryAfter:[String:Date]=[:]
+    private static let imageByteLimit=12*1024*1024
     private let session:URLSession={
         let config=URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest=10;config.timeoutIntervalForResource=20
         config.httpCookieStorage=nil;config.urlCredentialStorage=nil
         config.urlCache=nil;config.httpShouldSetCookies=false;config.httpMaximumConnectionsPerHost=3
-        return URLSession(configuration:config,delegate:CoverNoRedirect(),delegateQueue:nil)
+        return URLSession(configuration:config,delegate:CoverRedirectPolicy(),delegateQueue:nil)
     }()
     func thumbnail(_ id:String) async ->Data? {
         guard let titleID=SaveGameGrouping.titleID(id),let title=titles[titleID] else{return nil}
@@ -52,7 +62,7 @@ private actor GameCoverCache {
             prune()
             retryAfter[key]=nil
         } else {
-            retryAfter[key]=Date().addingTimeInterval(60)
+            retryAfter[key]=Date().addingTimeInterval(15)
         }
         return bytes
     }
@@ -61,18 +71,20 @@ private actor GameCoverCache {
                 request.setValue("image/*",forHTTPHeaderField:"Accept")
                 let (stream,response)=try await client.bytes(for:request)
                 guard let http=response as? HTTPURLResponse,http.statusCode==200,
-                      http.mimeType?.hasPrefix("image/")==true,
-                      response.expectedContentLength<=2*1024*1024 else{return nil}
+                      let finalURL=http.url,GameCoverIndex.trustedURL(finalURL.absoluteString) != nil,
+                      response.expectedContentLength<=Int64(imageByteLimit) else{return nil}
+                // Some valid CDN images use a generic content type. The image
+                // decoder, rather than the server MIME header, validates bytes.
                 var bytes=Data()
                 for try await byte in stream {
-                    guard bytes.count<2*1024*1024 else{return nil}
+                    guard bytes.count<imageByteLimit else{return nil}
                     bytes.append(byte)
                 }
                 guard let source=CGImageSourceCreateWithData(bytes as CFData,nil),
                       let properties=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
                       let width=properties[kCGImagePropertyPixelWidth] as? Int,
                       let height=properties[kCGImagePropertyPixelHeight] as? Int,
-                      width>0,height>0,width<=4096,height<=4096,Double(width)/Double(height)<=1.15,
+                      width>0,height>0,width<=8192,height<=8192,width*height<=32*1024*1024,Double(width)/Double(height)<=1.15,
                       let image=CGImageSourceCreateThumbnailAtIndex(source,0,[
                         kCGImageSourceCreateThumbnailFromImageAlways:true,
                         kCGImageSourceThumbnailMaxPixelSize:192,
@@ -151,7 +163,7 @@ struct GameCoverThumbnail:View {
                     guard !Task.isCancelled else{return}
                     bytes=result
                     if result != nil || attempt==1 {break}
-                    try? await Task.sleep(for:.seconds(65))
+                    try? await Task.sleep(for:.seconds(16))
                     if Task.isCancelled {return}
                 }
             }
