@@ -1065,3 +1065,12 @@
 "The ELF listener accepts TCP connections, but the expected local worker has not responded. The GarlicSaves server worker is not a substitute for the bundled local helper." = "Le récepteur ELF accepte les connexions TCP, mais le worker local attendu n’a pas répondu. Le worker serveur GarlicSaves ne remplace pas le helper local intégré.";
 "Use theme accent for borders" = "Utiliser la couleur d’accent du thème pour les bordures";
 "Worker configuration is separate from transfer pairing. Run JB diagnostics to verify the live connection." = "La configuration du worker est distincte de l’appairage de transfert. Lancez le diagnostic JB pour vérifier la connexion active.";
+"Experimental helper v1.7.5" = "Assistant expérimental v1.7.5";
+"Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version." = "Désactiver cette option conserve l’assistant éprouvé. La modifier ne remplace pas un worker déjà en cours d’exécution. Arrêtez l’assistant actuel, puis redémarrez-le pour déployer la version sélectionnée.";
+"Switch to GarlicSaves?" = "Passer à GarlicSaves ?";
+"Switch and requeue interrupted saves" = "Changer et remettre les sauvegardes interrompues en file d’attente";
+"Interrupted local saves will return to the pending queue. Original files and completed results are kept. Nothing is uploaded until you manually start the queue with GarlicSaves." = "Les sauvegardes locales interrompues retourneront dans la file d’attente. Les fichiers originaux et les résultats terminés sont conservés. Rien ne sera envoyé tant que vous ne lancerez pas manuellement la file avec GarlicSaves.";
+"JB Tester" = "Testeur JB";
+"The queue could not be opened. Check Diagnostics before switching." = "Impossible d’ouvrir la file d’attente. Consultez Diagnostics avant de changer.";
+"Resolve active or interrupted jobs before changing the Oracle backend." = "Résolvez les tâches actives ou interrompues avant de changer le backend Oracle.";
+"Confirm restarting interrupted local saves before switching." = "Confirmez le redémarrage des sauvegardes locales interrompues avant de changer.";
