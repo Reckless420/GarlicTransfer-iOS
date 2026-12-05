@@ -15,6 +15,7 @@ This port is pending upstream review. Back up your saves before using Upload: tr
 - PS5 discovery on the local network, manual IP entry, console pairing and save browsing.
 - Download original encrypted PS5 saves, with game names, title IDs and user information.
 - Decrypt, encrypt and resign saves through authorized GarlicSaves workers.
+- Automatic batch decryption for eligible original PS5 saves on GarlicSaves: up to 8 saves from the same download batch per job, with a 128 MiB combined archive limit. Encryption and local worker processing remain individual jobs.
 - Saved PSN accounts, 16-character hexadecimal Account ID entry and byte-order display.
 - Multi-save upload selection and a searchable destination title picker.
 - Local save library grouped by game, ZIP import/export, editable decrypted workspaces in Files and confirmed individual or group deletion.
