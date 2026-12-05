@@ -80,12 +80,18 @@ struct EBTCardStyle:ViewModifier {
 struct EBTListStyle:ViewModifier {
     let enabled:Bool
     var skinBackground:Color?=nil
-    @ViewBuilder func body(content:Content)->some View {
-        if enabled {
-            content.scrollContentBackground(.hidden).background(EBTBackdrop().ignoresSafeArea())
-        } else if let skinBackground {
-            content.scrollContentBackground(.hidden).background(skinBackground.ignoresSafeArea())
-        } else {content}
+    func body(content:Content)->some View {
+        // Keep the list and its presented controls at the same structural
+        // identity when a custom color first replaces the system/EBT backdrop.
+        content
+            .scrollContentBackground(enabled || skinBackground != nil ? .hidden : .automatic)
+            .background {
+                if enabled {
+                    EBTBackdrop().ignoresSafeArea()
+                } else if let skinBackground {
+                    skinBackground.ignoresSafeArea()
+                }
+            }
     }
 }
 struct EBTBrand:View {
