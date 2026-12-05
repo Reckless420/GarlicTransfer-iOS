@@ -92,16 +92,16 @@ private struct TesterReportDocument:FileDocument {
                     LabeledContent("Device",value:FeedbackReport.hardwareModel)
                     LabeledContent("iOS",value:UIDevice.current.systemVersion)
                     LabeledContent("Build",value:AppBuild.display)
-                    Picker("Installation method",selection:$install){ForEach(["Unknown","Feather","SideStore","AltStore","Sideloadly","LiveContainer","Other"],id:\.self){Text($0)}}
-                    Picker("PS5 model",selection:$console){ForEach(["Unknown","Fat Digital","Fat Disc","Slim Digital","Slim Disc","Pro","Other"],id:\.self){Text($0)}}
-                    Picker("PS5 connection",selection:$connection){ForEach(["Unknown","Ethernet","Wi-Fi"],id:\.self){Text($0)}}
+                    Picker("Installation method",selection:$install){ForEach(["Unknown","Feather","SideStore","AltStore","Sideloadly","LiveContainer","Other"],id:\.self){Text(LocalizedStringKey($0))}}
+                    Picker("PS5 model",selection:$console){ForEach(["Unknown","Fat Digital","Fat Disc","Slim Digital","Slim Disc","Pro","Other"],id:\.self){Text(LocalizedStringKey($0))}}
+                    Picker("PS5 connection",selection:$connection){ForEach(["Unknown","Ethernet","Wi-Fi"],id:\.self){Text(LocalizedStringKey($0))}}
                     TextField("Jailbreak name (optional)",text:$jailbreak).autocorrectionDisabled()
                     TextField("Jailbreak version (optional)",text:$jbVersion).autocorrectionDisabled()
                     TextField("PS5 firmware (optional)",text:$reportedFirmware).keyboardType(.decimalPad)
                     LabeledContent("Payload port",value:String(loaderPort))
                 }
                 Section("Feature tests"){
-                    Button(running ? "Testing…" : "Run feature tests"){runFeatures()}.disabled(blocked)
+                    Button(LocalizedStringKey(running ? "Testing…" : "Run feature tests")){runFeatures()}.disabled(blocked)
                     if running {ProgressView();Button("Cancel tests",role:.cancel){checkTask?.cancel()}}
                     Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").font(.caption).foregroundStyle(.secondary)
                     ForEach(store.groups["Feature tests"] ?? []){DiagnosticCheckRow(check:$0)}

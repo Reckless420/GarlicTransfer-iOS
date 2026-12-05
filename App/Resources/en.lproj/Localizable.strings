@@ -37,7 +37,7 @@
 "Queued files" = "Queued files";
 "Import files" = "Import files";
 "Import local ZIPs" = "Import local ZIPs";
-"Import editable workspace folder" = "Import editable workspace folder";
+"Import editable workspace folder" = "Import editable save folder";
 "Export Decrypted Game ZIP" = "Export Decrypted Game ZIP";
 "Start / resume queue" = "Start / resume queue";
 "Pause" = "Pause";
@@ -306,7 +306,7 @@
 "Cancel download" = "Cancel download";
 "GarlicTransfer iOS GitHub" = "GarlicTransfer iOS GitHub";
 "Original GarlicTransfer project" = "Original GarlicTransfer project";
-"PS5 downloads, editable workspaces and experimental uploads. Keep original backups." = "PS5 downloads, editable workspaces and experimental uploads. Keep original backups.";
+"PS5 downloads, editable workspaces and experimental uploads. Keep original backups." = "PS5 downloads, editable saves and experimental uploads. Keep original backups.";
 "Finding your Account ID" = "Finding your Account ID";
 "Find your ID on PS5" = "Find your ID on PS5";
 "1. Connect to your paired PS5, then tap Download Saves." = "1. Connect to your paired PS5, then tap Download Saves.";
@@ -442,7 +442,7 @@
 "Select all" = "Select all";
 "Encrypt results" = "Encrypt results";
 "Resign results" = "Resign results";
-"Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." = "Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged.";
+"Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." = "Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged.";
 "Each selected result becomes a separate job. Existing files stay unchanged." = "Each selected result becomes a separate job. Existing files stay unchanged.";
 "%lld save" = "%lld save";
 "%lld saves" = "%lld saves";
@@ -513,7 +513,7 @@
 "Show all games" = "Show all games";
 "Matching game names are suggestions only. Verify the destination version." = "Matching game names are suggestions only. Verify the destination version.";
 "Choose a ZIP containing exactly one decrypted save." = "Choose a ZIP containing exactly one decrypted save.";
-"The decrypted save is missing its keystone or workspace metadata." = "The decrypted save is missing its keystone or workspace metadata.";
+"The decrypted save is missing its keystone or workspace metadata." = "The decrypted save is missing its keystone or save metadata.";
 "Workspace title metadata does not match param.sfo" = "Workspace title metadata does not match param.sfo";
 "Decrypted ZIP exceeds the supported size limit." = "Decrypted ZIP exceeds the supported size limit.";
 "Choose a 96- or 1024-byte keystone" = "Choose a 96- or 1024-byte keystone";
@@ -706,7 +706,7 @@
 "No compatible saves available" = "No compatible saves available";
 "Select batch" = "Select batch";
 "Deselect batch" = "Deselect batch";
-"Decrypted workspace" = "Decrypted workspace";
+"Decrypted workspace" = "Decrypted save";
 "Encrypted original" = "Encrypted original";
 "Encrypted result" = "Encrypted result";
 "Resigned result" = "Resigned result";
@@ -714,9 +714,9 @@
 "Encrypt saves" = "Encrypt saves";
 "Resign encrypted saves" = "Resign encrypted saves";
 "%lld of %lld selected" = "%lld of %lld selected";
-"Select decrypted workspaces to encrypt for the target account." = "Select decrypted workspaces to encrypt for the target account.";
+"Select decrypted workspaces to encrypt for the target account." = "Select decrypted saves to encrypt for the target account.";
 "Select encrypted originals or completed encrypted results to resign." = "Select encrypted originals or completed encrypted results to resign.";
-"Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged.";
+"Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged.";
 "Queue all from download (%lld)" = "Queue all from download (%lld)";
 "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP.";
 
@@ -953,3 +953,19 @@
 "PS5 downloads, editable saves and experimental uploads. Keep original backups." = "PS5 downloads, editable saves and experimental uploads. Keep original backups.";
 "Import editable save folder" = "Import editable save folder";
 "The decrypted save is missing its keystone or save metadata." = "The decrypted save is missing its keystone or save metadata.";
+"Publish stable release" = "Publish stable release";
+"Publish prerelease" = "Publish prerelease";
+"Build main, run tests and publish a stable release marked as latest if successful." = "Build main, run tests and publish a stable release marked as latest if successful.";
+"Build main, run tests and publish a public testing release if successful." = "Build main, run tests and publish a public testing release if successful.";
+"Open in LiveContainer" = "Open in LiveContainer";
+"Open in Feather" = "Open in Feather";
+"LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." = "LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified.";
+"Feather will receive a temporary IPA download link. Only install trusted builds." = "Feather will receive a temporary IPA download link. Only install trusted builds.";
+"Server key configured" = "Server key configured";
+"Edit account" = "Edit account";
+"Remove {0} save(s) from this device's queue? Original files and completed results are kept." = "Remove {0} save(s) from this device's queue? Original files and completed results are kept.";
+"A server job may already exist. This does not cancel it or recover its result." = "A server job may already exist. This does not cancel it or recover its result.";
+"Remove {0} downloaded original(s) and {1} result(s) or queue entries from GarlicTransfer." = "Remove {0} downloaded original(s) and {1} result(s) or queue entries from GarlicTransfer.";
+"Includes {0} additional linked result(s) or jobs." = "Includes {0} additional linked result(s) or jobs.";
+"Submitted GarlicSaves jobs are not cancelled on the server." = "Submitted GarlicSaves jobs are not cancelled on the server.";
+"Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone.";

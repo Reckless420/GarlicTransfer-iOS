@@ -147,7 +147,7 @@ import GarlicCore
                 VStack(alignment:.leading,spacing:16) {
                     if let s=store.snapshot {
                         HStack {
-                            Label(store.unavailable ? "Cached statistics" : "API statistics",systemImage:store.unavailable ? "clock" : "chart.bar.xaxis").foregroundStyle(accent)
+                            Label(LocalizedStringKey(store.unavailable ? "Cached statistics" : "API statistics"),systemImage:store.unavailable ? "clock" : "chart.bar.xaxis").foregroundStyle(accent)
                             Spacer()
                             Text(s.updatedAt,style:.relative)
                         }.font(.caption).foregroundStyle(.secondary)

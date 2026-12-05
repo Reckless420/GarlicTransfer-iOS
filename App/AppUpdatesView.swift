@@ -471,10 +471,10 @@ private enum UpdateTokenStore {
                     }
                 }.disabled(monitor.busy)
                 .confirmationDialog("Publish a public update?",isPresented:$confirmPublish,titleVisibility:.visible) {
-                    Button(releaseType == .stable ? "Publish stable release" : "Publish prerelease") {monitor.publish(releaseType)}
+                    Button(LocalizedStringKey(releaseType == .stable ? "Publish stable release" : "Publish prerelease")) {monitor.publish(releaseType)}
                     Button("Cancel",role:.cancel){}
                 } message:{
-                    Text(releaseType == .stable ? "Build main, run tests and publish a stable release marked as latest if successful." : "Build main, run tests and publish a public testing release if successful.")
+                    Text(LocalizedStringKey(releaseType == .stable ? "Build main, run tests and publish a stable release marked as latest if successful." : "Build main, run tests and publish a public testing release if successful."))
                 }
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).font(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
@@ -531,7 +531,7 @@ private enum UpdateTokenStore {
                         }
                     }.disabled(monitor.busy)
                     .confirmationDialog(useLiveContainer ? "Import in LiveContainer?" : "Download in Feather?",isPresented:$signerConfirmation,titleVisibility:.visible) {
-                        Button(useLiveContainer ? "Open in LiveContainer" : "Open in Feather") {
+                        Button(LocalizedStringKey(useLiveContainer ? "Open in LiveContainer" : "Open in Feather")) {
                             let live=useLiveContainer
                             monitor.openDirectSigner(latest,liveContainer:live){url in
                                 openURL(url){accepted in
@@ -541,13 +541,13 @@ private enum UpdateTokenStore {
                         }
                         Button("Cancel",role:.cancel){}
                     } message:{
-                        Text(useLiveContainer ? "LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary IPA download link. Only install trusted builds.")
+                        Text(LocalizedStringKey(useLiveContainer ? "LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." : "Feather will receive a temporary IPA download link. Only install trusted builds."))
                     }
                     if !monitor.signerMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.signerMessage)).font(.caption).foregroundStyle(.secondary)}
                     if let file=monitor.localIPA(for:latest) {
                         ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
                     }
-                    Link(destination:latest.page){Label(latest.isActionsArtifact ? "View build on GitHub" : "View release on GitHub",systemImage:"safari")}
+                    Link(destination:latest.page){Label(LocalizedStringKey(latest.isActionsArtifact ? "View build on GitHub" : "View release on GitHub"),systemImage:"safari")}
                 }
                 Button {
                     monitor.refreshPublishingAccess()
@@ -559,7 +559,7 @@ private enum UpdateTokenStore {
                     }
                 }.disabled(monitor.busy)
                 if let date=monitor.lastChecked {
-                    Text("Last checked: "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
+                    Text(localized("Last checked: ")+date.formatted(date:.abbreviated,time:.shortened)).font(.caption).foregroundStyle(.secondary)
                 }
                 if !monitor.message.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.message)).font(.caption).foregroundStyle(.secondary)}
             }

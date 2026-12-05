@@ -45,6 +45,8 @@ jobs:
             echo "::error::Unexpected private database, IPA, or credential file in source tree"
             exit 1
           fi
+      - name: Audit localization resources
+        run: python3 Scripts/AuditLocalization.py
       - name: Swift core tests
         run: swift test
       - name: Bundle pinned local PS5 helper

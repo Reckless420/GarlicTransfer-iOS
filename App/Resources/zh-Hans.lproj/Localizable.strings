@@ -37,7 +37,7 @@
 "Queued files" = "排队文件";
 "Import files" = "导入文件";
 "Import local ZIPs" = "导入本地 ZIP";
-"Import editable workspace folder" = "导入可编辑工作目录";
+"Import editable workspace folder" = "导入可编辑存档文件夹";
 "Export Decrypted Game ZIP" = "导出解密游戏 ZIP";
 "Start / resume queue" = "开始或继续队列";
 "Pause" = "暂停";
@@ -306,7 +306,7 @@
 "Cancel download" = "取消下载";
 "GarlicTransfer iOS GitHub" = "GarlicTransfer iOS GitHub 仓库";
 "Original GarlicTransfer project" = "GarlicTransfer 原始项目";
-"PS5 downloads, editable workspaces and experimental uploads. Keep original backups." = "支持 PS5 存档下载、可编辑工作区和实验性上传。请保留原始备份。";
+"PS5 downloads, editable workspaces and experimental uploads. Keep original backups." = "PS5 下载、可编辑存档和实验性上传。请保留原始备份。";
 "Finding your Account ID" = "查找账户 ID";
 "Find your ID on PS5" = "在 PS5 上查找账户 ID";
 "1. Connect to your paired PS5, then tap Download Saves." = "1. 连接已配对的 PS5，然后点击“下载存档”。";
@@ -442,7 +442,7 @@
 "Select all" = "全选";
 "Encrypt results" = "加密结果";
 "Resign results" = "重新签名结果";
-"Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." = "每个选中的存档都会从“文件”中的当前工作区重新构建。请将工作区保留在原始位置。现有私有备份不会改变。";
+"Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." = "每个选中的存档都会从“文件”中的当前文件夹重新构建。请保留其原始位置。现有私有备份不会改变。";
 "Each selected result becomes a separate job. Existing files stay unchanged." = "每个选中的结果都会成为独立任务。现有文件不会改变。";
 "%lld save" = "%lld 个存档";
 "%lld saves" = "%lld 个存档";
@@ -513,7 +513,7 @@
 "Show all games" = "显示所有游戏";
 "Matching game names are suggestions only. Verify the destination version." = "相同游戏名称仅供参考。请确认目标版本。";
 "Choose a ZIP containing exactly one decrypted save." = "请选择只包含一个已解密存档的 ZIP。";
-"The decrypted save is missing its keystone or workspace metadata." = "已解密存档缺少 keystone 或工作区元数据。";
+"The decrypted save is missing its keystone or workspace metadata." = "已解密存档缺少 keystone 或存档元数据。";
 "Workspace title metadata does not match param.sfo" = "工作区游戏元数据与 param.sfo 不匹配";
 "Decrypted ZIP exceeds the supported size limit." = "已解密 ZIP 超过支持的大小限制。";
 "Choose a 96- or 1024-byte keystone" = "请选择 96 或 1024 字节的 keystone";
@@ -706,7 +706,7 @@
 "No compatible saves available" = "没有可用的兼容存档";
 "Select batch" = "选择批次";
 "Deselect batch" = "取消选择批次";
-"Decrypted workspace" = "已解密工作区";
+"Decrypted workspace" = "已解密存档";
 "Encrypted original" = "加密原始存档";
 "Encrypted result" = "加密结果";
 "Resigned result" = "重签名结果";
@@ -714,9 +714,9 @@
 "Encrypt saves" = "加密存档";
 "Resign encrypted saves" = "重签名加密存档";
 "%lld of %lld selected" = "已选择 %lld / %lld";
-"Select decrypted workspaces to encrypt for the target account." = "选择要为目标账户加密的已解密工作区。";
+"Select decrypted workspaces to encrypt for the target account." = "选择要为目标账户加密的已解密存档。";
 "Select encrypted originals or completed encrypted results to resign." = "选择要重签名的加密原始存档或已完成的加密结果。";
-"Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "重签名加密镜像无需重建工作区。批量重签名可以合并兼容镜像。现有文件保持不变。";
+"Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "重签名加密存档无需重建。批量重签名可以合并兼容存档。现有文件保持不变。";
 "Queue all from download (%lld)" = "将本次下载全部加入队列（%lld）";
 "Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "主题强调色控制图标、链接和选中状态。按钮颜色控制操作按钮。卡片颜色控制面板和列表行。可将当前配色导出为皮肤 ZIP。";
 
@@ -953,3 +953,19 @@
 "PS5 downloads, editable saves and experimental uploads. Keep original backups." = "PS5 下载、可编辑存档和实验性上传。请保留原始备份。";
 "Import editable save folder" = "导入可编辑存档文件夹";
 "The decrypted save is missing its keystone or save metadata." = "已解密存档缺少 keystone 或存档元数据。";
+"Publish stable release" = "发布稳定版";
+"Publish prerelease" = "发布预发行版";
+"Build main, run tests and publish a stable release marked as latest if successful." = "构建 main、运行测试，成功后发布标记为最新的稳定版。";
+"Build main, run tests and publish a public testing release if successful." = "构建 main、运行测试，成功后发布公开测试版。";
+"Open in LiveContainer" = "在 LiveContainer 中打开";
+"Open in Feather" = "在 Feather 中打开";
+"LiveContainer will receive a temporary IPA download link. Preserve your guest app data when updating. LiveContainer runtime compatibility is unverified." = "LiveContainer 将收到临时 IPA 下载链接。更新时保留来宾应用数据。运行兼容性尚未验证。";
+"Feather will receive a temporary IPA download link. Only install trusted builds." = "Feather 将收到临时 IPA 下载链接。仅安装可信版本。";
+"Server key configured" = "服务器密钥已配置";
+"Edit account" = "编辑账户";
+"Remove {0} save(s) from this device's queue? Original files and completed results are kept." = "从此设备队列移除 {0} 个存档？原始文件和已完成结果将保留。";
+"A server job may already exist. This does not cancel it or recover its result." = "服务器可能已有任务。此操作不会取消任务或恢复结果。";
+"Remove {0} downloaded original(s) and {1} result(s) or queue entries from GarlicTransfer." = "从 GarlicTransfer 移除 {0} 个下载原始存档及 {1} 个结果或队列条目。";
+"Includes {0} additional linked result(s) or jobs." = "包含 {0} 个额外关联结果或任务。";
+"Submitted GarlicSaves jobs are not cancelled on the server." = "已提交的 GarlicSaves 任务不会在服务器上取消。";
+"Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "对应的 GarlicTransfer 文件副本也会删除。PS5 存档和单独导出的文件将保留。此操作无法撤销。";

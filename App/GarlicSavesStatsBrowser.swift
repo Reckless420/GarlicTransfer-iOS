@@ -40,7 +40,7 @@ struct GarlicSavesStatsBrowser:View {
                 ToolbarItem(placement:.primaryAction){
                     Menu {
                         Button {graphOnly.toggle()} label:{
-                            Label(graphOnly ? "Show full statistics" : "Show graph only",systemImage:graphOnly ? "list.bullet" : "chart.bar.xaxis")
+                            Label(LocalizedStringKey(graphOnly ? "Show full statistics" : "Show graph only"),systemImage:graphOnly ? "list.bullet" : "chart.bar.xaxis")
                         }
                         Button {reload+=1} label:{Label("Refresh",systemImage:"arrow.clockwise")}
                         Link(destination:url){Label("Open in browser",systemImage:"safari")}

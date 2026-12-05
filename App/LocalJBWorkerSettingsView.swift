@@ -83,7 +83,7 @@ import GarlicCore
                 ForEach(checks){check in
                     VStack(alignment:.leading,spacing:4){
                         Label("\(check.service) · TCP \(check.port)",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
-                        Text(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(model.localized(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail)).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if !checks.isEmpty || !detailedChecks.isEmpty {

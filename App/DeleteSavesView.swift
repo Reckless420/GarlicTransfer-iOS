@@ -97,7 +97,7 @@ import GarlicCore
             .navigationTitle("Delete Saves")
             .toolbar { selectionToolbar }
             .onChange(of:allIDs){_,ids in selected.formIntersection(ids)}
-            .confirmationDialog(confirmationTitle,isPresented:requestPresented,titleVisibility:.visible,presenting:request) { chosen in
+            .confirmationDialog(LocalizedStringKey(confirmationTitle),isPresented:requestPresented,titleVisibility:.visible,presenting:request) { chosen in
                 deletionActions(chosen)
             } message: { chosen in
                 Text(confirmationMessage(chosen))
@@ -116,7 +116,7 @@ import GarlicCore
         return category+model.deletionDescription(chosen.ids)
     }
     @ViewBuilder private func deletionActions(_ chosen:DeletionRequest)->some View {
-        Button(chosen.all || chosen.category != nil ? "Delete All Saves" : "Delete saves and linked results",role:.destructive) {
+        Button(LocalizedStringKey(chosen.all || chosen.category != nil ? "Delete All Saves" : "Delete saves and linked results"),role:.destructive) {
             request=nil
             Task {
                 await model.deleteLocalSaves(chosen.ids)
@@ -128,7 +128,7 @@ import GarlicCore
     }
     @ToolbarContentBuilder private var selectionToolbar:some ToolbarContent {
         ToolbarItem(placement:.topBarTrailing) {
-            Button(selecting ? "Done" : "Select") {
+            Button(LocalizedStringKey(selecting ? "Done" : "Select")) {
                 selecting.toggle()
                 if !selecting {finishDrag();selected=[]}
             }.disabled(!selecting && (allIDs.isEmpty || !model.canManageSaves))
@@ -185,7 +185,7 @@ import GarlicCore
     @ViewBuilder private var selectionActions:some View {
         Text("\(validSelection.count) selected").font(.subheadline.weight(.semibold))
         Text("Hold a selection circle and drag to select more saves.").font(.caption).foregroundStyle(.secondary)
-        Button(visibleIDs.isSubset(of:validSelection) ? "Deselect visible" : "Select all visible") {
+        Button(LocalizedStringKey(visibleIDs.isSubset(of:validSelection) ? "Deselect visible" : "Select all visible")) {
             if visibleIDs.isSubset(of:validSelection) {selected.subtract(visibleIDs)} else {selected.formUnion(visibleIDs)}
         }.disabled(visibleIDs.isEmpty || !model.canManageSaves)
         Button("Delete selected (\(validSelection.count))",role:.destructive) {
@@ -206,8 +206,8 @@ import GarlicCore
         let results=completed.filter{$0.operation==operation}
         let ids=resultIDs(operation)
         if !results.isEmpty || !ids.isEmpty {
-            Section(operation.rawValue.capitalized+" results") {
-                categoryDelete(ids,category:model.localized(operation.rawValue.capitalized)+" "+model.localized("results"))
+            Section(LocalizedStringKey(operation.rawValue.capitalized+" results")) {
+                categoryDelete(ids,category:model.localized(operation.rawValue.capitalized+" results"))
                 ForEach(results){item in
                     row(id:item.id,title:item.filename,detail:nil)
                 }
@@ -247,7 +247,7 @@ import GarlicCore
                 Button(role:.destructive){request=DeletionRequest(ids:[id],all:false)} label:{
                     Image(systemName:"trash").foregroundStyle(Color.red)
                 }.buttonStyle(.borderless).disabled(!model.canDeleteSave(id))
-                    .accessibilityLabel("Delete "+title)
+                    .accessibilityLabel(Text(model.localized("Delete")+" "+title))
             }
         }
         .id(id)

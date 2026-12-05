@@ -959,7 +959,7 @@ struct Item: Codable, Identifiable {
     func queueRemovalDescription(_ ids:Set<UUID>)->String {
         let selected=items.filter{ids.contains($0.id)}
         let warning=selected.contains{ $0.job != nil || $0.phase != "pending" }
-        return "Remove \(selected.count) save(s) from this device's queue? Original files and completed results are kept."+(warning ? " A server job may already exist. This does not cancel it or recover its result." : "")
+        return localized("Remove \(selected.count) save(s) from this device's queue? Original files and completed results are kept.")+(warning ? " "+localized("A server job may already exist. This does not cancel it or recover its result.") : "")
     }
     func removeQueueItems(_ ids:Set<UUID>) {
         guard !busy,queueAvailable,!ids.isEmpty else{return}
@@ -2059,12 +2059,12 @@ struct Item: Codable, Identifiable {
         let originals=downloadedFiles.filter{closure.contains($0.id)}
         let related=items.filter{closure.contains($0.id)}
         let linked=closure.subtracting(ids)
-        var message="Remove \(originals.count) downloaded original(s) and \(related.count) result(s) or queue entries from GarlicTransfer."
-        if !linked.isEmpty {message+=" Includes \(linked.count) additional linked result(s) or jobs."}
+        var message=localized("Remove \(originals.count) downloaded original(s) and \(related.count) result(s) or queue entries from GarlicTransfer.")
+        if !linked.isEmpty {message+=" "+localized("Includes \(linked.count) additional linked result(s) or jobs.")}
         if related.contains(where:{$0.phase != "done" && ($0.job != nil || $0.phase=="submitting")}) {
-            message+=" Submitted GarlicSaves jobs are not cancelled on the server."
+            message+=" "+localized("Submitted GarlicSaves jobs are not cancelled on the server.")
         }
-        return message+" Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone."
+        return message+" "+localized("Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone.")
     }
     func deleteLocalSave(_ id:UUID,original:Bool) {
         Task{await deleteLocalSaves([id])}
@@ -3087,7 +3087,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                                     else {Text(item.filename.components(separatedBy:" / ").first ?? item.filename).font(.headline)}
                                     if group.planned {Text("\(members.count) saves").font(.caption).foregroundStyle(.secondary)}
                                     else {Text("\(members.count) saves · 1 server job").font(.caption).foregroundStyle(.secondary)}
-                                    Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
+                                    Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
                                 }
                                 .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                                 .contextMenu {
@@ -3101,7 +3101,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         } else {
                             VStack(alignment:.leading,spacing:5) {
                                 Text(item.filename).lineLimit(2)
-                                Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
+                                Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
                                 queueRemoveButton(item)
                             }
                             .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
@@ -3113,7 +3113,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if model.operation == .decrypt && !model.downloadedFiles.isEmpty {
                 downloadedGameSection
             }
-            Section(model.operation == .decrypt ? "Decrypted results & Account IDs" : "Completed results") {
+            Section(LocalizedStringKey(model.operation == .decrypt ? "Decrypted results & Account IDs" : "Completed results")) {
                 if !model.items.contains(where:{$0.phase=="done" && $0.operation==model.operation}) { Text("No completed results for this operation yet.").foregroundStyle(.secondary) }
                 if !model.exportResults(model.operation).isEmpty {
                     ShareLink(items:model.exportResults(model.operation)) {Label("Export all results",systemImage:"square.and.arrow.up.on.square")}
@@ -3149,7 +3149,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private func queueBatchMenu(_ item:Item)->some View {
         let isBatch=model.remoteBatchMembers(item).count>1
         if model.canRetryFailedBatch(item) {
-            Button {retryQueueID=item.id} label:{Label(isBatch ? "Retry batch" : "Retry save",systemImage:"arrow.clockwise")}
+            Button {retryQueueID=item.id} label:{Label(LocalizedStringKey(isBatch ? "Retry batch" : "Retry save"),systemImage:"arrow.clockwise")}
         }
         if QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
             Link(destination:model.workerDashboard){Label("Check GarlicSaves dashboard",systemImage:"safari")}
@@ -3159,7 +3159,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         if model.canRemoveQueueItem(item) {
             Button(role:.destructive){queueRemovalIDs=model.queueRemovalGroup(item)} label:{
-                Label(isBatch ? "Delete batch" : "Remove from queue",systemImage:"trash")
+                Label(LocalizedStringKey(isBatch ? "Delete batch" : "Remove from queue"),systemImage:"trash")
             }
         }
     }
@@ -3206,7 +3206,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink("View full activity log") {ReportLogView(model:model)}
                 if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
             }
-            Section(progress.total == 0 && !model.currentBatch(model.operation).isEmpty ? "Last completed batch" : "Files") {
+            Section(LocalizedStringKey(progress.total == 0 && !model.currentBatch(model.operation).isEmpty ? "Last completed batch" : "Files")) {
                 if model.currentBatch(model.operation).isEmpty { Text("Import files from the Saves tab.").foregroundStyle(.secondary) }
                 queueClearButton
                 ForEach(model.currentBatch(model.operation)) { item in
@@ -3446,7 +3446,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Group {
             Section("GarlicSaves") {
-                Label(model.credentials == nil ? "Not authorized" : (model.credentials?.installation_id.isEmpty == true ? "Server key configured" : "Authorized"),systemImage:model.credentials == nil ? "exclamationmark.circle" : "checkmark.shield")
+                Label(LocalizedStringKey(model.credentials == nil ? "Not authorized" : (model.credentials?.installation_id.isEmpty == true ? "Server key configured" : "Authorized")),systemImage:model.credentials == nil ? "exclamationmark.circle" : "checkmark.shield")
                 if model.credentials == nil || model.credentials?.installation_id.isEmpty == true {
                     Button("Authorize this installation") { model.authorize() }.disabled(model.busy)
                 }
@@ -3822,7 +3822,7 @@ private struct AccountDraft: Identifiable {
                 Text("The name is a local label. The exact hexadecimal ID is used for save operations, it is not automatically reversed.").font(.caption).foregroundStyle(.secondary)
                 }.listRowBackground(palette.card)
             }.garlicListBackground(palette.background)
-            .navigationTitle(draft.id == nil ? "Add account" : "Edit account")
+            .navigationTitle(LocalizedStringKey(draft.id == nil ? "Add account" : "Edit account"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) { Button("Cancel") { dismiss() } }
@@ -4297,7 +4297,7 @@ private struct HandoffDraft: Identifiable {
         }.garlicListBackground(palette.background)
     }
     private var connectionSection: some View {
-        Section("PS5 download preview") {
+        Section("PS5 download") {
             Text(model.displayStatus(model.downloadStatus,privateMode:privacyMode)).textSelection(.enabled)
             if model.downloading && model.downloadPhase != "select" && model.downloadPhase != "finish" {
                 ProgressView()
@@ -4309,7 +4309,7 @@ private struct HandoffDraft: Identifiable {
                     Text("2").tag(UInt32(2))
                 }
                 Button("Connect and browse saves", action: start).tint(palette.button ?? Color.accentColor).disabled(!model.canDownload)
-                Text("Keep the iPhone unlocked. The PS5 may prompt you to briefly press its power button. This preview does not upload or overwrite any console saves.").font(.caption)
+                Text("Keep your device unlocked. The PS5 may ask you to briefly press its power button. Downloading does not overwrite console saves.").font(.caption)
             }
             if model.downloading && model.downloadPhase != "closing" {
                 Button("Cancel session", role: .cancel) { confirmCancel = true }.buttonStyle(.borderless)
