@@ -38,6 +38,8 @@ struct Item: Codable, Identifiable {
     var sourceResultID: UUID?
     var batchID: UUID?
     var targetTitleID: String?
+    // The leader's local UUID identifies all members of one accepted remote job.
+    var remoteBatchID: UUID?
 }
 @MainActor final class Model: ObservableObject {
     @Published var credentials = Keychain.load(origin:OnlineNetworkSettings.savedOrigin)
@@ -86,6 +88,12 @@ struct Item: Codable, Identifiable {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
     }
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
+    @Published private(set) var experimentalBatchDecrypt=UserDefaults.standard.bool(forKey:"experimentalBatchDecrypt")
+    func setExperimentalBatchDecrypt(_ enabled:Bool) {
+        guard !busy else{return}
+        experimentalBatchDecrypt=enabled
+        UserDefaults.standard.set(enabled,forKey:"experimentalBatchDecrypt")
+    }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
     var canSwitchBackend:Bool {!busy && !searching && queueAvailable && !items.contains{ $0.phase != "done" && ($0.job != nil || $0.phase != "pending") }}
@@ -584,7 +592,8 @@ struct Item: Codable, Identifiable {
         return status
     }
     private func reportQueueItem(_ id:UUID,_ message:String) {
-        if queueMessages[id] != message {queueMessages[id]=message}
+        let ids=items.first(where:{$0.id==id}).map{queueRemovalGroup($0)} ?? [id]
+        for member in ids where queueMessages[member] != message {queueMessages[member]=message}
     }
     private let workLease=WorkExecutionLease()
     private var resumeAfterBackground:GarlicCore.Operation?
@@ -885,24 +894,39 @@ struct Item: Codable, Identifiable {
     func pendingQueue(_ op:GarlicCore.Operation)->[Item] {
         currentBatch(op).filter{$0.phase != "done"}
     }
+    func remoteBatchMembers(_ item:Item)->[Item] {
+        guard let leader=item.remoteBatchID else{return [item]}
+        return items.filter{$0.remoteBatchID==leader}
+    }
+    func queueRemovalGroup(_ item:Item)->Set<UUID> {Set(remoteBatchMembers(item).map(\.id))}
+    func visibleQueueJobs(_ op:GarlicCore.Operation)->[Item] {
+        pendingQueue(op).filter{$0.remoteBatchID==nil || $0.remoteBatchID==$0.id}
+    }
     func canRemoveQueueItem(_ item:Item)->Bool {
-        !busy && queueAvailable && QueueRecovery.canRemoveLocally(phase:item.phase,hasOutput:item.output != nil,hasDependents:!linkedSaveIDs(item.id).isEmpty)
+        !busy && queueAvailable && remoteBatchMembers(item).allSatisfy {
+            QueueRecovery.canRemoveLocally(phase:$0.phase,hasOutput:$0.output != nil,hasDependents:!linkedSaveIDs($0.id).isEmpty)
+        }
     }
     func removableQueueIDs(_ op:GarlicCore.Operation)->Set<UUID> {
         Set(pendingQueue(op).filter{canRemoveQueueItem($0) && $0.phase=="pending" && $0.job==nil}.map(\.id))
     }
     func canRetryUnconfirmed(_ item:Item)->Bool {
-        !busy && queueAvailable && item.output==nil && QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil)
+        !busy && queueAvailable && remoteBatchMembers(item).allSatisfy {
+            $0.output==nil && QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)
+        }
     }
     func retryUnconfirmed(_ id:UUID) {
         guard let i=items.firstIndex(where:{$0.id==id}),canRetryUnconfirmed(items[i]) else{return}
-        let old=items[i]
-        items[i].phase="pending"
+        let old=items
+        let ids=queueRemovalGroup(items[i])
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].phase="pending";items[index].remoteBatchID=nil
+        }
         do {
             try persist()
             status="Submission reset. Tap Start / resume queue."
             recordLog("Queue","User confirmed retry of an unconfirmed submission. Original file retained; remote acceptance was not verified.")
-        } catch {items[i]=old;status="Recovery failed: "+error.localizedDescription}
+        } catch {items=old;status="Recovery failed: "+error.localizedDescription}
     }
     func queueRemovalDescription(_ ids:Set<UUID>)->String {
         let selected=items.filter{ids.contains($0.id)}
@@ -912,7 +936,7 @@ struct Item: Codable, Identifiable {
     func removeQueueItems(_ ids:Set<UUID>) {
         guard !busy,queueAvailable,!ids.isEmpty else{return}
         let removed=items.filter{ids.contains($0.id)}
-        guard removed.count==ids.count,removed.allSatisfy({canRemoveQueueItem($0)}) else {
+        guard removed.count==ids.count,removed.allSatisfy({canRemoveQueueItem($0) && queueRemovalGroup($0).isSubset(of:ids)}) else {
             status="Cannot remove the selected queue items while work is active or if they have linked results."
             return
         }
@@ -1458,6 +1482,20 @@ struct Item: Codable, Identifiable {
         try await Task.sleep(for:.seconds(seconds))
         try Task.checkCancellation()
     }
+    private func batchDecryptIDs(_ item:Item)->[UUID] {
+        guard experimentalBatchDecrypt,usesOfficialLoadPolicy,item.operation == .decrypt else{return [item.id]}
+        let originals=Dictionary(downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let candidates=pendingQueue(.decrypt).compactMap { entry -> BatchDecryptPolicy.Input? in
+            guard entry.phase=="pending",entry.job==nil,entry.remoteBatchID==nil,
+                  let source=entry.sourceResultID,let original=originals[source],
+                  let size=try? directory.appendingPathComponent(entry.localPath).resourceValues(forKeys:[.fileSizeKey]).fileSize,
+                  size==Int(exactly:original.size) else{return nil}
+            // Keep accounts and game versions separate; use the original image name.
+            let group=original.title+"|"+original.owner
+            return .init(id:entry.id,group:group,name:original.name,size:size)
+        }
+        return BatchDecryptPolicy.select(candidates,starting:item.id)
+    }
     private func submitQueueItem(_ id:UUID,key:String)async throws->Job {
         guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Queue item unavailable.")}
         if let job=items[i].job {return job}
@@ -1465,31 +1503,60 @@ struct Item: Codable, Identifiable {
         try await waitForSubmissionWindow()
         try Task.checkCancellation()
         let item=items[i]
-        let file=directory.appendingPathComponent(item.localPath)
+        let ids=Set(batchDecryptIDs(item))
+        let members=items.filter{ids.contains($0.id)}
+        var file=directory.appendingPathComponent(item.localPath)
+        var bundle:URL?
+        defer{if let bundle {try? FileManager.default.removeItem(at:bundle)}}
+        if members.count>1 {
+            let staged=file.deletingLastPathComponent().appendingPathComponent(".batch-"+UUID().uuidString+".zip")
+            let entries=members.map {member in
+                let url=directory.appendingPathComponent(member.localPath)
+                return (name:url.lastPathComponent,url:url)
+            }
+            // A stored ZIP preserves each original image name. The public API
+            // extracts it before the PS5 worker receives the images.
+            let work=Task.detached(priority:.utility){try DiskSaveIO.storedZIP(entries,to:staged,limit:BatchDecryptPolicy.maxBytes)}
+            try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+            bundle=staged;file=staged
+        }
         let size=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard size>0,size<=saveInputLimit else{throw WorkerError.invalid("Input exceeds the selected worker size limit.")}
-        // Write submission intent before POST; never repeat an unknown POST.
-        items[i].phase="submitting"
-        do {try persist()} catch {items[i]=item;throw error}
-        reportQueueItem(id,"Submitting…")
+        try Task.checkCancellation()
+        // Commit ALL members before the POST. A lost response cannot cause
+        // the remaining members to be silently submitted again.
+        let before=items
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].phase="submitting"
+            items[index].remoteBatchID=members.count>1 ? id : nil
+        }
+        do {try persist()} catch {items=before;throw error}
+        reportQueueItem(id,members.count>1 ? "Submitting batch of \(members.count) saves…" : "Submitting…")
+        func resetSubmission()throws {
+            for index in items.indices where ids.contains(items[index].id) {
+                items[index].phase="pending";items[index].remoteBatchID=nil
+            }
+            try persist()
+        }
         do {
             let job=try await api.submit(operation:item.operation,account:item.account,file:file,key:key)
-            items[i].job=job;items[i].phase="known"
+            for index in items.indices where ids.contains(items[index].id) {
+                items[index].job=job;items[index].phase="known"
+            }
             try persist()
             reportQueueItem(id,"Accepted")
+            if members.count>1 {recordLog("Queue","Accepted one decrypt job for \(members.count) saves.")}
             return job
         } catch let error as WorkerSubmissionRateLimit {
             submissionRetryDate=Date().addingTimeInterval(error.retryAfter)
-            items[i].phase="pending"
-            try persist()
+            try resetSubmission()
             reportQueueItem(id,"Waiting for rate limit")
             throw error
         } catch let error as WorkerError {
             if case .http(let code,_) = error,[400,401,403,413,415,422].contains(code) {
-                items[i].phase="pending";try persist()
+                try resetSubmission()
             } else if case .invalid = error {
-                // submit() only emits invalid before creating a job.
-                items[i].phase="pending";try persist()
+                try resetSubmission()
             }
             throw error
         }
@@ -1506,11 +1573,81 @@ struct Item: Codable, Identifiable {
     private func completeQueueFile(_ id:UUID,staged:URL,op:GarlicCore.Operation,total:Int)async throws {
         try Task.checkCancellation()
         guard let item=items.first(where:{$0.id==id}),item.job != nil else{throw WorkerError.invalid("Accepted job unavailable.")}
+        if item.remoteBatchID==id {
+            try await completeDecryptBatch(item,staged:staged,total:total)
+            return
+        }
         let outputURL=directory.appendingPathComponent("\(id.uuidString)/result-\(item.operation.rawValue).zip")
         let fm=FileManager.default
         if fm.fileExists(atPath:outputURL.path) {try fm.removeItem(at:outputURL)}
         try fm.moveItem(at:staged,to:outputURL)
         try await finalizeQueueItem(id,op:op,total:total)
+    }
+    private func completeDecryptBatch(_ leader:Item,staged:URL,total:Int)async throws {
+        let members=remoteBatchMembers(leader)
+        guard members.count>1,members.allSatisfy({$0.operation == .decrypt && $0.phase=="known"}) else{throw WorkerError.invalid("Invalid accepted decrypt batch.")}
+        let originals=Dictionary(downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let expected=try members.map {item -> (id:UUID,name:String,title:String,output:URL) in
+            guard let source=item.sourceResultID,let original=originals[source] else{throw WorkerError.invalid("Batch original unavailable.")}
+            return (item.id,original.name,original.title,directory.appendingPathComponent(item.id.uuidString+"/result-decrypt.zip"))
+        }
+        let folder=saveIOStagingRoot.appendingPathComponent("split-"+UUID().uuidString,isDirectory:true)
+        let fm=FileManager.default
+        try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer{try? fm.removeItem(at:folder)}
+        let work=Task.detached(priority:.utility){() throws -> [UUID:String] in
+            let extracted=folder.appendingPathComponent("extracted",isDirectory:true)
+            try FileManager.default.createDirectory(at:extracted,withIntermediateDirectories:true)
+            try SaveOwner.extractArchive(at:staged,to:extracted)
+            let roots=try SaveWorkspace.roots(extracted)
+            // The worker writes each mounted save into its original basename.
+            // Refuse missing, duplicate, extra or nested save roots.
+            guard roots.allSatisfy({$0.deletingLastPathComponent().standardizedFileURL.path==extracted.standardizedFileURL.path}) else{throw WorkerError.invalid("Unexpected nested batch result. Accepted job retained.")}
+            try BatchDecryptPolicy.validateReturnedNames(expected:expected.map(\.name),actual:roots.map(\.lastPathComponent))
+            var owners:[UUID:String]=[:]
+            for entry in expected {
+                try Task.checkCancellation()
+                let root=extracted.appendingPathComponent(entry.name,isDirectory:true)
+                let sfo=root.appendingPathComponent("sce_sys/param.sfo")
+                let length=try sfo.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                guard length>0,length<=32768 else{throw WorkerError.invalid("Invalid batch save metadata.")}
+                let bytes=try Data(contentsOf:sfo)
+                let (_,title)=try SaveOwner.patchRegionSFO(bytes,target:"PPSA00000")
+                guard title==entry.title else{throw WorkerError.invalid("Batch save title does not match its original.")}
+                let owner=try SaveOwner.fromSFO(bytes)
+                let output=folder.appendingPathComponent(entry.id.uuidString+".zip")
+                try SaveWorkspace.archive(root,to:output,limit:WorkerClient.maxRemoteInput)
+                owners[entry.id]=owner
+            }
+            return owners
+        }
+        let owners=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+        try Task.checkCancellation()
+        // Keep the combined job recoverable until every individual archive is
+        // safely written and the queue checkpoint commits the entire batch.
+        for entry in expected {
+            let output=folder.appendingPathComponent(entry.id.uuidString+".zip")
+            if fm.fileExists(atPath:entry.output.path) {try fm.removeItem(at:entry.output)}
+            try fm.moveItem(at:output,to:entry.output)
+        }
+        let previous=items
+        let ids=Set(members.map(\.id))
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].phase="done"
+            items[index].output=items[index].id.uuidString+"/result-decrypt.zip"
+            items[index].ownerID=owners[items[index].id]
+            items[index].ownerChecked=true;items[index].ownerError=nil
+            items[index].remoteBatchID=nil
+        }
+        do {try persist()} catch {items=previous;throw error}
+        for member in members {reportQueueItem(member.id,"Completed")}
+        let done=currentBatch(.decrypt).filter{$0.phase=="done"}.count
+        workLease.progress(done:done,total:total,subtitle:"Decrypt queue")
+        status="Decrypt: \(done) of \(total) completed"
+        if UIApplication.shared.isProtectedDataAvailable {
+            for item in items.filter({ids.contains($0.id)}) {await publishResult(item)}
+        }
+        recordLog("Queue","Verified and separated \(members.count) results from one decrypt job.")
     }
     private func finalizeQueueItem(_ id:UUID,op:GarlicCore.Operation,total:Int)async throws {
         guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Accepted job unavailable.")}
@@ -1629,7 +1766,7 @@ struct Item: Codable, Identifiable {
                     // Refill each available slot, without waiting for its peer.
                     // Existing job IDs always take precedence over new POSTs.
                     while terminalError==nil {
-                        let pending=currentBatch(op).filter{$0.phase != "done"}
+                        let pending=visibleQueueJobs(op)
                         let known=pending.filter{$0.job != nil && $0.phase != "failed"}
                         let blocked=pending.contains{QueueRecovery.blocksNewSubmissions(phase:$0.phase,hasJob:$0.job != nil) && $0.id != submitting}
                         guard let id=QueueWindow.next(known:known.map(\.id),pending:pending.filter{$0.phase=="pending" && $0.job==nil}.map(\.id),active:active,submitting:submitting,limit:min(adaptivePolicy.limit,processingMode.jobLimit),allowNew:!blocked) else{break}
@@ -1697,7 +1834,8 @@ struct Item: Codable, Identifiable {
         SaveDependencyGraph.descendants(of:id,links:saveLinks)
     }
     var deletableSaveIDs:Set<UUID> {
-        Set(downloadedFiles.map(\.id)).union(items.filter{$0.phase=="done"}.map(\.id))
+        let unresolved=Set(items.filter{$0.remoteBatchID != nil && $0.phase != "done"}.compactMap(\.sourceResultID))
+        return Set(downloadedFiles.map(\.id)).subtracting(unresolved).union(items.filter{$0.phase=="done"}.map(\.id))
     }
     var canManageSaves:Bool {!busy && !publishingFiles && queueAvailable}
     func canDeleteSave(_ id:UUID)->Bool {
@@ -2453,11 +2591,27 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if !model.pendingQueue(model.operation).isEmpty {
                 Section("Queued files") {
                     queueClearButton
-                    ForEach(model.pendingQueue(model.operation)) {item in
-                        VStack(alignment:.leading,spacing:5) {
-                            Text(item.filename).lineLimit(2)
-                            Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
-                            queueRemoveButton(item)
+                    ForEach(model.visibleQueueJobs(model.operation)) {item in
+                        let members=model.remoteBatchMembers(item)
+                        if members.count>1 {
+                            DisclosureGroup {
+                                ForEach(members){member in
+                                    Text(member.filename).font(.subheadline).lineLimit(2)
+                                }
+                                queueRemoveButton(item)
+                            } label:{
+                                VStack(alignment:.leading,spacing:5) {
+                                    Text(item.filename.components(separatedBy:" / ").first ?? item.filename).font(.headline)
+                                    Text("\(members.count) saves · 1 server job").font(.caption).foregroundStyle(.secondary)
+                                    Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        } else {
+                            VStack(alignment:.leading,spacing:5) {
+                                Text(item.filename).lineLimit(2)
+                                Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).font(.caption).foregroundStyle(.secondary)
+                                queueRemoveButton(item)
+                            }
                         }
                     }
                 }
@@ -2513,7 +2667,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text("Tap Start / resume queue to recover the accepted job.").font(.caption).foregroundStyle(.secondary)
             }
             if model.canRemoveQueueItem(item) {
-                Button(role:.destructive){queueRemovalIDs=[item.id]} label:{
+                Button(role:.destructive){queueRemovalIDs=model.queueRemovalGroup(item)} label:{
                     Label("Remove from queue",systemImage:"minus.circle")
                 }.buttonStyle(.borderless)
             }

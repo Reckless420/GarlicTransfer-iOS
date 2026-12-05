@@ -158,6 +158,11 @@ struct ReportLine: Codable, Identifiable {
                     Text("The live API test reads the authorized account only. The preview does not change your real account or queue speed.")
                 }
             }
+            Section("Batch decryption") {
+                Toggle("Batch decryption (Experimental)",isOn:Binding(get:{model.experimentalBatchDecrypt},set:{model.setExperimentalBatchDecrypt($0)}))
+                    .disabled(model.busy || model.useLocalWorker)
+                Text("Combine up to 8 downloaded saves from the same game and console user into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate.").font(.caption).foregroundStyle(.secondary)
+            }
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {
                     ForEach(QueueProcessingMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
