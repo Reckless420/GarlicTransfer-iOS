@@ -643,3 +643,9 @@
 "Retired notice" = "Aviso retirado";
 "Save swap" = "Intercambio de partidas";
 "Quick Codes" = "Códigos rápidos";
+
+"Server busy · Standard required" = "Servidor ocupado · Modo estándar obligatorio";
+"Server load unavailable · Standard required" = "Carga del servidor no disponible · Modo estándar obligatorio";
+"Fast mode returns automatically when server load is normal. Verified priority accounts are exempt." = "El modo rápido vuelve automáticamente cuando la carga del servidor es normal. Las cuentas con prioridad verificada están exentas.";
+"Server busy or load unavailable, Standard mode required." = "Servidor ocupado o carga no disponible. Se requiere el modo estándar.";
+"Server load normal, preferred processing mode restored." = "Carga normal del servidor. Modo preferido restaurado.";

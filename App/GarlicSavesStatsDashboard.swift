@@ -2,10 +2,16 @@ import SwiftUI
 import Charts
 import GarlicCore
 
-@MainActor private final class GarlicStatsStore:ObservableObject {
+@MainActor final class GarlicStatsStore:ObservableObject {
     static let shared=GarlicStatsStore()
     private static let cacheKey="garlic.stats.api.snapshot.v2"
     private static let attemptKey="garlic.stats.api.lastAttempt.v2"
+    private static let congestionKey="garlic.stats.congested.v1"
+    @Published private(set) var congested=UserDefaults.standard.bool(forKey:GarlicStatsStore.congestionKey)
+    func loadAvailable(at now:Date=Date())->Bool {
+        guard !loading,!unavailable,let snapshot else{return false}
+        return ServerLoadPolicy.fresh(timestamp:snapshot.updatedAt,now:now)
+    }
     private let url=URL(string:"https://garlicsaves.com/api/v1/stats")!
     @Published private(set) var snapshot:GarlicStatsSnapshot?
     @Published private(set) var loading=false
@@ -16,6 +22,9 @@ import GarlicCore
             snapshot=try? GarlicStatsSnapshot.parse(data)
         }
         lastAttempt=UserDefaults.standard.object(forKey:Self.attemptKey) as? Date
+        if let snapshot,ServerLoadPolicy.fresh(timestamp:snapshot.updatedAt,now:Date()) {
+            congested=ServerLoadPolicy.congested(queued:snapshot.queued,workers:snapshot.workersOnline,previouslyCongested:congested)
+        }
     }
     func refreshAllowed(at now:Date)->Bool {
         guard !loading else{return false}
@@ -49,6 +58,10 @@ import GarlicCore
             let result=try await Task.detached(priority:.utility){try GarlicStatsSnapshot.parse(data)}.value
             try Task.checkCancellation()
             snapshot=result
+            if ServerLoadPolicy.fresh(timestamp:result.updatedAt,now:Date()) {
+                congested=ServerLoadPolicy.congested(queued:result.queued,workers:result.workersOnline,previouslyCongested:congested)
+                UserDefaults.standard.set(congested,forKey:Self.congestionKey)
+            }
             if let encoded=try? JSONEncoder().encode(result){UserDefaults.standard.set(encoded,forKey:Self.cacheKey)}
         } catch is CancellationError {} catch {unavailable=true}
     }

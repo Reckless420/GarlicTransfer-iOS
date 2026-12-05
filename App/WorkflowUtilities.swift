@@ -99,12 +99,10 @@ struct ReportLine: Codable, Identifiable {
     }
 }
 @MainActor struct ExperimentalView:View {
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @ObservedObject var updates:UpdateMonitor
-    let statsAccent:Color
-    let statsSurface:Color
-    let statsBackground:Color
     @State private var confirmCache=false
     @State private var confirmMetadataReset=false
     var body:some View {
@@ -119,11 +117,6 @@ struct ReportLine: Codable, Identifiable {
                             Text("Open")
                         }.foregroundStyle(.green).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
-                    NavigationLink {
-                        GarlicStatsTemplatePreview(updates:updates,accent:statsAccent,surface:statsSurface,background:statsBackground)
-                    } label:{
-                        Label("Preview stats dashboard",systemImage:"chart.bar.xaxis")
-                    }
                     Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
                     if updates.supporterPreviewEnabled {
                         Picker("Preview plan",selection:$updates.supporterPreviewPlan) {
@@ -168,7 +161,12 @@ struct ReportLine: Codable, Identifiable {
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {
                     ForEach(QueueProcessingMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
-                }.pickerStyle(.segmented).disabled(model.busy)
+                }.pickerStyle(.segmented).disabled(model.busy || model.congestionLocksFast || model.useLocalWorker)
+                if model.congestionLocksFast {
+                    Label(LocalizedStringKey(model.loadAvailable ? "Server busy · Standard required" : "Server load unavailable · Standard required"),systemImage:"lock.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                    Text("Fast mode returns automatically when server load is normal. Verified priority accounts are exempt.").font(.caption).foregroundStyle(.secondary)
+                }
                 if model.manualProcessingMode != nil {
                     Button("Use account default"){model.resetProcessingMode()}.disabled(model.busy)
                 }
@@ -195,6 +193,14 @@ struct ReportLine: Codable, Identifiable {
                 Text("Automatically remove activity logs older than three hours, or keep them until manually cleared. Upload History and saves are unaffected.").font(.caption).foregroundStyle(.secondary)
             }
         }.navigationTitle("Experimental")
+        .task(id:scenePhase) {
+            guard scenePhase == .active else{return}
+            while !Task.isCancelled {
+                await model.refreshAccountStatus()
+                await model.refreshProcessingLoad()
+                do {try await Task.sleep(for:.seconds(300))} catch {return}
+            }
+        }
         .confirmationDialog("Clear local cache?",isPresented:$confirmCache,titleVisibility:.visible) {
             Button("Clear Cache",role:.destructive){model.clearLocalCache()}
             Button("Cancel",role:.cancel){}

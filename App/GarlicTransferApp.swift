@@ -528,12 +528,28 @@ struct Item: Codable, Identifiable {
     @Published private(set) var manualProcessingMode=QueueProcessingMode(rawValue:UserDefaults.standard.string(forKey:"queueProcessingMode") ?? "")
     var hasVerifiedPriority:Bool {garlicSavesAccount?.activePriority() ?? false}
     var accountDefaultProcessingMode:QueueProcessingMode { .accountDefault(priority:hasVerifiedPriority) }
+    @Published private(set) var loadCongested=false
+    @Published private(set) var loadAvailable=false
+    private var usesOfficialLoadPolicy:Bool {!useLocalWorker && workerOrigin==OnlineNetworkSettings.defaultOrigin}
+    var congestionLocksFast:Bool {
+        guard usesOfficialLoadPolicy else{return false}
+        let store=GarlicStatsStore.shared
+        return !ServerLoadPolicy.allowsFast(priority:hasVerifiedPriority,congested:store.congested,statsAvailable:store.loadAvailable())
+    }
     var processingMode:QueueProcessingMode {
-        .preferred(priority:hasVerifiedPriority,manual:manualProcessingMode)
+        if congestionLocksFast || useLocalWorker {return .standard}
+        return .preferred(priority:hasVerifiedPriority,manual:manualProcessingMode)
+    }
+    func refreshProcessingLoad()async {
+        guard usesOfficialLoadPolicy else{return}
+        let store=GarlicStatsStore.shared
+        await store.refresh()
+        loadCongested=store.congested
+        loadAvailable=store.loadAvailable()
     }
     @Published private(set) var queueMessages:[UUID:String]=[:]
     func setProcessingMode(_ mode:QueueProcessingMode) {
-        guard !busy else{return}
+        guard !busy,!congestionLocksFast,!useLocalWorker else{return}
         manualProcessingMode=mode
         UserDefaults.standard.set(mode.rawValue,forKey:"queueProcessingMode")
     }
@@ -1518,16 +1534,20 @@ struct Item: Codable, Identifiable {
             defer{runningOperation=nil;queueMessages=[:];try? FileManager.default.removeItem(at:saveIOStagingRoot)}
             // Refresh account status before choosing the automatic speed. A
             // failed lookup is not a queue failure; Standard remains available.
-            if manualProcessingMode==nil {await refreshAccountStatus()}
+            await refreshAccountStatus()
+            await refreshProcessingLoad()
             try Task.checkCancellation()
-            adaptivePolicy=AdaptiveQueuePolicy(mode:processingMode)
+            // The adaptive error fallback is independent of temporary load
+            // restrictions, which may lift during a running batch.
+            adaptivePolicy=AdaptiveQueuePolicy(mode:.fast)
             let batch=currentBatch(op)
             try prepareWorkingFiles(batch)
             let total=batch.count
             // Unconfirmed submissions must not prevent recovery of known IDs.
             // Hold new POSTs until the user resolves the uncertain entry.
-            status="\(op.rawValue.capitalized): processing up to \(adaptivePolicy.limit) save(s)…"
-            recordLog("Queue","Starting rolling \(op.rawValue) queue with up to \(adaptivePolicy.limit) outstanding jobs.")
+            let initialLimit=min(adaptivePolicy.limit,processingMode.jobLimit)
+            status="\(op.rawValue.capitalized): processing up to \(initialLimit) save(s)…"
+            recordLog("Queue","Starting rolling \(op.rawValue) queue with up to \(initialLimit) outstanding jobs.")
             workLease.progress(done:batch.filter{$0.phase=="done"}.count,total:total,subtitle:"\(op.rawValue.capitalized) queue")
             try await withThrowingTaskGroup(of:QueueEvent.self) {group in
                 var active=Set<UUID>()
@@ -1535,13 +1555,26 @@ struct Item: Codable, Identifiable {
                 var terminalError:Error?
                 while true {
                     try Task.checkCancellation()
+                    // Refresh only at queue boundaries and reuse the dashboard's
+                    // five-minute cache. Accepted work is never cancelled.
+                    if terminalError==nil,usesOfficialLoadPolicy {
+                        let wasLocked=congestionLocksFast
+                        if accountStatusChecked.map({Date().timeIntervalSince($0)>=300}) ?? true {
+                            await refreshAccountStatus()
+                        }
+                        await refreshProcessingLoad()
+                        try Task.checkCancellation()
+                        if wasLocked != congestionLocksFast {
+                            recordLog("Queue",congestionLocksFast ? "Server busy or load unavailable, Standard mode required." : "Server load normal, preferred processing mode restored.")
+                        }
+                    }
                     // Refill each available slot, without waiting for its peer.
                     // Existing job IDs always take precedence over new POSTs.
                     while terminalError==nil {
                         let pending=currentBatch(op).filter{$0.phase != "done"}
                         let known=pending.filter{$0.job != nil && $0.phase != "failed"}
                         let blocked=pending.contains{QueueRecovery.blocksNewSubmissions(phase:$0.phase,hasJob:$0.job != nil) && $0.id != submitting}
-                        guard let id=QueueWindow.next(known:known.map(\.id),pending:pending.filter{$0.phase=="pending" && $0.job==nil}.map(\.id),active:active,submitting:submitting,limit:adaptivePolicy.limit,allowNew:!blocked) else{break}
+                        guard let id=QueueWindow.next(known:known.map(\.id),pending:pending.filter{$0.phase=="pending" && $0.job==nil}.map(\.id),active:active,submitting:submitting,limit:min(adaptivePolicy.limit,processingMode.jobLimit),allowNew:!blocked) else{break}
                         if let job=known.first(where:{$0.id==id})?.job {
                             active.insert(id)
                             group.addTask {[self] in await pollQueueJob(id,job:job,key:key)}
@@ -2625,7 +2658,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .background: backgroundSettings
         case .files: filesSettings
-        case .experimental: ExperimentalView(model:model,updates:updates,statsAccent:accent,statsSurface:surface,statsBackground:background).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .support: supportProjectSettings
         }
     }

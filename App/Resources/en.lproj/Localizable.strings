@@ -643,3 +643,9 @@
 "Retired notice" = "Retired notice";
 "Save swap" = "Save swap";
 "Quick Codes" = "Quick Codes";
+
+"Server busy · Standard required" = "Server busy · Standard required";
+"Server load unavailable · Standard required" = "Server load unavailable · Standard required";
+"Fast mode returns automatically when server load is normal. Verified priority accounts are exempt." = "Fast mode returns automatically when server load is normal. Verified priority accounts are exempt.";
+"Server busy or load unavailable, Standard mode required." = "Server busy or load unavailable, Standard mode required.";
+"Server load normal, preferred processing mode restored." = "Server load normal, preferred processing mode restored.";

@@ -7,6 +7,23 @@ public enum QueueProcessingMode:String,CaseIterable,Sendable {
     public static func preferred(priority:Bool,manual:Self?)->Self {manual ?? accountDefault(priority:priority)}
 }
 
+/// Aggregate load estimate, not worker occupancy. Use hysteresis so a
+/// fluctuating queue cannot repeatedly enable and disable Fast mode.
+public enum ServerLoadPolicy {
+    public static func congested(queued:Int,workers:Int,previouslyCongested:Bool)->Bool {
+        guard queued>=0,workers>0 else{return true}
+        let ratio=Double(queued)/Double(workers)
+        return previouslyCongested ? ratio>0.25 : ratio>=0.50
+    }
+    public static func allowsFast(priority:Bool,congested:Bool,statsAvailable:Bool)->Bool {
+        priority || (statsAvailable && !congested)
+    }
+    public static func fresh(timestamp:Date,now:Date)->Bool {
+        let age=now.timeIntervalSince(timestamp)
+        return age >= -60 && age <= 600
+    }
+}
+
 /// Prefer already accepted jobs, and never add new work above the selected
 /// window size. Submissions within a window are serialized.
 public enum QueueWindow {

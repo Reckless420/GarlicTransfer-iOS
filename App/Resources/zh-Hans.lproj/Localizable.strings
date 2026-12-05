@@ -643,3 +643,9 @@
 "Retired notice" = "停用通知";
 "Save swap" = "存档交换";
 "Quick Codes" = "快捷代码";
+
+"Server busy · Standard required" = "服务器繁忙 · 必须使用标准模式";
+"Server load unavailable · Standard required" = "服务器负载未知 · 必须使用标准模式";
+"Fast mode returns automatically when server load is normal. Verified priority accounts are exempt." = "服务器负载恢复正常后自动恢复快速模式。已验证的优先账号不受此限制。";
+"Server busy or load unavailable, Standard mode required." = "服务器繁忙或负载未知，必须使用标准模式。";
+"Server load normal, preferred processing mode restored." = "服务器负载正常，已恢复首选处理模式。";
