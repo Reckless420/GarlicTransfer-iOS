@@ -1074,3 +1074,10 @@
 "The queue could not be opened. Check Diagnostics before switching." = "无法打开队列。请在切换前检查诊断。";
 "Resolve active or interrupted jobs before changing the Oracle backend." = "请先处理正在运行或已中断的任务，再切换 Oracle 后端。";
 "Confirm restarting interrupted local saves before switching." = "请先确认重新处理已中断的本地存档，再切换。";
+"Local save processing" = "本地存档处理";
+"Local transfer Oracle" = "本地传输 Oracle";
+"Transfer Oracle" = "传输 Oracle";
+"Mixed" = "混合";
+"Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves." = "在本地解密、加密和重签存档。关闭后使用 GarlicSaves 处理存档。";
+"Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing." = "使用越狱 PS5 进行配对和生成传输会话密钥。关闭后使用 GarlicSaves 传输，不改变存档处理方式。";
+"Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off." = "在调查 5.50 本地传输密钥生成问题期间，建议开启本地存档处理，关闭本地传输 Oracle。";

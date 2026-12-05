@@ -1074,3 +1074,10 @@
 "The queue could not be opened. Check Diagnostics before switching." = "Não foi possível abrir a fila. Consulte Diagnósticos antes de mudar.";
 "Resolve active or interrupted jobs before changing the Oracle backend." = "Resolva os trabalhos ativos ou interrompidos antes de mudar o backend do Oracle.";
 "Confirm restarting interrupted local saves before switching." = "Confirme o reinício dos saves locais interrompidos antes de mudar.";
+"Local save processing" = "Processamento local de saves";
+"Local transfer Oracle" = "Oracle de transferência local";
+"Transfer Oracle" = "Oracle de transferência";
+"Mixed" = "Misto";
+"Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves." = "Descriptografe, criptografe e reassine saves localmente. Desative para processar pelo GarlicSaves.";
+"Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing." = "Use o PS5 com jailbreak para pareamento e chaves de sessão. Desative para usar GarlicSaves nas transferências sem alterar o processamento.";
+"Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off." = "Recomendado no 5.50 durante a investigação das chaves locais: processamento local ativado, Oracle de transferência local desativado.";

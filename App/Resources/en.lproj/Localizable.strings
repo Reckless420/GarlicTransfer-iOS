@@ -1074,3 +1074,10 @@
 "The queue could not be opened. Check Diagnostics before switching." = "The queue could not be opened. Check Diagnostics before switching.";
 "Resolve active or interrupted jobs before changing the Oracle backend." = "Resolve active or interrupted jobs before changing the Oracle backend.";
 "Confirm restarting interrupted local saves before switching." = "Confirm restarting interrupted local saves before switching.";
+"Local save processing" = "Local save processing";
+"Local transfer Oracle" = "Local transfer Oracle";
+"Transfer Oracle" = "Transfer Oracle";
+"Mixed" = "Mixed";
+"Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves." = "Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves.";
+"Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing." = "Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing.";
+"Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off." = "Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off.";
