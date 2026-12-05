@@ -19,3 +19,52 @@ public enum GameCoverIndex {
         return result
     }
 }
+
+
+/// Resolve cover art from an exact store concept, never by fuzzy title match
+/// or by choosing arbitrary media from a product gallery.
+public enum GameCoverCatalog {
+    public struct Title:Codable,Sendable {
+        public let concept:String
+        public let name:String
+        public let locale:String
+    }
+    public static func decode(_ data:Data)->[String:Title] {
+        guard data.count<=4*1024*1024,let values=try? JSONDecoder().decode([String:Title].self,from:data) else{return [:]}
+        return values.filter {id,title in
+            SaveGameGrouping.titleID(id)==id &&
+            title.concept.range(of:"^[0-9]{1,15}$",options:.regularExpression) != nil &&
+            !title.name.isEmpty && title.name.utf8.count<=1200 &&
+            ["en-US","en-GB","ja-JP","en-HK","ko-KR"].contains(title.locale)
+        }
+    }
+    public static func selectCover(_ data:Data,concept:String)->URL? {
+        struct Response:Decodable {
+            struct Payload:Decodable {
+                struct Search:Decodable {
+                    struct Item:Decodable {
+                        struct Media:Decodable {let role:String?;let type:String?;let url:String?}
+                        let id:String?
+                        let __typename:String?
+                        let media:[Media]?
+                    }
+                    let results:[Item]
+                }
+                let universalSearch:Search
+            }
+            let data:Payload
+        }
+        guard data.count<=2*1024*1024,
+              let response=try? JSONDecoder().decode(Response.self,from:data),
+              let item=response.data.universalSearch.results.first(where:{$0.id==concept && $0.__typename=="Concept"}),
+              let media=item.media else{return nil}
+        // Portrait box cover first; square primary key art is also valid.
+        // Never select a screenshot, background or generic image.
+        for role in ["PORTRAIT_BANNER","MASTER"] {
+            for image in media where image.role==role && image.type=="IMAGE" {
+                if let raw=image.url,let url=GameCoverIndex.trustedURL(raw) {return url}
+            }
+        }
+        return nil
+    }
+}

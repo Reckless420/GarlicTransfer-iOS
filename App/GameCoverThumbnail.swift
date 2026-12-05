@@ -10,12 +10,13 @@ private final class CoverNoRedirect:NSObject,URLSessionTaskDelegate,@unchecked S
 }
 private actor GameCoverCache {
     static let shared=GameCoverCache()
-    private let urls:[String:URL]={
-        guard let file=Bundle.main.url(forResource:"PS5CoverURLs",withExtension:"json"),
+    private let titles:[String:GameCoverCatalog.Title]={
+        guard let file=Bundle.main.url(forResource:"PS5CoverCatalog",withExtension:"json"),
               let bytes=try? Data(contentsOf:file) else{return [:]}
-        return GameCoverIndex.decode(bytes)
+        return GameCoverCatalog.decode(bytes)
     }()
-    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v1",isDirectory:true)
+    // Do not reuse the old generic artwork cache.
+    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v2",isDirectory:true)
     private var requests:[String:Task<Data?,Never>]=[:]
     private var retryAfter:[String:Date]=[:]
     private let session:URLSession={
@@ -26,7 +27,8 @@ private actor GameCoverCache {
         return URLSession(configuration:config,delegate:CoverNoRedirect(),delegateQueue:nil)
     }()
     func thumbnail(_ id:String) async ->Data? {
-        guard let key=SaveGameGrouping.titleID(id),let url=urls[key] else{return nil}
+        guard let titleID=SaveGameGrouping.titleID(id),let title=titles[titleID] else{return nil}
+        let key=title.concept+"-"+title.locale
         let file=folder.appendingPathComponent(key+".jpg")
         if let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize,
            size>0,size<=256*1024,let bytes=try? Data(contentsOf:file),
@@ -39,6 +41,7 @@ private actor GameCoverCache {
         let client=session
         let pending=Task<Data?,Never>{
             do {
+                guard let url=try await Self.resolveCover(title,client:client) else{return nil}
                 var request=URLRequest(url:url);request.cachePolicy = .reloadIgnoringLocalCacheData
                 request.setValue("image/*",forHTTPHeaderField:"Accept")
                 let (stream,response)=try await client.bytes(for:request)
@@ -54,7 +57,7 @@ private actor GameCoverCache {
                       let properties=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
                       let width=properties[kCGImagePropertyPixelWidth] as? Int,
                       let height=properties[kCGImagePropertyPixelHeight] as? Int,
-                      width>0,height>0,width<=4096,height<=4096,
+                      width>0,height>0,width<=4096,height<=4096,Double(width)/Double(height)<=1.15,
                       let image=CGImageSourceCreateThumbnailAtIndex(source,0,[
                         kCGImageSourceCreateThumbnailFromImageAlways:true,
                         kCGImageSourceThumbnailMaxPixelSize:192,
@@ -79,6 +82,37 @@ private actor GameCoverCache {
         }
         return bytes
     }
+    /// Public Store search, scoped to the concept ID already bundled for
+    /// the title. No PSN login, private account information or worker token.
+    private static func resolveCover(_ title:GameCoverCatalog.Title,client:URLSession)async throws->URL? {
+        let locale=title.locale.split(separator:"-").map(String.init)
+        guard locale.count==2 else{return nil}
+        let variables:[String:Any]=["countryCode":locale[1],"languageCode":locale[0],"nextCursor":"","pageOffset":0,"pageSize":24,"searchTerm":title.name]
+        let extensions:[String:Any]=["persistedQuery":["version":1,"sha256Hash":"4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa"]]
+        var components=URLComponents(string:"https://web.np.playstation.com/api/graphql/v1//op")!
+        components.queryItems=[
+            .init(name:"operationName",value:"getSearchResults"),
+            .init(name:"variables",value:String(decoding:try JSONSerialization.data(withJSONObject:variables),as:UTF8.self)),
+            .init(name:"extensions",value:String(decoding:try JSONSerialization.data(withJSONObject:extensions),as:UTF8.self))
+        ]
+        guard let url=components.url else{return nil}
+        var request=URLRequest(url:url)
+        request.setValue("application/json",forHTTPHeaderField:"Accept")
+        request.setValue("https://store.playstation.com",forHTTPHeaderField:"Origin")
+        request.setValue("https://store.playstation.com/",forHTTPHeaderField:"Referer")
+        request.setValue("@sie-ppr-web-store/app",forHTTPHeaderField:"apollographql-client-name")
+        request.setValue("0.113.0",forHTTPHeaderField:"apollographql-client-version")
+        request.setValue(title.locale,forHTTPHeaderField:"X-PSN-Store-Locale-Override")
+        let (stream,response)=try await client.bytes(for:request)
+        guard let http=response as? HTTPURLResponse,http.statusCode==200,
+              response.expectedContentLength<=2*1024*1024 else{return nil}
+        var bytes=Data()
+        for try await byte in stream {
+            guard bytes.count<2*1024*1024 else{return nil}
+            bytes.append(byte)
+        }
+        return GameCoverCatalog.selectCover(bytes,concept:title.concept)
+    }
     private func prune() {
         let fm=FileManager.default
         guard let files=try? fm.contentsOfDirectory(at:folder,includingPropertiesForKeys:[.contentModificationDateKey,.fileSizeKey],options:.skipsHiddenFiles) else{return}
@@ -101,11 +135,11 @@ struct GameCoverThumbnail:View {
         ZStack {
             RoundedRectangle(cornerRadius:10).fill(accent.opacity(0.12))
             if enabled,let bytes,let image=UIImage(data:bytes) {
-                Image(uiImage:image).resizable().scaledToFill()
+                Image(uiImage:image).resizable().scaledToFit()
             } else {
                 Image(systemName:"gamecontroller.fill").font(.system(size:20)).foregroundStyle(accent)
             }
-        }.frame(width:46,height:46).clipShape(RoundedRectangle(cornerRadius:10))
+        }.frame(width:46,height:60).clipShape(RoundedRectangle(cornerRadius:8))
             .accessibilityHidden(true)
             .task(id:titleID+String(enabled)) {
                 bytes=nil

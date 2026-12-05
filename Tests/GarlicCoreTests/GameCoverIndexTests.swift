@@ -8,6 +8,13 @@ final class GameCoverIndexTests:XCTestCase {
         XCTAssertEqual(index.count,1)
         XCTAssertNotNil(index["PPSA01284"])
     }
+    func testOnlyMatchingConceptAndExplicitCoverRoles() {
+        let bytes=Data(#"{"data":{"universalSearch":{"results":[{"id":"99","__typename":"Concept","media":[{"role":"MASTER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/wrong.png"}]},{"id":"42","__typename":"Concept","media":[{"role":"BACKGROUND","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/background.png"},{"role":"MASTER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/square.png"},{"role":"PORTRAIT_BANNER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/portrait.png"}]}]}}}"#.utf8)
+        XCTAssertEqual(GameCoverCatalog.selectCover(bytes,concept:"42")?.lastPathComponent,"portrait.png")
+        XCTAssertNil(GameCoverCatalog.selectCover(bytes,concept:"100"))
+        let background=Data(#"{"data":{"universalSearch":{"results":[{"id":"42","__typename":"Concept","media":[{"role":"BACKGROUND","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/background.png"}]}]}}}"#.utf8)
+        XCTAssertNil(GameCoverCatalog.selectCover(background,concept:"42"))
+    }
     func testRejectsCredentialsAndOtherPaths() {
         XCTAssertNil(GameCoverIndex.trustedURL("https://user:pass@image.api.playstation.com/vulcan/a.png"))
         XCTAssertNil(GameCoverIndex.trustedURL("https://image.api.playstation.com/other"))

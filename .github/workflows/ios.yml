@@ -57,7 +57,7 @@ jobs:
           curl -fL --retry 2 "$root/LICENSE" -o App/Resources/garlic-local-worker-LICENSE.txt
           curl -fL --retry 2 "$root/UPSTREAM.md" -o App/Resources/garlic-local-worker-source.txt
           printf '\nCorresponding source: https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker\n' >> App/Resources/garlic-local-worker-source.txt
-      - name: Bundle game artwork URL index (optional; no artwork files)
+      - name: Bundle game cover catalogue (optional; no artwork files)
         env:
           ENABLE_GAME_COVER_INDEX: ${{ vars.ENABLE_GAME_COVER_INDEX }}
         run: |
@@ -67,16 +67,16 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           mkdir -p App/Resources
           if [ "${ENABLE_GAME_COVER_INDEX:-true}" != "true" ]; then
-            printf '{}\n' > App/Resources/PS5CoverURLs.json
+            printf '{}\n' > App/Resources/PS5CoverCatalog.json
             exit 0
           fi
           if curl -fL --retry 2 --max-time 60 "$root/src/data/games.json" -o "$tmp/games.json" &&
              curl -fL --retry 2 --max-time 30 "$root/LICENSE" -o "$tmp/LICENSE" &&
-             python3 Scripts/GenerateGameCoverIndex.py "$tmp/games.json" App/Resources/PS5CoverURLs.json; then
+             python3 Scripts/GenerateGameCoverIndex.py "$tmp/games.json" App/Resources/PS5CoverCatalog.json; then
             cp "$tmp/LICENSE" App/Resources/GameCoverIndex-LICENSE.txt
           else
-            printf '{}\n' > App/Resources/PS5CoverURLs.json
-            echo "::warning::Artwork URL index unavailable; the app will use placeholder icons."
+            printf '{}\n' > App/Resources/PS5CoverCatalog.json
+            echo "::warning::Game cover catalogue unavailable; the app will use placeholder icons."
           fi
       - name: Bundle application license and source notice
         run: |
