@@ -2458,9 +2458,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.updates) {
                     settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:AppBuild.installed?.version ?? model.localized("Unknown version"),detailColor:updates.updateAvailable ? accent : .secondary)
                 }
-                Button {showGarlicSavesStats=true} label:{
-                    settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
-                }
                 Button {showFeedbackOptions=true} label: {
                     settingsRow("Submit Feedback",symbol:"bubble.left.and.exclamationmark.bubble.right",external:true)
                 }
@@ -2475,6 +2472,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section {
                 NavigationLink(value:SettingsPage.garlicSaves) {
                     settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker ? "Local" : (model.credentials == nil ? "Not authorized" : "Remote")),detailColor:model.backendReady ? .green : .orange)
+                }
+                Button {showGarlicSavesStats=true} label:{
+                    settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
                 }
                 NavigationLink(value:SettingsPage.accounts) {
                     settingsRow("PSN Accounts",symbol:"person.crop.circle")
