@@ -717,3 +717,5 @@
 "Select decrypted workspaces to encrypt for the target account." = "Selecione as áreas de trabalho descriptografadas para criptografar para a conta de destino.";
 "Select encrypted originals or completed encrypted results to resign." = "Selecione originais ou resultados criptografados para reassinar.";
 "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged." = "As imagens criptografadas são reassinadas sem reconstruir a área de trabalho. A reassinatura em lote pode combinar imagens compatíveis. Os arquivos existentes permanecem inalterados.";
+"Queue all from download (%lld)" = "Enfileirar todo o download (%lld)";
+"Theme accent controls icons, links and selection highlights. Button color controls styled action buttons. Card color controls app panels and list rows. Export saves the current palette as a skin ZIP." = "O destaque controla ícones, links e seleções. A cor dos botões controla os botões de ação. A cor dos cartões controla painéis e linhas. Exporte a paleta como um ZIP de tema.";
