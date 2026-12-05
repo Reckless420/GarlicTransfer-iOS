@@ -609,3 +609,17 @@
 "Open official statistics" = "打开官方统计";
 
 "Your plan renews automatically. Manage billing on GarlicSaves." = "你的方案会自动续订。请在 GarlicSaves 管理账单。";
+
+"Preview stats dashboard" = "预览统计面板";
+"Developer preview · sample data" = "开发者预览 · 示例数据";
+"Server online" = "服务器在线";
+"Total users" = "总用户数";
+"Server activity" = "服务器活动";
+"Average saves per minute" = "平均每分钟存档数";
+"Time range" = "时间范围";
+"Sample server activity" = "示例服务器活动";
+"Simulated refresh · no network requests" = "模拟刷新 · 无网络请求";
+"API dashboard concept · 5-minute cache" = "API 面板概念 · 5 分钟缓存";
+"Developer mode closed" = "开发者模式已关闭";
+"PPR Derive" = "PPR 派生";
+"Create Save" = "创建存档";

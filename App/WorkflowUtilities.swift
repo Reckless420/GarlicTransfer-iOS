@@ -102,6 +102,9 @@ struct ReportLine: Codable, Identifiable {
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @ObservedObject var updates:UpdateMonitor
+    let statsAccent:Color
+    let statsSurface:Color
+    let statsBackground:Color
     @State private var confirmCache=false
     @State private var confirmMetadataReset=false
     var body:some View {
@@ -116,6 +119,11 @@ struct ReportLine: Codable, Identifiable {
                             Text("Open")
                         }.foregroundStyle(.green).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
+                    NavigationLink {
+                        GarlicStatsTemplatePreview(updates:updates,accent:statsAccent,surface:statsSurface,background:statsBackground)
+                    } label:{
+                        Label("Preview stats dashboard",systemImage:"chart.bar.xaxis")
+                    }
                     Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
                     if updates.supporterPreviewEnabled {
                         Picker("Preview plan",selection:$updates.supporterPreviewPlan) {

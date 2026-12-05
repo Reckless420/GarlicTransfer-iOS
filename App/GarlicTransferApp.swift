@@ -2527,7 +2527,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .language: LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .background: backgroundSettings
         case .files: filesSettings
-        case .experimental: ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
+        case .experimental: ExperimentalView(model:model,updates:updates,statsAccent:accent,statsSurface:surface,statsBackground:background).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .support: supportProjectSettings
         }
     }

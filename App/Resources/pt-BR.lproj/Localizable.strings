@@ -609,3 +609,17 @@
 "Open official statistics" = "Abrir estatísticas oficiais";
 
 "Your plan renews automatically. Manage billing on GarlicSaves." = "Seu plano renova automaticamente. Gerencie a cobrança no GarlicSaves.";
+
+"Preview stats dashboard" = "Prévia do painel de estatísticas";
+"Developer preview · sample data" = "Prévia de desenvolvedor · dados de exemplo";
+"Server online" = "Servidor online";
+"Total users" = "Total de usuários";
+"Server activity" = "Atividade do servidor";
+"Average saves per minute" = "Média de saves por minuto";
+"Time range" = "Intervalo de tempo";
+"Sample server activity" = "Exemplo de atividade do servidor";
+"Simulated refresh · no network requests" = "Atualização simulada · sem solicitações de rede";
+"API dashboard concept · 5-minute cache" = "Conceito de painel API · cache de 5 minutos";
+"Developer mode closed" = "Modo desenvolvedor fechado";
+"PPR Derive" = "Derivação PPR";
+"Create Save" = "Criar save";
