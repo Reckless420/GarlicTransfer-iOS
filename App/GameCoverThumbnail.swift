@@ -16,7 +16,7 @@ private actor GameCoverCache {
         return GameCoverCatalog.decode(bytes)
     }()
     // Do not reuse the old generic artwork cache.
-    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v2",isDirectory:true)
+    private let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("GameCoverThumbnails-v3",isDirectory:true)
     private var requests:[String:Task<Data?,Never>]=[:]
     private var retryAfter:[String:Date]=[:]
     private let session:URLSession={
@@ -40,8 +40,27 @@ private actor GameCoverCache {
         if let until=retryAfter[key],until>Date(){return nil}
         let client=session
         let pending=Task<Data?,Never>{
-            do {
-                guard let url=try await Self.resolveCover(title,client:client) else{return nil}
+                var candidates=(try? await Self.resolveCover(title,client:client)) ?? []
+                if let fallback=title.fallbackCover,!candidates.contains(fallback) {candidates.append(fallback)}
+                for url in candidates {
+                    if let thumbnail=try? await Self.fetchImage(url,client:client) {return thumbnail}
+                }
+                return nil
+        }
+        requests[key]=pending
+        let bytes=await pending.value
+        requests[key]=nil
+        if let bytes {
+            try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+            try? bytes.write(to:file,options:.atomic)
+            prune()
+            retryAfter[key]=nil
+        } else {
+            retryAfter[key]=Date().addingTimeInterval(60)
+        }
+        return bytes
+    }
+    private static func fetchImage(_ url:URL,client:URLSession)async throws->Data? {
                 var request=URLRequest(url:url);request.cachePolicy = .reloadIgnoringLocalCacheData
                 request.setValue("image/*",forHTTPHeaderField:"Accept")
                 let (stream,response)=try await client.bytes(for:request)
@@ -68,25 +87,12 @@ private actor GameCoverCache {
                 CGImageDestinationAddImage(writer,image,[kCGImageDestinationLossyCompressionQuality:0.85] as CFDictionary)
                 guard CGImageDestinationFinalize(writer),out.length<=256*1024 else{return nil}
                 return out as Data
-            }catch{return nil}
-        }
-        requests[key]=pending
-        let bytes=await pending.value
-        requests[key]=nil
-        if let bytes {
-            try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
-            try? bytes.write(to:file,options:.atomic)
-            prune()
-        } else {
-            retryAfter[key]=Date().addingTimeInterval(15*60)
-        }
-        return bytes
     }
     /// Public Store search, scoped to the concept ID already bundled for
     /// the title. No PSN login, private account information or worker token.
-    private static func resolveCover(_ title:GameCoverCatalog.Title,client:URLSession)async throws->URL? {
+    private static func resolveCover(_ title:GameCoverCatalog.Title,client:URLSession)async throws->[URL] {
         let locale=title.locale.split(separator:"-").map(String.init)
-        guard locale.count==2 else{return nil}
+        guard locale.count==2 else{return []}
         let variables:[String:Any]=["countryCode":locale[1],"languageCode":locale[0],"nextCursor":"","pageOffset":0,"pageSize":24,"searchTerm":title.name]
         let extensions:[String:Any]=["persistedQuery":["version":1,"sha256Hash":"4df6284f982e57bec70f23c77e2c219dc792eb19af7fb3d3a81767aa3f1958aa"]]
         var components=URLComponents(string:"https://web.np.playstation.com/api/graphql/v1//op")!
@@ -95,7 +101,7 @@ private actor GameCoverCache {
             .init(name:"variables",value:String(decoding:try JSONSerialization.data(withJSONObject:variables),as:UTF8.self)),
             .init(name:"extensions",value:String(decoding:try JSONSerialization.data(withJSONObject:extensions),as:UTF8.self))
         ]
-        guard let url=components.url else{return nil}
+        guard let url=components.url else{return []}
         var request=URLRequest(url:url)
         request.setValue("application/json",forHTTPHeaderField:"Accept")
         request.setValue("https://store.playstation.com",forHTTPHeaderField:"Origin")
@@ -105,13 +111,13 @@ private actor GameCoverCache {
         request.setValue(title.locale,forHTTPHeaderField:"X-PSN-Store-Locale-Override")
         let (stream,response)=try await client.bytes(for:request)
         guard let http=response as? HTTPURLResponse,http.statusCode==200,
-              response.expectedContentLength<=2*1024*1024 else{return nil}
+              response.expectedContentLength<=2*1024*1024 else{return []}
         var bytes=Data()
         for try await byte in stream {
-            guard bytes.count<2*1024*1024 else{return nil}
+            guard bytes.count<2*1024*1024 else{return []}
             bytes.append(byte)
         }
-        return GameCoverCatalog.selectCover(bytes,concept:title.concept)
+        return GameCoverCatalog.coverCandidates(bytes,concept:title.concept)
     }
     private func prune() {
         let fm=FileManager.default
@@ -144,9 +150,14 @@ struct GameCoverThumbnail:View {
             .task(id:titleID+String(enabled)) {
                 bytes=nil
                 guard enabled else{return}
-                let result=await GameCoverCache.shared.thumbnail(titleID)
-                guard !Task.isCancelled else{return}
-                bytes=result
+                for attempt in 0..<2 {
+                    let result=await GameCoverCache.shared.thumbnail(titleID)
+                    guard !Task.isCancelled else{return}
+                    bytes=result
+                    if result != nil || attempt==1 {break}
+                    try? await Task.sleep(for:.seconds(65))
+                    if Task.isCancelled {return}
+                }
             }
     }
 }

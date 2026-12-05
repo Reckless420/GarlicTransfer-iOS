@@ -15,6 +15,14 @@ final class GameCoverIndexTests:XCTestCase {
         let background=Data(#"{"data":{"universalSearch":{"results":[{"id":"42","__typename":"Concept","media":[{"role":"BACKGROUND","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/background.png"}]}]}}}"#.utf8)
         XCTAssertNil(GameCoverCatalog.selectCover(background,concept:"42"))
     }
+    func testCatalogueFallbackAndCoverCandidates() {
+        let bytes=Data(#"{"PPSA01547":{"concept":"10000730","name":"Grand Theft Auto VI","locale":"en-GB","cover":"https://image.api.playstation.com/vulcan/ap/rnd/202606/1818/cover.png"},"PPSA01284":{"concept":"10000176","name":"Returnal","locale":"en-US","cover":"https://evil.test/vulcan/cover.png"}}"#.utf8)
+        let titles=GameCoverCatalog.decode(bytes)
+        XCTAssertEqual(titles["PPSA01547"]?.fallbackCover?.lastPathComponent,"cover.png")
+        XCTAssertNil(titles["PPSA01284"]?.fallbackCover)
+        let media=Data(#"{"data":{"universalSearch":{"results":[{"id":"10000730","__typename":"Concept","media":[{"role":"MASTER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/square.png"},{"role":"PORTRAIT_BANNER","type":"IMAGE","url":"https://image.api.playstation.com/vulcan/portrait.png"}]}]}}}"#.utf8)
+        XCTAssertEqual(GameCoverCatalog.coverCandidates(media,concept:"10000730").map(\.lastPathComponent),["portrait.png","square.png"])
+    }
     func testRejectsCredentialsAndOtherPaths() {
         XCTAssertNil(GameCoverIndex.trustedURL("https://user:pass@image.api.playstation.com/vulcan/a.png"))
         XCTAssertNil(GameCoverIndex.trustedURL("https://image.api.playstation.com/other"))

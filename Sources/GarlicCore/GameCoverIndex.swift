@@ -28,6 +28,8 @@ public enum GameCoverCatalog {
         public let concept:String
         public let name:String
         public let locale:String
+        public let cover:String?
+        public var fallbackCover:URL? {cover.flatMap(GameCoverIndex.trustedURL)}
     }
     public static func decode(_ data:Data)->[String:Title] {
         guard data.count<=4*1024*1024,let values=try? JSONDecoder().decode([String:Title].self,from:data) else{return [:]}
@@ -38,7 +40,8 @@ public enum GameCoverCatalog {
             ["en-US","en-GB","ja-JP","en-HK","ko-KR"].contains(title.locale)
         }
     }
-    public static func selectCover(_ data:Data,concept:String)->URL? {
+    public static func selectCover(_ data:Data,concept:String)->URL? { coverCandidates(data,concept:concept).first }
+    public static func coverCandidates(_ data:Data,concept:String)->[URL] {
         struct Response:Decodable {
             struct Payload:Decodable {
                 struct Search:Decodable {
@@ -57,14 +60,15 @@ public enum GameCoverCatalog {
         guard data.count<=2*1024*1024,
               let response=try? JSONDecoder().decode(Response.self,from:data),
               let item=response.data.universalSearch.results.first(where:{$0.id==concept && $0.__typename=="Concept"}),
-              let media=item.media else{return nil}
+              let media=item.media else{return []}
         // Portrait box cover first; square primary key art is also valid.
         // Never select a screenshot, background or generic image.
+        var result:[URL]=[]
         for role in ["PORTRAIT_BANNER","MASTER"] {
             for image in media where image.role==role && image.type=="IMAGE" {
-                if let raw=image.url,let url=GameCoverIndex.trustedURL(raw) {return url}
+                if let raw=image.url,let url=GameCoverIndex.trustedURL(raw),!result.contains(url) {result.append(url)}
             }
         }
-        return nil
+        return result
     }
 }
