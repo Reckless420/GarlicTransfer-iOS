@@ -967,17 +967,22 @@ struct Item: Codable, Identifiable {
             recordLog("Queue","Removed \(count) local queue item(s). No remote cancellation requested. Original files and completed results kept. Cleanup warnings: \(failures).")
         } catch {status="Queue removal failed: "+error.localizedDescription;recordLog("Queue",status)}
     }
+    var canQueueDownloads:Bool {!busy && queueAvailable}
     var queueableDownloads:[DownloadedFile] {
-        downloadedFiles.filter{file in
-            file.size>0 && file.size<=UInt64(saveInputLimit) &&
-            !items.contains(where:{$0.sourceResultID==file.id && $0.operation == .decrypt})
+        let queued=Set(items.filter{$0.operation == .decrypt}.compactMap(\.sourceResultID))
+        return downloadedFiles.filter{file in
+            file.size>0 && file.size<=UInt64(saveInputLimit) && !queued.contains(file.id)
         }
     }
-    func queueAllDownloads() {
-        guard !busy else{return}
-        let candidates=queueableDownloads,before=items.count
+    func queueDownloads(_ ids:Set<UUID>) {
+        guard canQueueDownloads else{return}
+        let candidates=queueableDownloads.filter{ids.contains($0.id)},before=items.count
+        guard !candidates.isEmpty else{return}
         for file in candidates {queueDownloaded(file)}
         status="Queued \(items.count-before) downloaded files for decryption. \(candidates.count-(items.count-before)) could not be queued."
+    }
+    func queueAllDownloads() {
+        queueDownloads(Set(downloadedFiles.map(\.id)))
     }
     func exportResults(_ op:GarlicCore.Operation)->[URL] {
         items.filter{$0.operation==op && $0.phase=="done"}.compactMap{resultURL($0)}
@@ -2445,15 +2450,79 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             title:groupTitle,date:{localDate(model.downloadedURL($0))},search:search,
             values:{[$0.name,$0.displayOwner,$0.title]})
     }
+    private struct OriginalDownloadGroup:Identifiable {
+        let id:String
+        let date:Date?
+        let entries:[DownloadedFile]
+    }
+    private func originalDownloadGroups(_ files:[DownloadedFile])->[OriginalDownloadGroup] {
+        let groups=Dictionary(grouping:files){file in
+            file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
+        }
+        return groups.map { id,entries in
+            let date=entries.compactMap(\.downloadedAt).min() ?? entries.compactMap { file -> Date? in
+                let folder=model.downloadedURL(file).deletingLastPathComponent()
+                return (try? folder.resourceValues(forKeys:[.creationDateKey]).creationDate) ?? localDate(model.downloadedURL(file))
+            }.min()
+            return OriginalDownloadGroup(id:id,date:date,entries:entries)
+        }.sorted { lhs,rhs in
+            let a=lhs.date ?? .distantPast,b=rhs.date ?? .distantPast
+            return a==b ? lhs.id<rhs.id : a>b
+        }
+    }
+    private func downloadExpansionKey(_ game:String,_ download:String)->String {
+        "original-download:"+game+":"+download
+    }
+    @ViewBuilder private func originalDownloadRows(_ group:SaveGameGroup<DownloadedFile>,allFiles:[DownloadedFile],eligible:Set<UUID>)->some View {
+        let sessions=originalDownloadGroups(allFiles)
+        let visibleIDs=Set(group.entries.map(\.id))
+        let gameIDs=Set(allFiles.map(\.id))
+        let gameCount=gameIDs.intersection(eligible).count
+        Button("Queue all for this game (\(gameCount))") {model.queueDownloads(gameIDs)}
+            .buttonStyle(.borderless).disabled(!model.canQueueDownloads || gameCount==0)
+        if sessions.count>1 {
+            ForEach(sessions){session in
+                let visible=session.entries.filter{visibleIDs.contains($0.id)}
+                if !visible.isEmpty {
+                    let ids=Set(session.entries.map(\.id))
+                    let count=ids.intersection(eligible).count
+                    DisclosureGroup(isExpanded:groupExpansion(downloadExpansionKey(group.id,session.id))) {
+                        Button("Queue this download (\(count))") {model.queueDownloads(ids)}
+                            .buttonStyle(.borderless).disabled(!model.canQueueDownloads || count==0)
+                        ForEach(visible){file in originalSaveRow(file)}
+                    } label:{
+                        VStack(alignment:.leading,spacing:3) {
+                            if session.id==sessions.first?.id {Text("Latest download").font(.caption.weight(.semibold)).foregroundStyle(accent)}
+                            if let date=session.date {
+                                Text(date.formatted(date:.abbreviated,time:.standard)).font(.subheadline.weight(.semibold))
+                            } else {
+                                Text("Download date unavailable").font(.subheadline.weight(.semibold))
+                            }
+                            (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        } else {
+            ForEach(group.entries){file in originalSaveRow(file)}
+        }
+    }
     private var downloadedGameSection:some View {
         Section("Downloaded PS5 Originals") {
-            Button("Queue all (\(model.queueableDownloads.count))") {model.queueAllDownloads()}.disabled(model.busy || model.queueableDownloads.isEmpty)
+            let eligible=Set(model.queueableDownloads.map(\.id))
+            Button("Queue all (\(eligible.count))") {model.queueAllDownloads()}.disabled(!model.canQueueDownloads || eligible.isEmpty)
             let groups=originalGameGroups(search:saveGameSearch)
+            let allGroups=Dictionary(grouping:model.downloadedFiles){SaveGameGrouping.titleID($0.title) ?? "imported"}
             if groups.isEmpty {Text("No matching downloaded saves.").font(.caption).foregroundStyle(.secondary)}
-            else {groupControls(groups.map{"original:"+$0.id})}
+            else {
+                groupControls(groups.flatMap{group in
+                    ["original:"+group.id]+originalDownloadGroups(allGroups[group.id] ?? group.entries).map{downloadExpansionKey(group.id,$0.id)}
+                })
+            }
             ForEach(groups){group in
                 DisclosureGroup(isExpanded:groupExpansion("original:"+group.id)) {
-                    ForEach(group.entries){file in originalSaveRow(file)}
+                    originalDownloadRows(group,allFiles:allGroups[group.id] ?? group.entries,eligible:eligible)
                 } label:{
                     gameGroupLabel(group.title,id:group.id,count:group.entries.count)
                         .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
@@ -2481,7 +2550,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         if let date=try? model.downloadedURL(file).resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
             Text(model.localized("Local file date")+": "+date.formatted(date:.abbreviated,time:.shortened)).font(.caption2).foregroundStyle(.secondary)
         }
-        Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(model.busy || file.size==0 || file.size>UInt64(model.saveInputLimit))
+        Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads || !model.queueableDownloads.contains(where:{$0.id==file.id}))
         ShareLink(item:model.downloadedURL(file)) {Label("Export original",systemImage:"square.and.arrow.up")}.buttonStyle(.borderless)
         Button(role:.destructive){saveDeletion=SaveDeletionRequest(ids:[file.id],groupTitle:nil,scope:nil)} label:{Label("Delete local save",systemImage:"trash")}.buttonStyle(.borderless).disabled(!model.canDeleteSave(file.id))
         let linked=model.linkedSaveIDs(file.id).count
