@@ -11,6 +11,7 @@ struct LocalJBConfiguration:Equatable,Sendable {
     let limit:String
     let loaderPort:UInt16
     let autoDeploy:Bool
+    var experimental:Bool=false
     static var saved:Self? {
         let d=UserDefaults.standard
         let ip=d.string(forKey:"localJBWorkerIP") ?? "",host=d.string(forKey:"localJBWorkerHostID") ?? ""
@@ -20,7 +21,7 @@ struct LocalJBConfiguration:Equatable,Sendable {
               JBFirmware.eligible(d.string(forKey:"localJBWorkerFirmware") ?? "",limit:limit) else{return nil}
         let port=d.object(forKey:"localJBLoaderPort")==nil ? 9021 : d.integer(forKey:"localJBLoaderPort")
         guard let loader=UInt16(exactly:port),loader>0 else{return nil}
-        return Self(ip:ip,hostID:host,manual:manual,limit:limit,loaderPort:loader,autoDeploy:d.object(forKey:"localJBAutoDeploy") as? Bool ?? true)
+        return Self(ip:ip,hostID:host,manual:manual,limit:limit,loaderPort:loader,autoDeploy:d.object(forKey:"localJBAutoDeploy") as? Bool ?? true,experimental:d.bool(forKey:"localJBExperimentalHelper") && LocalJBSession.experimentalAvailable)
     }
 }
 private enum LocalConnectError:LocalizedError {
@@ -32,13 +33,39 @@ struct LocalJBPortResult:Identifiable,Sendable {
     let service:String
     let passed:Bool
     let detail:String
+    var firmware:String?=nil
+    var helperVersion:String?=nil
     var id:String {"\(port)-\(service)"}
 }
 final class LocalJBSession:@unchecked Sendable {
-    static func bundledHelperStatus() -> (Bool,String) {
+    private struct ExperimentalManifest:Decodable {
+        let version:String,bytes:Int,sha256:String
+    }
+    static var experimentalAvailable:Bool {
+        (try? experimentalHelperBytes()) != nil
+    }
+    private static func experimentalHelperBytes()throws->Data {
+        guard let url=Bundle.main.url(forResource:"garlic-local-worker-experimental",withExtension:"elf"),
+              let manifestURL=Bundle.main.url(forResource:"garlic-local-worker-experimental",withExtension:"json") else{throw WorkerError.invalid("Experimental helper is not included in this build.")}
+        let manifest=try JSONDecoder().decode(ExperimentalManifest.self,from:Data(contentsOf:manifestURL))
+        let bytes=try Data(contentsOf:url)
+        let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
+        guard manifest.version=="v1.7.5-local-ios1",bytes.count==manifest.bytes,(4096...2*1024*1024).contains(bytes.count),bytes.starts(with:[0x7f,0x45,0x4c,0x46]),hash==manifest.sha256 else{throw WorkerError.invalid("Experimental helper integrity check failed.")}
+        return bytes
+    }
+    private static func reportedFirmware(_ hello:[String:Any])->String? {
+        guard let raw=hello["firmware"] as? String,raw.utf8.count<=5,let version=JBFirmware(raw),version.description==raw else{return nil}
+        return version.description
+    }
+    private static func reportedVersion(_ hello:[String:Any])->String? {
+        guard let raw=hello["helper_version"] as? String,!raw.isEmpty,raw.utf8.count<=48,
+              raw.utf8.allSatisfy({(48...57).contains($0)||(65...90).contains($0)||(97...122).contains($0)||$0==45||$0==46||$0==95}) else{return nil}
+        return raw
+    }
+    static func bundledHelperStatus(experimental:Bool=false) -> (Bool,String) {
         do {
-            _ = try bundledHelperBytes()
-            return (true,"Bundled helper size and SHA-256 match")
+            _ = try experimental ? experimentalHelperBytes() : bundledHelperBytes()
+            return (true,experimental ? "Experimental helper manifest and SHA-256 match" : "Bundled helper size and SHA-256 match")
         } catch {return (false,error.localizedDescription)}
     }
     private static func bundledHelperBytes() throws -> Data {
@@ -50,7 +77,7 @@ final class LocalJBSession:@unchecked Sendable {
     }
     // Discovery never sends jobs, keys, save data or payloads.
     // Only a valid PS5 worker greeting counts; an open TCP socket alone does not.
-    static func discoverWorkers(manualIP:String?,cachedIP:String?,sonyIPs:[String])throws->(addresses:[String],attempted:Int) {
+    static func discoverWorkers(manualIP:String?,cachedIP:String?,sonyIPs:[String])throws->(addresses:[String],attempted:Int,firmwares:[String:String]) {
         let (local,mask)=try LANDiscovery.wifi()
         let manual=manualIP.flatMap(IPv4DiscoveryScope.parse)
         if manualIP != nil && manual == nil {throw WorkerError.invalid("Enter a valid PS5 IPv4 address.")}
@@ -59,6 +86,7 @@ final class LocalJBSession:@unchecked Sendable {
         let lanes=min(16,targets.count)
         let lock=NSLock()
         var matches:[UInt32]=[]
+        var firmwares:[String:String]=[:]
         DispatchQueue.concurrentPerform(iterations:lanes){lane in
             for index in stride(from:lane,to:targets.count,by:lanes) {
                 let target=targets[index]
@@ -67,12 +95,12 @@ final class LocalJBSession:@unchecked Sendable {
                 do {
                     let fd=try session.connect(9023,deadline:Date().addingTimeInterval(manualIP == nil ? 1 : 4))
                     defer{Darwin.close(fd)}
-                    _=try session.greeting(fd,deadline:Date().addingTimeInterval(2))
-                    lock.lock();matches.append(target);lock.unlock()
+                    let hello=try session.greeting(fd,deadline:Date().addingTimeInterval(2))
+                    lock.lock();matches.append(target);if let firmware=Self.reportedFirmware(hello){firmwares[ip]=firmware};lock.unlock()
                 }catch {continue}
             }
         }
-        return (matches.sorted().map(IPv4DiscoveryScope.text),targets.count)
+        return (matches.sorted().map(IPv4DiscoveryScope.text),targets.count,firmwares)
     }
     static func diagnostics(ip:String,loaderPort:UInt16)throws->[LocalJBPortResult] {
         let (local,mask)=try LANDiscovery.wifi()
@@ -83,10 +111,10 @@ final class LocalJBSession:@unchecked Sendable {
         let services:[(UInt16,String)]=[(loaderPort,"Payload listener"),(9022,"Local Oracle"),(9023,"Local worker"),(9024,"Helper shutdown")]
         return services.map { port,service in
             let started=Date()
-            func result(_ passed:Bool,_ detail:String)->LocalJBPortResult {
+            func result(_ passed:Bool,_ detail:String,firmware:String?=nil,version:String?=nil)->LocalJBPortResult {
                 let timed=detail+" (\(Int(Date().timeIntervalSince(started)*1000)) ms)"
                 TesterDiagnosticsStore.emit("TCP \(port) \(service): \(passed ? "PASS" : "NOT VERIFIED") — "+timed)
-                return LocalJBPortResult(port:port,service:service,passed:passed,detail:timed)
+                return LocalJBPortResult(port:port,service:service,passed:passed,detail:timed,firmware:firmware,helperVersion:version)
             }
             do {
                 let end=Date().addingTimeInterval(4)
@@ -95,7 +123,8 @@ final class LocalJBSession:@unchecked Sendable {
                 if service=="Local worker" {
                     let hello=try session.greeting(fd,deadline:end)
                     let caps=(hello["capabilities"] as? [String] ?? []).filter{$0.utf8.count<=48 && $0.utf8.allSatisfy{(48...57).contains($0)||(65...90).contains($0)||(97...122).contains($0)||$0==95||$0==45}}.prefix(12).joined(separator:", ")
-                    return result(true,"garlic-local-v1 / ps5; capabilities: "+(caps.isEmpty ? "none advertised" : caps))
+                    let firmware=Self.reportedFirmware(hello),version=Self.reportedVersion(hello)
+                    return result(true,"garlic-local-v1 / ps5; firmware: "+(firmware ?? "not reported")+"; helper: "+(version ?? "legacy/unknown")+"; capabilities: "+(caps.isEmpty ? "none advertised" : caps),firmware:firmware,version:version)
                 }
                 return result(true,"TCP reachable (service identity not verified)")
             } catch {
@@ -180,7 +209,7 @@ final class LocalJBSession:@unchecked Sendable {
     }
     private func deploy()throws {
         guard configuration.autoDeploy else{throw WorkerError.invalid("Start the PS5 helper manually or enable automatic deployment.")}
-        let bytes=try Self.bundledHelperBytes()
+        let bytes=try configuration.experimental ? Self.experimentalHelperBytes() : Self.bundledHelperBytes()
         TesterDiagnosticsStore.emit("Local helper startup: bundled helper verified; connecting to configured payload listener")
         let fd=try connect(configuration.loaderPort,deadline:Date().addingTimeInterval(5))
         defer{Darwin.close(fd)}
@@ -192,7 +221,11 @@ final class LocalJBSession:@unchecked Sendable {
         func open()throws->(Int32,[String:Any]){
             let end=min(deadline,Date().addingTimeInterval(5))
             let fd=try connect(9023,deadline:end)
-            do{return (fd,try greeting(fd,deadline:end))}
+            do{
+                let hello=try greeting(fd,deadline:end)
+                if let firmware=Self.reportedFirmware(hello),!JBFirmware.eligible(firmware,limit:configuration.limit){throw WorkerError.invalid("Worker-reported PS5 firmware exceeds the configured limit.")}
+                return (fd,hello)
+            }
             catch{Darwin.close(fd);throw error}
         }
         do{return try open()}

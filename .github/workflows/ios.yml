@@ -2,6 +2,11 @@ name: Build GarlicTransfer iOS
 on:
   workflow_dispatch:
     inputs:
+      experimental_helper:
+        description: Include experimental local helper (development only)
+        type: boolean
+        required: false
+        default: false
       release_type:
         description: Choose how to distribute this build
         type: choice
@@ -23,7 +28,26 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  native-helper:
+    if: github.event_name == 'push' || (inputs.experimental_helper && inputs.release_type == 'none')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install cross-build dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang-19 lld-19 llvm-19
+      - name: Build experimental local helper
+        run: bash Scripts/BuildLocalHelper.sh "$RUNNER_TEMP/local-helper"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: experimental-local-helper
+          path: ${{ runner.temp }}/local-helper/
+          if-no-files-found: error
   build:
+    needs: native-helper
+    if: ${{ always() && !cancelled() && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
@@ -75,6 +99,21 @@ jobs:
           curl -fL --retry 2 "$root/LICENSE" -o App/Resources/garlic-local-worker-LICENSE.txt
           curl -fL --retry 2 "$root/UPSTREAM.md" -o App/Resources/garlic-local-worker-source.txt
           printf '\nCorresponding source: https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker\n' >> App/Resources/garlic-local-worker-source.txt
+      - name: Retrieve experimental local helper
+        if: needs.native-helper.result == 'success'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: experimental-local-helper
+          path: ${{ runner.temp }}/local-helper
+      - name: Bundle experimental local helper (opt-in)
+        if: needs.native-helper.result == 'success'
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental.elf" App/Resources/
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental.json" App/Resources/
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental-LICENSE.txt" App/Resources/
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental-source.txt" App/Resources/
+          printf '\nCorresponding source and build script: https://github.com/%s/tree/%s/Scripts\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> App/Resources/garlic-local-worker-experimental-source.txt
       - name: Bundle game cover catalogue (optional; no artwork files)
         env:
           ENABLE_GAME_COVER_INDEX: ${{ vars.ENABLE_GAME_COVER_INDEX }}

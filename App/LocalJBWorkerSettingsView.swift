@@ -12,6 +12,9 @@ import GarlicCore
     @AppStorage("localJBWorkerHostID") private var savedHostID=""
     @AppStorage("localJBWorkerFirmware") private var savedFirmware=""
     @AppStorage("localJBWorkerManual") private var savedManual=false
+    @AppStorage("localJBWorkerReportedFirmware") private var savedReportedFirmware=""
+    @AppStorage("localJBExperimentalHelper") private var experimentalHelper=false
+    @State private var detectedFirmwares:[String:String]=[:]
     @State private var manualFirmware=""
     @State private var checks:[LocalJBPortResult]=[]
     @State private var detailedChecks:[DiagnosticCheck]=[]
@@ -41,7 +44,7 @@ import GarlicCore
         guard let config=model.localConfig,!testedIP.isEmpty,config.ip==testedIP else{return false}
         let entered=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         guard entered.isEmpty || entered==testedIP else{return false}
-        return !detailedChecks.contains{$0.state=="Fail" && ["Reported firmware","Saved console identity","Entered firmware eligibility","Bundled helper"].contains($0.title)}
+        return !detailedChecks.contains{$0.state=="Fail" && ["Reported firmware","Worker-reported firmware","Saved console identity","Entered firmware eligibility","Bundled helper"].contains($0.title)}
     }
     private func confirmedFirmware(for ip:String)->String? {
         guard savedManual,savedIP==ip,JBFirmware.eligible(savedFirmware,limit:limit) else{return nil}
@@ -49,8 +52,9 @@ import GarlicCore
     }
     private func workerFirmwareLabel(for ip:String)->String {
         if let firmware=confirmedFirmware(for:ip) {
-            return (privacyMode ? "Hidden" : ip)+" · Firmware "+firmware+" — User confirmed"
+            return (privacyMode ? "Hidden" : ip)+" · Firmware "+firmware+(savedReportedFirmware==firmware ? " — Worker reported" : " — User confirmed")
         }
+        if let firmware=detectedFirmwares[ip] {return (privacyMode ? "Hidden" : ip)+" · Firmware "+firmware+" — Worker reported"}
         return (privacyMode ? "Hidden" : ip)+" · Firmware confirmation required"
     }
     private var readyCheck:DiagnosticCheck? {
@@ -97,7 +101,7 @@ import GarlicCore
                 }
                 if !savedIP.isEmpty {
                     LabeledContent("Selected console",value:(privacyMode ? model.localized("Hidden in Privacy mode") : savedIP))
-                    LabeledContent("Firmware",value:(JBFirmware(savedFirmware)?.description ?? "Unknown")+(savedManual ? " — User confirmed" : " — Sony reported"))
+                    LabeledContent("Firmware",value:(JBFirmware(savedFirmware)?.description ?? "Unknown")+(savedManual ? (savedReportedFirmware==JBFirmware(savedFirmware)?.description ? " — Worker reported" : " — User confirmed") : " — Sony reported"))
                     LabeledContent("Connection",value:savedManual ? "Direct IP" : "Sony discovery")
                     Button("Clear selection",role:.destructive){clearSelection();message=""}.disabled(blocked)
                 }
@@ -112,7 +116,7 @@ import GarlicCore
                 Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
                     Button {
-                        savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;manualIP=console.ip;manualFirmware=JBFirmware(console.info.firmware)?.description ?? "";checks=[];detailedChecks=[];testedIP="";checkedAt=nil;message="PS5 selected. Test the worker to verify compatibility."
+                        savedReportedFirmware="";savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;manualIP=console.ip;manualFirmware=JBFirmware(console.info.firmware)?.description ?? "";checks=[];detailedChecks=[];testedIP="";checkedAt=nil;message="PS5 selected. Test the worker to verify compatibility."
                     } label:{
                         HStack {
                             VStack(alignment:.leading){
@@ -131,6 +135,7 @@ import GarlicCore
                             manualFirmware=ip==savedIP ? (JBFirmware(savedFirmware)?.description ?? "") : ""
                         }
                         manualIP=ip
+                        if let detected=detectedFirmwares[ip] {manualFirmware=detected}
                         if JBFirmware.eligible(manualFirmware,limit:limit){confirmDirect=true}
                         else{message="Compatible worker found. Enter its firmware, then connect directly."}
                     }label:{
@@ -194,6 +199,11 @@ import GarlicCore
                 Text("A successful response confirms network access; missing replies do not prove permission was denied. Oracle and shutdown TCP checks do not execute operations.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local worker controls") {
+                if LocalJBSession.experimentalAvailable {
+                    Toggle("Experimental helper v1.7.5",isOn:$experimentalHelper).disabled(blocked)
+                    Text("Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version.").garlicFont(.caption).foregroundStyle(.secondary)
+                }
+
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
                 Stepper("Payload port: \(String(loaderPort))",value:$loaderPort,in:1...65535).disabled(blocked)
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(blocked)
@@ -224,22 +234,24 @@ import GarlicCore
         .onChange(of:limit){_,_ in invalidatePortChecks();model.localConfigurationChanged()}
         .onChange(of:savedManual){_,_ in model.localConfigurationChanged()}
         .onChange(of:loaderPort){_,_ in invalidatePortChecks();model.localConfigurationChanged()}
+        .onChange(of:experimentalHelper){_,_ in invalidatePortChecks();model.localConfigurationChanged()}
     }
-    private func clearSelection(){savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;testedIP="";workerAddresses=[];results=[];discoveryRows=[]}
+    private func clearSelection(){savedReportedFirmware="";detectedFirmwares=[:];savedIP="";savedHostID="";savedFirmware="";savedManual=false;checks=[];detailedChecks=[];checkedAt=nil;testedIP="";workerAddresses=[];results=[];discoveryRows=[]}
     private func scan(){
         guard !inspectionBlocked else{return}
         let ip=manualIP.trimmingCharacters(in:.whitespacesAndNewlines)
         let cached=savedIP
         let started=Date()
-        running=true;locating=true;results=[];workerAddresses=[];discoveryRows=[];checks=[];detailedChecks=[];checkedAt=nil;testedIP="";message=""
+        running=true;locating=true;results=[];workerAddresses=[];detectedFirmwares=[:];discoveryRows=[];checks=[];detailedChecks=[];checkedAt=nil;testedIP="";message=""
         TesterDiagnosticsStore.shared.add("Combined Sony and local worker discovery started")
         Task {
             defer{running=false;locating=false;checkedAt=Date()}
-            let result=await Task.detached(priority:.userInitiated){ () -> ([LocatedConsole],[String],[DiagnosticCheck]) in
+            let result=await Task.detached(priority:.userInitiated){ () -> ([LocatedConsole],[String],[DiagnosticCheck],[String:String]) in
                 let manual=ip.isEmpty ? nil : ip
                 let preferred=cached.isEmpty ? nil : cached
                 var sony:[LocatedConsole]=[]
                 var workers:[String]=[]
+                var firmwares:[String:String]=[:]
                 var rows:[DiagnosticCheck]=[]
                 do{
                     sony=try LANDiscovery.scan(manualIP:manual,cachedIP:preferred,responseWindow:6)
@@ -250,7 +262,7 @@ import GarlicCore
                 TesterDiagnosticsStore.emit("Sony discovery finished with \(sony.count) response(s); checking compatible workers")
                 do{
                     let result=try LocalJBSession.discoverWorkers(manualIP:manual,cachedIP:preferred,sonyIPs:sony.map(\.ip))
-                    workers=result.addresses
+                    workers=result.addresses;firmwares=result.firmwares
                     rows.append(.init(title:"Compatible worker discovery",state:workers.isEmpty ? "Warning" : "Pass",detail:"\(workers.count) valid worker greeting(s) across \(result.attempted) local address(es)."))
                 }catch{
                     rows.append(.init(title:"Compatible worker discovery",state:"Fail",detail:PrivacyText.redact(error.localizedDescription)))
@@ -261,9 +273,10 @@ import GarlicCore
                         return .init(title:row.title,state:"Info",detail:"No usable Sony reply; compatible worker discovery succeeded. Sony discovery is optional for a confirmed direct-IP connection.")
                     }
                 }
-                return (sony,workers,rows)
+                return (sony,workers,rows,firmwares)
             }.value
-            results=result.0;workerAddresses=result.1;discoveryRows=result.2
+            results=result.0;workerAddresses=result.1;discoveryRows=result.2;detectedFirmwares=result.3
+            if let detected=detectedFirmwares[ip],!ip.isEmpty {manualFirmware=detected}
             TesterDiagnosticsStore.shared.capture("Local JB discovery",rows:discoveryRows,started:started)
             if !workerAddresses.isEmpty {
                 message="Compatible worker found. Choose your console and confirm firmware if required."
@@ -300,6 +313,7 @@ import GarlicCore
         guard !inspectionBlocked else{return}
         guard let port=UInt16(exactly:loaderPort),port>0 else{message="Invalid payload port.";return}
         let deploy=autoDeploy
+        let experimental=experimentalHelper && LocalJBSession.experimentalAvailable
         let enteredFirmware=firmware ?? (manualFirmware.isEmpty ? savedFirmware : manualFirmware)
         let maximum=limit
         let selectedHost=savedHostID
@@ -311,7 +325,7 @@ import GarlicCore
             defer{running=false;checkedAt=Date()}
             let result=await Task.detached(priority:.userInitiated){ () -> ([DiagnosticCheck],[LocalJBPortResult]) in
                 var rows:[DiagnosticCheck]=[]
-                let helper=LocalJBSession.bundledHelperStatus()
+                let helper=LocalJBSession.bundledHelperStatus(experimental:experimental)
                 rows.append(.init(title:"Bundled helper",state:helper.0 ? "Pass" : "Fail",detail:helper.1))
                 rows.append(.init(title:"Auto-deploy",state:"Info",detail:deploy ? "Enabled" : "Disabled"))
                 let entered=JBFirmware(enteredFirmware)
@@ -348,6 +362,9 @@ import GarlicCore
                         return .init(title:row.title,state:"Info",detail:"No usable Sony reply; compatible local worker responded. Sony discovery is optional in direct-IP mode.")
                     }
                 }
+                if let detected=ports.first(where:{$0.service=="Local worker" && $0.passed})?.firmware {
+                    rows.append(.init(title:"Worker-reported firmware",state:JBFirmware.eligible(detected,limit:maximum) ? "Pass" : "Fail",detail:detected+" / maximum "+maximum))
+                }
                 let network=sonyReply || ports.contains{$0.passed}
                 rows.append(.init(title:"Local Network access / reachability",state:network ? "Pass" : "Warning",detail:network ? "At least one PS5 service responded." : "No verified response. Check iOS Local Network permission, IP, PS5 state and router isolation. Permission itself cannot be read directly."))
                 if ports.isEmpty{rows.append(.init(title:"Worker port checks",state:"Not tested",detail:"Network prerequisites changed or connection checks could not start."))}
@@ -357,8 +374,14 @@ import GarlicCore
             do {
                 let worker=checks.contains{$0.service=="Local worker" && $0.passed}
                 let listener=checks.contains{$0.service=="Payload listener" && $0.passed}
-                if let firmware,model.canConfigureLocalWorker,worker || (deploy && listener){
-                    savedIP=ip;savedHostID="";savedFirmware=firmware;savedManual=true
+                let detected=checks.first(where:{$0.service=="Local worker" && $0.passed})?.firmware
+                if let detected {detectedFirmwares[ip]=detected;manualFirmware=detected}
+                let chosen=detected ?? firmware
+                if let chosen,model.canConfigureLocalWorker,JBFirmware.eligible(chosen,limit:limit),
+                   !detailedChecks.contains(where:{$0.state=="Fail" && ["Reported firmware","Worker-reported firmware","Saved console identity"].contains($0.title)}),
+                   (firmware != nil || ip==savedIP && savedManual),worker || (deploy && listener){
+                    savedIP=ip;savedHostID="";savedFirmware=chosen;savedManual=true
+                    savedReportedFirmware=detected ?? ""
                 }
                 if worker {message="Compatible helper detected."}
                 else if listener {message=deploy ? "Payload listener reachable. Start local helper to verify compatibility." : "Payload listener reachable. Enable automatic deployment or start the compatible helper manually."}
