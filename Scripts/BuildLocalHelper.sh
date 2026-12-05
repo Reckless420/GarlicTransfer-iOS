@@ -19,7 +19,9 @@ unzip -q "$tmp/sdk.zip" -d "$tmp/sdk"
 sdk="$(find "$tmp/sdk" -name prospero-clang -type f | head -n 1)"
 test -n "$sdk"
 sdk="$(dirname "$(dirname "$sdk")")"
-export LLVM_CONFIG=llvm-config-19
+export LLVM_CONFIG="$(command -v llvm-config-19)"
+test -x "$LLVM_CONFIG"
+"$LLVM_CONFIG" --version
 clang-19 --version
 python3 -m unittest discover -s "$src/tests" -p 'test_native.py'
 make -C "$src" -B PS5_PAYLOAD_SDK="$sdk"

@@ -1,6 +1,6 @@
 # Experimental Garlic Local Worker
 
-The proven bundled local helper remains the default. Development builds can include a separate experimental payload, v1.7.5-local-ios1. Enable it in Configure JB Worker → Local worker controls; stop the existing helper before restarting. The regular server worker is not a drop-in replacement.
+Development builds that include a verified experimental payload, v1.7.5-local-ios1, select it by default unless the user has explicitly chosen the original helper. Public releases without the candidate continue to use the proven helper. Turn off the experimental option in Configure JB Worker → Local worker controls to revert; stop the existing helper before restarting. The regular server worker is not a drop-in replacement.
 
 The build starts from the GPL-3.0 upstream local helper at commit dad7aa1d01efaa408ffa85910e44985a1c5a0b11, and applies selective shared-engine changes from garlic-worker v1.7.5 (6426841d58a53dae280b148c0b86b4afc3afb62e). The original local protocol, mutex, ports 9022–9024, account handling, shutdown and integrity checks remain. Server HTTP concurrency and routing are deliberately not ported.
 

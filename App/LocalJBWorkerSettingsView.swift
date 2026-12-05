@@ -13,7 +13,7 @@ import GarlicCore
     @AppStorage("localJBWorkerFirmware") private var savedFirmware=""
     @AppStorage("localJBWorkerManual") private var savedManual=false
     @AppStorage("localJBWorkerReportedFirmware") private var savedReportedFirmware=""
-    @AppStorage("localJBExperimentalHelper") private var experimentalHelper=false
+    @AppStorage("localJBExperimentalHelper") private var experimentalHelper=true
     @State private var detectedFirmwares:[String:String]=[:]
     @State private var manualFirmware=""
     @State private var checks:[LocalJBPortResult]=[]

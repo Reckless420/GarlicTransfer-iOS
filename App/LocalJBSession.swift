@@ -21,7 +21,7 @@ struct LocalJBConfiguration:Equatable,Sendable {
               JBFirmware.eligible(d.string(forKey:"localJBWorkerFirmware") ?? "",limit:limit) else{return nil}
         let port=d.object(forKey:"localJBLoaderPort")==nil ? 9021 : d.integer(forKey:"localJBLoaderPort")
         guard let loader=UInt16(exactly:port),loader>0 else{return nil}
-        return Self(ip:ip,hostID:host,manual:manual,limit:limit,loaderPort:loader,autoDeploy:d.object(forKey:"localJBAutoDeploy") as? Bool ?? true,experimental:d.bool(forKey:"localJBExperimentalHelper") && LocalJBSession.experimentalAvailable)
+        return Self(ip:ip,hostID:host,manual:manual,limit:limit,loaderPort:loader,autoDeploy:d.object(forKey:"localJBAutoDeploy") as? Bool ?? true,experimental:(d.object(forKey:"localJBExperimentalHelper") as? Bool ?? true) && LocalJBSession.experimentalAvailable)
     }
 }
 private enum LocalConnectError:LocalizedError {
