@@ -535,3 +535,10 @@
 "PS5 is responding on the network. Check the console before retrying." = "PS5 正在响应网络请求。重试前请检查主机。";
 "PS5 did not answer the presence check. It may be restarting or unavailable." = "PS5 未响应在线检查。可能正在重启或不可用。";
 "PS5 ended the session without requesting save images. It may already have this save. Back up and check the destination before retrying." = "PS5 未请求存档镜像便结束会话。可能已有此存档。重试前请备份并检查目标。";
+
+"Publishing access verified" = "已验证发布权限";
+"Publishing access not granted" = "未授予发布权限";
+"Could not verify publishing access" = "无法验证发布权限";
+"Checking publishing access…" = "正在检查发布权限…";
+"Last verified" = "上次验证";
+"Refresh publishing access" = "刷新发布权限";

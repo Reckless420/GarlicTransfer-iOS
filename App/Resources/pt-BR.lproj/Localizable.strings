@@ -535,3 +535,10 @@
 "PS5 is responding on the network. Check the console before retrying." = "O PS5 responde na rede. Verifique o console antes de tentar novamente.";
 "PS5 did not answer the presence check. It may be restarting or unavailable." = "O PS5 não respondeu à verificação. Pode estar reiniciando ou indisponível.";
 "PS5 ended the session without requesting save images. It may already have this save. Back up and check the destination before retrying." = "O PS5 encerrou a sessão sem solicitar imagens de saves. Talvez já tenha este save. Faça backup e verifique o destino antes de tentar novamente.";
+
+"Publishing access verified" = "Acesso de publicação verificado";
+"Publishing access not granted" = "Acesso de publicação não concedido";
+"Could not verify publishing access" = "Não foi possível verificar o acesso de publicação";
+"Checking publishing access…" = "Verificando acesso de publicação…";
+"Last verified" = "Última verificação";
+"Refresh publishing access" = "Atualizar acesso de publicação";

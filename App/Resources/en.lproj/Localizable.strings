@@ -535,3 +535,10 @@
 "PS5 is responding on the network. Check the console before retrying." = "PS5 is responding on the network. Check the console before retrying.";
 "PS5 did not answer the presence check. It may be restarting or unavailable." = "PS5 did not answer the presence check. It may be restarting or unavailable.";
 "PS5 ended the session without requesting save images. It may already have this save. Back up and check the destination before retrying." = "PS5 ended the session without requesting save images. It may already have this save. Back up and check the destination before retrying.";
+
+"Publishing access verified" = "Publishing access verified";
+"Publishing access not granted" = "Publishing access not granted";
+"Could not verify publishing access" = "Could not verify publishing access";
+"Checking publishing access…" = "Checking publishing access…";
+"Last verified" = "Last verified";
+"Refresh publishing access" = "Refresh publishing access";

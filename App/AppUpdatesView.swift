@@ -1,5 +1,6 @@
 import SwiftUI
 import Security
+import CryptoKit
 import GarlicCore
 
 enum AppBuild {
@@ -63,34 +64,67 @@ private enum UpdateTokenStore {
     @Published private(set) var publishMessage=""
     private var permissionTask:Task<Void,Never>?
     private var permissionGeneration=0
+    private var permissionCache:PublishingAccessCache?
+    private var permissionFingerprint:Data?
+    @Published private(set) var publishingAccessCheckedAt:Date?
+    @Published private(set) var checkingPublishingAccess=false
+    @Published private(set) var publishingAccessMessage=""
     var busy:Bool {checking || downloading || openingDirectSigner || publishing}
     private func resetPublishingAccess() {
         permissionGeneration+=1
         permissionTask?.cancel();permissionTask=nil
         canPublish=false
+        permissionCache=nil;permissionFingerprint=nil
+        publishingAccessCheckedAt=nil;checkingPublishingAccess=false;publishingAccessMessage=""
     }
-    func refreshPublishingAccess() {
+    private func rememberPublishingAccess(_ result:PublishingAccessCache.Result,fingerprint:Data) {
+        permissionCache=PublishingAccessCache(result:result,checkedAt:ProcessInfo.processInfo.systemUptime)
+        permissionFingerprint=fingerprint
+        publishingAccessCheckedAt=Date()
+        canPublish=result == .allowed
+        switch result {
+        case .allowed:publishingAccessMessage="Publishing access verified"
+        case .denied:publishingAccessMessage="Publishing access not granted"
+        case .unavailable:publishingAccessMessage="Could not verify publishing access"
+        }
+    }
+    func refreshPublishingAccess(force:Bool=false) {
         guard !publishing else{return}
+        guard developerUpdatesEnabled,let token=UpdateTokenStore.load(),!token.isEmpty else{resetPublishingAccess();return}
+        let fingerprint=Data(SHA256.hash(data:Data(token.utf8)))
+        if permissionFingerprint != fingerprint {resetPublishingAccess()}
+        if !force {
+            if permissionTask != nil{return}
+            if let permissionCache,permissionCache.isFresh(at:ProcessInfo.processInfo.systemUptime){return}
+        }
         resetPublishingAccess()
-        guard developerUpdatesEnabled,let token=UpdateTokenStore.load(),!token.isEmpty else{return}
+        permissionFingerprint=fingerprint
+        checkingPublishingAccess=true
         let generation=permissionGeneration
         permissionTask=Task { [weak self] in
-            let allowed=(try? await ActionsUpdateCheck.canPublish(token:token)) ?? false
+            let result:PublishingAccessCache.Result
+            do {result=try await ActionsUpdateCheck.canPublish(token:token) ? .allowed : .denied}
+            catch {result = .unavailable}
             guard let self,!Task.isCancelled,self.permissionGeneration==generation,
                   self.developerUpdatesEnabled,UpdateTokenStore.load()==token else{return}
-            self.canPublish=allowed
+            self.rememberPublishingAccess(result,fingerprint:fingerprint)
+            self.checkingPublishingAccess=false
             self.permissionTask=nil
         }
     }
     func publish(_ type:PublicReleaseType) {
         guard !busy,developerUpdatesEnabled,canPublish else{return}
         guard let token=UpdateTokenStore.load(),!token.isEmpty else{resetPublishingAccess();return}
+        guard permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{resetPublishingAccess();refreshPublishingAccess();return}
+        // The real dispatch is itself an authenticated Actions write request.
+        // Never trust a cached permission to bypass GitHub authorization.
         publishing=true;publishMessage="Requesting public release build…"
         Task { [weak self] in
             guard let self else{return}
             defer{self.publishing=false}
             do {
                 try await ActionsUpdateCheck.dispatchPublicRelease(type,token:token)
+                self.rememberPublishingAccess(.allowed,fingerprint:Data(SHA256.hash(data:Data(token.utf8))))
                 self.publishMessage="Release build requested. Check GitHub Actions for progress. Publication requires a successful build and tests."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
@@ -114,6 +148,7 @@ private enum UpdateTokenStore {
             hasLegacyToken=true;tokenMessage="GitHub token saved."
             try? UpdateTokenStore.remove(publishing:true)
             publishMessage=""
+            resetPublishingAccess()
             refreshPublishingAccess()
             setActions(true)
             return true
@@ -305,8 +340,23 @@ private enum UpdateTokenStore {
                     if monitor.saveToken(tokenInput) {tokenInput=""}
                 }.disabled(tokenInput.isEmpty || monitor.busy)
                 Link("Create a fine-grained token",destination:URL(string:"https://github.com/settings/personal-access-tokens/new")!)
-                Text("Select GarlicTransfer-iOS and grant Actions read access for downloads, or read and write access for publishing. Public release downloads do not require a token.").font(.caption).foregroundStyle(.secondary)
                 if !monitor.tokenMessage.isEmpty {Text(localized(monitor.tokenMessage)).font(.caption).foregroundStyle(.secondary)}
+                if monitor.hasLegacyToken {
+                    if monitor.checkingPublishingAccess {
+                        HStack {Text("Checking publishing access…");Spacer();ProgressView()}
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if !monitor.publishingAccessMessage.isEmpty {
+                        Label(localized(monitor.publishingAccessMessage),systemImage:monitor.canPublish ? "checkmark.shield" : "info.circle")
+                            .font(.caption).foregroundStyle(monitor.canPublish ? Color.green : Color.secondary)
+                        if let date=monitor.publishingAccessCheckedAt {
+                            LabeledContent("Last verified") {Text(date,style:.relative)}
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Button {monitor.refreshPublishingAccess(force:true)} label:{
+                        Label("Refresh publishing access",systemImage:"arrow.clockwise")
+                    }.disabled(monitor.busy || monitor.checkingPublishingAccess)
+                }
                 Button("Hide developer menu") {
                     tokenInput=""
                     monitor.hideDeveloperUpdates()

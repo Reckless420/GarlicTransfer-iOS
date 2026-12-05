@@ -255,8 +255,17 @@ public enum ActionsUpdateCheck {
         let s=session()
         defer{s.invalidateAndCancel()}
         let (_,response)=try await s.data(for:req)
-        guard let http=response as? HTTPURLResponse else{return false}
-        return http.statusCode==204 || http.statusCode==200
+        guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
+        switch http.statusCode {
+        case 200,204:return true
+        case 401,404:return false
+        case 403:
+            if http.value(forHTTPHeaderField:"X-RateLimit-Remaining")=="0" || http.value(forHTTPHeaderField:"Retry-After") != nil {
+                throw WorkerError.invalid("GitHub rate limit reached.")
+            }
+            return false
+        default:throw WorkerError.invalid("Could not verify publishing access.")
+        }
     }
     public static func dispatchPublicRelease(_ type:PublicReleaseType,token:String)async throws {
         let req=try publicReleaseRequest(type,token:token)
