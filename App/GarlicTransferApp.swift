@@ -214,7 +214,25 @@ struct Item: Codable, Identifiable {
     // Store only title IDs, not save names, owners or account information.
     // The console-specific cache lives alongside the existing metadata and
     // is removed by Reset PS5 Metadata.
-    private func rememberDestinationTitles(_ entries:[ConsoleSaveEntry],host:String) {
+    private func rememberDestinationTitles(_ entries:[ConsoleSaveEntry],profiles:[ConsoleDownloadProfile],host:String) {
+        // Never infer a target account from a display name. Cache only exact account/title pairs.
+        let accounts=Dictionary(profiles.compactMap{ profile -> (String,String)? in
+            guard let account=profile.accountID,AccountID.valid(account) else{return nil}
+            return (profile.id.lowercased(),account.lowercased())
+        },uniquingKeysWith:{first,_ in first})
+        let pairs=entries.compactMap{ entry -> UploadDestination? in
+            guard let account=accounts[entry.owner.lowercased()],SaveOwner.validTitle(entry.titleID) else{return nil}
+            return UploadDestination(title:entry.titleID,account:account)
+        }
+        if let folder=try? ConsoleUploadContext.folder(root:downloadsRoot,host:host) {
+            let file=folder.appendingPathComponent("destination-accounts.json")
+            // A failed refresh must not leave an old account-aware snapshot in use.
+            try? FileManager.default.removeItem(at:file)
+            do {
+                try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.complete])
+                try JSONEncoder().encode(Array(Set(pairs))).write(to:file,options:[.atomic,.completeFileProtection])
+            } catch {recordLog("Transfer","Could not cache destination account and title pairs.")}
+        }
         do {
             let folder=try ConsoleUploadContext.folder(root:downloadsRoot,host:host)
             try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.complete])
@@ -235,7 +253,7 @@ struct Item: Codable, Identifiable {
         DestinationTitles.normalized(downloadedFiles.map(\.title))
     }
     private func waitForSelection(_ entries:[ConsoleSaveEntry],profiles:[ConsoleDownloadProfile],host:String) async throws -> [UInt32] {
-        rememberDestinationTitles(entries,host:host)
+        rememberDestinationTitles(entries,profiles:profiles,host:host)
         downloadEntries=entries;downloadProfiles=profiles;chosenEntries=nil;downloadPhase="select"
         let deadline=Date().addingTimeInterval(240)
         while Date()<deadline {
@@ -363,6 +381,22 @@ struct Item: Codable, Identifiable {
             recordLog("Upload","[Command] Automatic source power confirmation after 1 second.")
         }
     }
+    func existingUploadTitles(_ ids:Set<UUID>,destinationTitle:String)->[String] {
+        guard let host=selectedConsole?.info.hostID,
+              let folder=try? ConsoleUploadContext.folder(root:downloadsRoot,host:host) else{return []}
+        let file=folder.appendingPathComponent("destination-accounts.json")
+        guard let size=try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize,size>0,size<=4*1024*1024,
+              let data=try? Data(contentsOf:file),let cached=try? JSONDecoder().decode([UploadDestination].self,from:data) else{return []}
+        let known=Set(cached)
+        let explicit=destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+        let originals=Dictionary(downloadedFiles.map{($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
+        let jobs=Dictionary(items.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        return Array(Set(items.filter{ids.contains($0.id)}.compactMap{item -> String? in
+            let title=explicit.isEmpty ? SaveGameGrouping.resolve(item.id,target:{jobs[$0]?.targetTitleID},parent:{jobs[$0]?.sourceResultID},original:{originals[$0]}) : explicit
+            guard let title,known.contains(UploadDestination(title:title,account:item.account.lowercased())) else{return nil}
+            return title
+        })).sorted()
+    }
     func startUpload(_ ids:Set<UUID>,destinationTitle:String="") {
         guard canStartUpload(ids),let console=selectedConsole,let approval=ConsoleApprovalStore.load(console.info.hostID),let key=transferKey else{return}
         lastUploadSelection=ids
@@ -385,7 +419,24 @@ struct Item: Codable, Identifiable {
                 status=uploadStatus
             } catch {
                 uploadStatus=error is CancellationError ? "Upload stopped. Console may contain partial changes. Check PS5 before trying again." : error.localizedDescription
-                recordLog("Upload",uploadStatus);throw error
+                recordLog("Upload",uploadStatus)
+                if !(error is CancellationError) && !Task.isCancelled {
+                    // NativeUpload has closed its listeners before reaching here.
+                    // Check once immediately, then at 20-second intervals while absent.
+                    for attempt in 0..<6 {
+                        if attempt>0 {
+                            do {try await Task.sleep(for:.seconds(20))} catch {break}
+                        }
+                        if Task.isCancelled {break}
+                        let responds=await Task.detached(priority:.utility) {
+                            (try? LANDiscovery.scan(manualIP:console.ip,cachedIP:nil,responseWindow:2))?.contains(where:{$0.info.hostID.lowercased()==console.info.hostID.lowercased()}) == true
+                        }.value
+                        if Task.isCancelled {break}
+                        recordLog("Upload",responds ? "PS5 is responding on the network. Check the console before retrying." : "PS5 did not answer the presence check. It may be restarting or unavailable.")
+                        if responds {break}
+                    }
+                }
+                throw error
             }
         }
     }
@@ -668,12 +719,14 @@ struct Item: Codable, Identifiable {
         if value == .neon {setAppearanceMode(.dark)}
     }
     private func recordLog(_ category:String,_ message:String) {
-        guard !message.isEmpty else{return}
-        var safe=message
+        guard !message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
+        var safe=message.trimmingCharacters(in:.whitespacesAndNewlines)
         var secrets=items.flatMap{[$0.account,$0.ownerID ?? "",$0.job?.job_token ?? ""]}
         secrets.append(contentsOf:[credentials?.worker_key ?? "",authorization?.user_code ?? "",authorization?.device_code ?? ""])
         for secret in secrets where !secret.isEmpty {safe=safe.replacingOccurrences(of:secret,with:"[redacted]",options:.caseInsensitive)}
         safe=ReportLine.redact(safe)
+        // Preserve useful diagnostics but do not store recognized personal names or addresses.
+        safe=privateReport(safe,enabled:true)
         let line=ReportLine(date:Date(),category:category,message:safe)
         if category=="Upload" {
             if uploadLogs.last?.message==safe {return}
@@ -1674,7 +1727,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ObservedObject var model: Model
     @StateObject private var updates=UpdateMonitor()
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,about}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,language,background,files,experimental,about,support}
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showManual = false
     @State private var accountEditor: AccountDraft?
@@ -1923,7 +1976,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             Label(LocalizedStringKey(model.pairing ? "Pairing…" : "Pair PS5"),systemImage:"link").frame(maxWidth:.infinity)
                         }.buttonStyle(.bordered).disabled(model.busy || model.searching || !model.backendReady)
                     }
-                    if !model.pairingStatus.isEmpty { Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.pairingStatus)).font(.caption).textSelection(.enabled) }
+                    if !model.pairingStatus.isEmpty { Text(model.displayStatus(model.pairingStatus,privateMode:privacyMode)).font(.caption).textSelection(.enabled) }
                     if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }
                     Divider()
                     HStack {
@@ -1953,7 +2006,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Spacer()
                         Button("View all") { tab = .activity }.font(.caption)
                     }
-                    Text(model.localized(privacyMode ? (model.busy ? "Work in progress" : "See Activity for progress") : model.status)).font(.subheadline)
+                    Text(model.displayStatus(model.status,privateMode:privacyMode)).font(.subheadline)
                     if progress.total>0 {
                         ProgressView(value:Double(progress.done),total:Double(progress.total)).tint(.green)
                         Text("\(progress.done) of \(progress.total) in current batch").font(.caption).foregroundStyle(.secondary)
@@ -2159,7 +2212,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if model.operation != .decrypt {
                     Button {openLocalZIPs()} label:{Label("Import local ZIPs",systemImage:"archivebox")}.disabled(model.busy)
                 }
-                Text(model.localized(privacyMode ? (model.busy ? "Processing queue" : "Queue status hidden") : model.queueDisplayStatus)).font(.caption).textSelection(.enabled)
+                Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).font(.caption).textSelection(.enabled)
                 let pendingCount=model.currentBatch(model.operation).filter{$0.phase != "done"}.count
                 if pendingCount>0 {
                     Label("\(pendingCount) save(s) queued",systemImage:"tray.full").font(.caption).foregroundStyle(accent)
@@ -2240,7 +2293,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Group {
             Section("Processing queue") {
-                Text(model.localized(privacyMode ? (model.busy ? "Processing queue" : "Queue status hidden") : model.queueDisplayStatus)).font(.callout).textSelection(.enabled)
+                Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).font(.callout).textSelection(.enabled)
                 Picker("Process",selection:$model.operation) {
                     ForEach(GarlicCore.Operation.allCases,id:\.self) {Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0)}
                 }.pickerStyle(.segmented).disabled(model.busy)
@@ -2398,6 +2451,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink(value:SettingsPage.about) {
                     settingsRow("About GarlicTransfer",symbol:"info.circle")
                 }
+                NavigationLink(value:SettingsPage.support) {
+                    settingsRow("Support the project",symbol:"heart")
+                }
                 NavigationLink(value:SettingsPage.updates) {
                     settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:updates.updateAvailable ? model.localized("Available") : nil,detailColor:accent)
                 }
@@ -2468,6 +2524,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .files: filesSettings
         case .experimental: ExperimentalView(model:model).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground))
         case .about: aboutSettings
+        case .support: supportProjectSettings
         }
     }
     @State private var oracleMessage=""
@@ -2484,7 +2541,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Link("Open approval page",destination:code.verification_uri)
                 }
                 if model.credentials == nil || model.authorization != nil {
-                    Text(model.localized(privacyMode ? (model.busy ? "Work in progress" : "See Activity for progress") : model.status)).font(.caption).foregroundStyle(.secondary)
+                    Text(model.displayStatus(model.status,privateMode:privacyMode)).font(.caption).foregroundStyle(.secondary)
                     if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
                 }
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
@@ -2700,6 +2757,34 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Button("OK",role:.cancel){}
         } message:{Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.filesStatus))}
 
+    }
+    private var supportProjectSettings:some View {
+        List {
+            Group {
+                Section {
+                    Link(destination:URL(string:"https://ko-fi.com/earthonion")!) {
+                        settingsRow("earthonion on Ko-fi",symbol:"heart.fill",external:true)
+                    }
+                    Link(destination:URL(string:"https://garlicsaves.com/donate/priority")!) {
+                        settingsRow("GarlicSaves priority queue",symbol:"bolt.fill",external:true)
+                    }
+                } header:{settingsHeader("Original project")}
+                Section {
+                    Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!) {
+                        settingsRow("GarlicTransfer iOS GitHub",symbol:"iphone",external:true)
+                    }
+                    Link(destination:URL(string:"https://github.com/earthonion/GarlicTransfer")!) {
+                        settingsRow("Original GarlicTransfer project",symbol:"chevron.left.forwardslash.chevron.right",external:true)
+                    }
+                    Link(destination:URL(string:"https://github.com/Rival99900/GarlicTransferEnhanced")!) {
+                        settingsRow("GarlicTransfer Enhanced",symbol:"arrow.up.right",external:true)
+                    }
+                    Link(destination:URL(string:"https://ko-fi.com/rival960")!) {
+                        settingsRow("Rival960 on Ko-fi",symbol:"heart",external:true)
+                    }
+                } footer:{Text("Support is optional. GarlicSaves priority is managed by GarlicSaves, not by this app.")}
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+        }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT,skinBackground:skinListBackground)).navigationTitle("Support the project")
     }
     private var aboutSettings:some View {
         List {
@@ -2961,7 +3046,7 @@ private struct HandoffDraft: Identifiable {
     }
     private var connectionSection: some View {
         Section("PS5 download preview") {
-            Text(model.localized(privacyMode ? (model.downloading ? "Download session active" : "Download session status hidden") : model.downloadStatus)).textSelection(.enabled)
+            Text(model.displayStatus(model.downloadStatus,privateMode:privacyMode)).textSelection(.enabled)
             if model.downloading && model.downloadPhase != "select" && model.downloadPhase != "finish" {
                 ProgressView()
             }

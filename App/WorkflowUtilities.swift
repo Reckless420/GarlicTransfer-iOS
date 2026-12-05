@@ -75,10 +75,9 @@ struct ReportLine: Codable, Identifiable {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:8) {
                     if entries.isEmpty {Text(model.localized(uploadsOnly ? "No cached upload logs." : "No log entries yet."))}
-                    if privacyMode {Text("Activity log hidden in Privacy Mode.")}
-                    else {ForEach(entries) {line in
-                        Text(line.localizedText(language:model.uiLanguage)).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
-                    }}
+                    ForEach(entries) {line in
+                        Text(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode)).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                    }
                     Color.clear.frame(height:1).id("end")
                 }.padding()
             }.onAppear{proxy.scrollTo("end",anchor:.bottom)}
@@ -87,7 +86,7 @@ struct ReportLine: Codable, Identifiable {
         .navigationTitle(model.localized(uploadsOnly ? "Upload History" : "Activity log"))
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
-                ShareLink(item:privacyMode ? model.localized("Activity log hidden in Privacy Mode.") : (uploadsOnly ? model.uploadHistoryReport : model.reportText)) {Image(systemName:"square.and.arrow.up")}
+                ShareLink(item:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode)) {Image(systemName:"square.and.arrow.up")}
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }
         }

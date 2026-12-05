@@ -206,6 +206,7 @@ import GarlicCore
     private var candidateIDs:Set<UUID> {Set(candidates.map(\.id))}
     @State private var ps5Error=""
     @State private var destinationTitle=""
+    @State private var confirmExisting=false
 
     var body:some View {
         NavigationStack {
@@ -240,15 +241,19 @@ import GarlicCore
                             Label("Ready to transfer",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
                         } else {
                             ForEach(model.uploadBlockers(selected),id:\.self){reason in
-                                Label((privacyMode ? "Transfer requirement not met. Disable Privacy Mode for details." : reason),systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
+                                Label(model.displayStatus(reason,privateMode:privacyMode),systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    Text("Matching console saves will be replaced. Verify the destination and account, and keep original backups.").font(.caption).foregroundStyle(.secondary)
-                    Button("Start transfer to PS5"){model.startUpload(selected,destinationTitle:destinationTitle)}
+                    Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.").font(.caption).foregroundStyle(.secondary)
+                    Button("Start transfer to PS5"){
+                        if model.existingUploadTitles(selected,destinationTitle:destinationTitle).isEmpty {
+                            model.startUpload(selected,destinationTitle:destinationTitle)
+                        } else {confirmExisting=true}
+                    }
                         .disabled(!model.canStartUpload(selected) || (!destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !SaveOwner.validTitle(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased())))
                     if !model.uploading {
-                        Text((privacyMode ? "Hidden in Privacy mode" : model.uploadStatus)).font(.caption).textSelection(.enabled)
+                        Text(model.displayStatus(model.uploadStatus,privateMode:privacyMode)).font(.caption).textSelection(.enabled)
                         DisclosureGroup("Report PS5 error") {
                             PrivacyTextField("PS5 error code (optional)",text:$ps5Error).textInputAutocapitalization(.characters).autocorrectionDisabled()
                             Button("Add error to log"){model.noteUploadConsoleError(ps5Error);ps5Error=""}.disabled(ps5Error.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
@@ -256,6 +261,12 @@ import GarlicCore
                     }
                 }
 
+            }
+            .confirmationDialog("Existing saves detected",isPresented:$confirmExisting,titleVisibility:.visible) {
+                Button("Send anyway"){model.startUpload(selected,destinationTitle:destinationTitle)}
+                Button("Cancel",role:.cancel){}
+            } message:{
+                Text("The last PS5 save list includes this game for the target account. Data Transfer may skip it. Back up the existing save and remove it on the PS5 only if you intend to replace it. The list may be outdated.")
             }
             .navigationTitle("Upload Saves")
             .toolbar{ToolbarItem(placement:.cancellationAction){Button("Close"){dismiss()}.disabled(model.uploading)}}
@@ -292,15 +303,15 @@ import GarlicCore
                 Label(model.uploading ? "Transfer in progress" : "Upload log",systemImage:"terminal")
                     .font(.caption.weight(.semibold))
                 Spacer()
-                ShareLink(item:privacyMode ? "Activity log hidden in Privacy Mode." : model.uploadReport){Image(systemName:"square.and.arrow.up").font(.subheadline)}
+                ShareLink(item:model.privateReport(model.uploadReport,enabled:privacyMode)){Image(systemName:"square.and.arrow.up").font(.subheadline)}
                     .accessibilityLabel("Share full upload log")
             }
             ScrollViewReader {proxy in
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:4) {
-                        if recent.isEmpty {Text((privacyMode ? "Hidden in Privacy mode" : model.uploadStatus)).font(.caption2)}
+                        if recent.isEmpty {Text(model.displayStatus(model.uploadStatus,privateMode:privacyMode)).font(.caption2)}
                         ForEach(recent){line in
-                            Text((privacyMode ? "Activity log hidden in Privacy Mode." : line.message)).font(.system(.caption2,design:.monospaced))
+                            Text(model.displayStatus(line.message,privateMode:privacyMode)).font(.system(.caption2,design:.monospaced))
                                 .foregroundStyle(line.message.contains("ERROR") ? Color.red : Color.primary)
                                 .textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                         }
