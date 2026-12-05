@@ -118,25 +118,62 @@ struct Item: Codable, Identifiable {
     }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
-    var canSwitchBackend:Bool {!busy && !searching && queueAvailable && !items.contains{ $0.phase != "done" && ($0.job != nil || $0.phase != "pending") }}
+    private var backendSwitchIdle:Bool {!busy && !searching && !pairing && queueAvailable}
+    private func isRestartableLocalItem(_ item:Item)->Bool {
+        item.phase=="local-interrupted" && item.job==nil && item.output==nil && item.remoteBatchID==nil && item.remoteEncryptImage==nil
+    }
+    var interruptedLocalSwitchCount:Int {
+        useLocalWorker ? items.filter{isRestartableLocalItem($0)}.count : 0
+    }
+    private var hasBackendBoundJobs:Bool {
+        items.contains{$0.phase != "done" && ($0.job != nil || $0.phase != "pending")}
+    }
+    var canSwitchBackend:Bool {
+        backendSwitchIdle && !items.contains{item in
+            item.phase != "done" && (item.job != nil || item.phase != "pending") &&
+            !(useLocalWorker && isRestartableLocalItem(item))
+        }
+    }
+    var backendSwitchBlockReason:String? {
+        if busy || pairing {return "Active work is running. Wait for it to finish or cancel it in Activity."}
+        if searching {return "Console discovery is running. Try again when it finishes."}
+        if !queueAvailable {return "The queue could not be opened. Check Diagnostics before switching."}
+        if !canSwitchBackend {return "Resolve active or interrupted jobs before changing the Oracle backend."}
+        return nil
+    }
     // Inspecting or configuring an unused local backend must not require
     // clearing interrupted remote jobs. Keep the active local queue protected.
     var canInspectLocalWorker:Bool {!busy && !searching && !pairing}
-    var canConfigureLocalWorker:Bool {canInspectLocalWorker && (!useLocalWorker || canSwitchBackend)}
+    var canConfigureLocalWorker:Bool {canInspectLocalWorker && (!useLocalWorker || (backendSwitchIdle && !hasBackendBoundJobs))}
     var localWorkerConfigurationBlockReason:String? {
         if busy || pairing {return "Active work is running. Wait for it to finish or cancel it in Activity."}
         if searching {return "Console discovery is running. Try again when it finishes."}
         if useLocalWorker && !queueAvailable {return "The active local queue could not be opened. Diagnostics are available; configuration is protected."}
-        if useLocalWorker && !canSwitchBackend {return "The active local backend has unfinished jobs. Resolve those jobs before changing its configuration or starting/stopping the helper. Read-only diagnostics are still available."}
+        if useLocalWorker && !canConfigureLocalWorker {return "The active local backend has unfinished jobs. Resolve those jobs before changing its configuration or starting/stopping the helper. Read-only diagnostics are still available."}
         return nil
     }
     var localConfig:LocalJBConfiguration? {LocalJBConfiguration.saved}
     var backendReady:Bool {useLocalWorker ? localConfig != nil : credentials != nil}
     private var transferKey:String? {useLocalWorker ? (localConfig == nil ? nil : "") : credentials?.worker_key}
-    func selectBackend(local:Bool)throws {
+    func selectBackend(local:Bool,requeueInterruptedLocal:Bool=false)throws {
         guard local != useLocalWorker else{return}
-        guard canSwitchBackend else{throw WorkerError.invalid("Resolve active or interrupted jobs before changing the Oracle backend.")}
+        guard canSwitchBackend else{throw WorkerError.invalid(backendSwitchBlockReason ?? "Resolve active or interrupted jobs before changing the Oracle backend.")}
         if local && localConfig==nil {throw WorkerError.invalid("Select an eligible JB PS5 first.")}
+        let count=interruptedLocalSwitchCount
+        if !local && count>0 {
+            guard requeueInterruptedLocal else{throw WorkerError.invalid("Confirm restarting interrupted local saves before switching.")}
+            let previous=items
+            let ids=Set(items.filter{isRestartableLocalItem($0)}.map(\.id))
+            // Local operations have no resumable server job. Restart only from
+            // the retained input, never send a local checkpoint to the remote API.
+            for index in items.indices where ids.contains(items[index].id) {
+                items[index].phase="pending"
+            }
+            do {try persist()} catch {items=previous;throw error}
+            for id in ids {queueMessages.removeValue(forKey:id)}
+            recordLog("Queue","Requeued \(count) interrupted local save(s) for manual restart. Original files retained.")
+        }
+        resumeAfterBackground=nil
         useLocalWorker=local;UserDefaults.standard.set(local,forKey:"useLocalJBWorker")
         status=local ? "Local JB worker selected." : "Remote Oracle selected."
     }
@@ -3947,6 +3984,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
     }
     @State private var oracleMessage=""
+    @State private var confirmLocalBackendSwitch=false
     private var garlicSavesSettings:some View {
         List {
             Group {
@@ -3970,9 +4008,16 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section("Local JB Worker - Experimental") {
                 Toggle("Local JB PS5 oracle",isOn:Binding(get:{model.useLocalWorker},set:{local in
-                    do{try model.selectBackend(local:local);oracleMessage=""}catch{oracleMessage=error.localizedDescription}
+                    if !local && model.interruptedLocalSwitchCount>0 {
+                        confirmLocalBackendSwitch=true
+                    } else {
+                        do{try model.selectBackend(local:local);oracleMessage=""}catch{oracleMessage=error.localizedDescription}
+                    }
                 })).disabled(!model.canSwitchBackend)
                 Text("Turn off to use GarlicSaves.").garlicFont(.caption).foregroundStyle(.secondary)
+                if let reason=model.backendSwitchBlockReason {
+                    Text(model.localized(reason)).garlicFont(.caption).foregroundStyle(.orange)
+                }
                 NavigationLink(value:SettingsPage.localWorker) {
                     settingsRow("Configure JB worker",symbol:"gamecontroller",detail:privacyMode ? (model.localConfig == nil ? nil : "Hidden") : model.localConfig?.ip)
                 }
@@ -3982,6 +4027,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }.garlicCardRowBackground(usesCustomSurfaces ? surface : nil,border:cardBorder,width:cardBorderWidth)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Oracle")
             .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
+            .confirmationDialog("Switch to GarlicSaves?",isPresented:$confirmLocalBackendSwitch,titleVisibility:.visible) {
+                Button("Switch and requeue interrupted saves") {
+                    do{try model.selectBackend(local:false,requeueInterruptedLocal:true);oracleMessage=""}catch{oracleMessage=error.localizedDescription}
+                }
+                Button("Cancel",role:.cancel) {}
+            } message:{
+                Text("Interrupted local saves will return to the pending queue. Original files and completed results are kept. Nothing is uploaded until you manually start the queue with GarlicSaves.")
+            }
 
     }
     private var accountSettings:some View {
