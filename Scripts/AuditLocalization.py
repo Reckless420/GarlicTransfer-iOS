@@ -52,13 +52,20 @@ for lang in languages[1:]:
     print(f"{lang}: {len(values)} keys")
 
 labels = re.compile(r'\b(?:Text|Button|Label|Section|Toggle|Picker|NavigationLink|TextField|SecureField|navigationTitle|alert|confirmationDialog|LocalizedStringKey)\(\s*"((?:\\.|[^"\\])*)"')
+# These exact values are brand/author credits or a hexadecimal example,
+# not translatable interface copy. Keep this list narrow and explicit.
+verbatim_labels = {
+    "0123456789abcdef", "EBT", "GarlicSaves", "GarlicTransfer",
+    "GarlicTransfer Enhanced · Rival99900", "GarlicTransfer iOS · jxz4y",
+    "GarlicTransfer · earthonion", "GarlicTransfer · iOS",
+}
 missing = set()
 for path in sorted((root / "App").rglob("*.swift")):
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         for key in labels.findall(line):
             if "\\(" in key or not re.search(r"[A-Za-z]{2}", key):
                 continue
-            if key not in reference:
+            if key not in reference and key not in verbatim_labels:
                 missing.add((key, str(path.relative_to(root)), number))
 if missing:
     print(f"::notice::{len(missing)} literal label candidates need review (may include brand names or identifiers).")
