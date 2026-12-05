@@ -689,3 +689,8 @@
 "Batch decryption" = "Descriptografia em lote";
 "Batch decryption (Experimental)" = "Descriptografia em lote (experimental)";
 "Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combina até 8 saves do mesmo lote de download em uma tarefa GarlicSaves, até 128 MiB no total. Tarefas aceitas, criptografia e processamento local permanecem separados.";
+
+"Queue all for this game (%lld)" = "Adicionar todo este jogo à fila (%lld)";
+"Queue this download (%lld)" = "Adicionar este download à fila (%lld)";
+"Latest download" = "Download mais recente";
+"Download date unavailable" = "Data do download indisponível";
