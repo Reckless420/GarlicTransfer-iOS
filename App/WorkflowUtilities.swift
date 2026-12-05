@@ -124,7 +124,7 @@ struct ReportLine: Codable, Identifiable {
                     Text("Creates an extra standalone folder for each new decrypted save in Files → GarlicTransfer → Exports → Experimental Decrypted. Import a save folder under Encrypt to test it. Normal results are unchanged.").garlicFont(.caption).foregroundStyle(.secondary)
                     Toggle("Batch encryption (Experimental)",isOn:Binding(get:{model.experimentalBatchEncrypt},set:{model.setExperimentalBatchEncrypt($0)}))
                         .disabled(model.busy || model.useLocalWorker || model.workerOrigin != OnlineNetworkSettings.defaultOrigin)
-                    Text("Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text("Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained.").garlicFont(.caption).foregroundStyle(.secondary)
                     Toggle("Preview supporter menu",isOn:Binding(get:{updates.supporterPreviewEnabled},set:{updates.setSupporterPreview($0)}))
                     if updates.supporterPreviewEnabled {
                         Picker("Preview plan",selection:$updates.supporterPreviewPlan) {
