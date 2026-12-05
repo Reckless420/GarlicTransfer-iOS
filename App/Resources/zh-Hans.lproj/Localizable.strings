@@ -684,7 +684,7 @@
 "Title not verified by the catalogue. Double-check the destination ID." = "目录未验证此标题。请仔细检查目标 ID。";
 "This title may be a different game or edition. Verify the destination before continuing." = "此标题可能属于其他游戏或版本。请在继续前核实目标。";
 "Choose a different regional title ID and verify any catalogue warning." = "请选择不同的地区标题 ID，并核实目录中的任何警告。";
-"Automatically refreshes every minute while open." = "页面打开时每分钟自动刷新。";
+"Automatically refreshes every 30 seconds while open." = "打开时每 30 秒自动刷新。";
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "删除本地存档、关联结果以及 GarlicTransfer 在“文件”中的对应副本。PS5 存档和单独导出的文件将保留。";
 "Batch decryption" = "批量解密";
 "Batch decryption (Experimental)" = "批量解密（实验性）";

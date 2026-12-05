@@ -684,7 +684,7 @@
 "Title not verified by the catalogue. Double-check the destination ID." = "Título não verificado pelo catálogo. Confira o ID de destino.";
 "This title may be a different game or edition. Verify the destination before continuing." = "Este título pode ser de outro jogo ou edição. Verifique o destino antes de continuar.";
 "Choose a different regional title ID and verify any catalogue warning." = "Escolha outro ID de título regional e verifique qualquer aviso do catálogo.";
-"Automatically refreshes every minute while open." = "Atualiza automaticamente a cada minuto enquanto estiver aberta.";
+"Automatically refreshes every 30 seconds while open." = "Atualiza automaticamente a cada 30 segundos enquanto estiver aberto.";
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Exclui saves locais, resultados vinculados e cópias correspondentes do GarlicTransfer em Arquivos. Saves do PS5 e exportações separadas são mantidos.";
 "Batch decryption" = "Descriptografia em lote";
 "Batch decryption (Experimental)" = "Descriptografia em lote (experimental)";

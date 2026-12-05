@@ -26,7 +26,7 @@ import GarlicCore
             congested=ServerLoadPolicy.congested(queued:snapshot.queued,workers:snapshot.workersOnline,previouslyCongested:congested)
         }
     }
-    static let dashboardRefreshInterval:TimeInterval=60
+    static let dashboardRefreshInterval:TimeInterval=30
     func refreshAllowed(at now:Date,minimumInterval:TimeInterval=300)->Bool {
         guard !loading else{return false}
         return refreshDelay(at:now,minimumInterval:minimumInterval)==0
@@ -180,7 +180,7 @@ import GarlicCore
                     Button {refreshGeneration &+= 1} label:{
                         Label("Refresh statistics",systemImage:"arrow.clockwise").frame(maxWidth:.infinity).padding(.vertical,5)
                     }.buttonStyle(.bordered).disabled(scenePhase != .active || !store.refreshAllowed(at:now,minimumInterval:GarlicStatsStore.dashboardRefreshInterval))
-                    Text("Automatically refreshes every minute while open.").font(.caption).foregroundStyle(.secondary)
+                    Text("Automatically refreshes every 30 seconds while open.").font(.caption).foregroundStyle(.secondary)
                         .frame(maxWidth:.infinity)
                     Text("Historical activity is not included in the current API.").font(.caption).foregroundStyle(.secondary)
                     Link("View historical activity",destination:URL(string:"https://garlicsaves.com/stats")!).font(.caption)

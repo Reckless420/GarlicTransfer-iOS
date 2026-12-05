@@ -684,7 +684,7 @@
 "Title not verified by the catalogue. Double-check the destination ID." = "Title not verified by the catalogue. Double-check the destination ID.";
 "This title may be a different game or edition. Verify the destination before continuing." = "This title may be a different game or edition. Verify the destination before continuing.";
 "Choose a different regional title ID and verify any catalogue warning." = "Choose a different regional title ID and verify any catalogue warning.";
-"Automatically refreshes every minute while open." = "Automatically refreshes every minute while open.";
+"Automatically refreshes every 30 seconds while open." = "Automatically refreshes every 30 seconds while open.";
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept.";
 "Batch decryption" = "Batch decryption";
 "Batch decryption (Experimental)" = "Batch decryption (Experimental)";
