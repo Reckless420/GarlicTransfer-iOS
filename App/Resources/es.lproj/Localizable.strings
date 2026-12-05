@@ -696,3 +696,5 @@
 "Download date unavailable" = "Fecha de descarga no disponible";
 "Queue all for this user (%lld)" = "Añadir todos los archivos de este usuario a la cola (%lld)";
 "User %lld" = "Usuario %lld";
+"Unknown user" = "Usuario desconocido";
+"Decryption date unavailable" = "Fecha de descifrado no disponible";
