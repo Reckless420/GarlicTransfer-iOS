@@ -26,6 +26,32 @@ final class PSNAccountsTests: XCTestCase {
         XCTAssertEqual(store.accounts.first?.name,"Main")
         XCTAssertEqual(try JSONDecoder().decode(PSNAccounts.self,from:JSONEncoder().encode(store)),store)
     }
+    func testDefaultAccountSelectionAndFallback() throws {
+        var store=PSNAccounts()
+        try store.save(name:"First",accountID:"0123456789abcdef")
+        let first=try XCTUnwrap(store.accounts.first?.id)
+        XCTAssertEqual(store.defaultID,first)
+        XCTAssertEqual(store.selectedID,first)
+        try store.save(name:"Second",accountID:"1111111111111111")
+        let second=try XCTUnwrap(store.accounts.last?.id)
+        try store.setDefault(second)
+        try store.select(nil)
+        XCTAssertEqual(store.defaultID,second)
+        store.selectDefault()
+        XCTAssertEqual(store.selectedID,second)
+        let restored=try JSONDecoder().decode(PSNAccounts.self,from:JSONEncoder().encode(store))
+        XCTAssertEqual(restored.defaultID,second)
+        store.remove(second)
+        XCTAssertEqual(store.defaultID,first)
+        XCTAssertEqual(store.selectedID,first)
+    }
+    func testStrictRegionTitleMatching() {
+        let index=GameTitleIndex(tsv:"PPSA00001\tGame A\nPPSA00002\tGame A\nPPSA00003\tGame B")
+        XCTAssertTrue(DestinationTitles.isRelatedDestination("PPSA00002",source:"PPSA00001",index:index))
+        XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA00001",source:"PPSA00001",index:index))
+        XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA00003",source:"PPSA00001",index:index))
+        XCTAssertFalse(DestinationTitles.isRelatedDestination("PPSA99999",source:"PPSA00001",index:index))
+    }
     func testManualAndExactBytes() throws {
         var store = PSNAccounts()
         try store.save(name:"Main",accountID:"0123456789abcdef")

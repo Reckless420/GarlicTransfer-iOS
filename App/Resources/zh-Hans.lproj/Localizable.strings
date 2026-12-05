@@ -674,3 +674,7 @@
 "Skin name" = "皮肤名称";
 "Export failed" = "导出失败";
 "My Theme" = "我的主题";
+"Default target account" = "默认目标账户";
+"Used automatically for new target account selections. Existing queued jobs are unchanged." = "自动用于新的目标账户选择。现有队列任务不变。";
+"Choose a different known title ID for the same game." = "请选择同一游戏的另一个已知标题 ID。";
+"Matching game title" = "游戏标题匹配";

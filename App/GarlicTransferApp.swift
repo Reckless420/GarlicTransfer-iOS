@@ -1106,6 +1106,7 @@ struct Item: Codable, Identifiable {
         do {
             if FileManager.default.fileExists(atPath:accountsFile.path) {
                 psnAccounts = try JSONDecoder().decode(PSNAccounts.self,from:Data(contentsOf:accountsFile))
+                psnAccounts.selectDefault()
             }
         } catch {
             accountsAvailable = false
@@ -1162,6 +1163,13 @@ struct Item: Codable, Identifiable {
             try next.select(id)
             try commitAccounts(next)
         } catch { accountsError = error.localizedDescription }
+    }
+    func setDefaultAccount(_ id:UUID) {
+        do {
+            var next=psnAccounts
+            try next.setDefault(id)
+            try commitAccounts(next)
+        } catch {accountsError=error.localizedDescription}
     }
     func removeAccount(_ id: UUID) {
         do {
@@ -1330,7 +1338,10 @@ struct Item: Codable, Identifiable {
                         let rewrite=Task.detached(priority:.utility){
                             let size=try staged.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
                             guard SaveInputBudget.canBuffer(size,ceiling:inputLimit) else{throw WorkerError.invalid("Not enough available iOS memory for ReRegion.")}
-                            let bytes=try SaveOwner.prepareRegion(Data(contentsOf:staged,options:.mappedIfSafe),target:region,keystone:keystone,limit:inputLimit)
+                            let original=try Data(contentsOf:staged,options:.mappedIfSafe)
+                            let sourceTitle=try SaveOwner.regionSample(original).titleID
+                            guard DestinationTitles.isRelatedDestination(region,source:sourceTitle,index:GameTitles.index) else{throw WorkerError.invalid("Choose a different known title ID for the same game.")}
+                            let bytes=try SaveOwner.prepareRegion(original,target:region,keystone:keystone,limit:inputLimit)
                             try bytes.write(to:converted,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
                         }
                         try await withTaskCancellationHandler(operation:{try await rewrite.value},onCancel:{rewrite.cancel()})
@@ -2136,7 +2147,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Image(systemName:"gamecontroller.fill").font(.system(size:30)).foregroundStyle(accent)
                         VStack(alignment:.leading,spacing:5) {
                             Text(model.selectedConsole.map{ConsoleInfo.privacyDisplayName($0.info.name,enabled:privacyMode)} ?? model.localized("Find your PS5")).font(.headline)
-                            Text(model.localized(privacyMode ? (model.selectedConsole == nil ? "Not connected" : "Console selected") : model.console)).font(.caption).foregroundStyle(model.selectedConsole == nil ? Color.secondary : Color.green)
+                            Text(model.localized(model.selectedConsole.map{ConsoleApprovalStore.exists($0.info.hostID) ? "Paired" : "Discovered, not paired"} ?? "Not connected")).font(.caption).foregroundStyle(model.selectedConsole == nil ? Color.secondary : Color.green)
                             if let selected = model.selectedConsole {
                                 Text((privacyMode ? "" : selected.ip+" • ")+model.localized("Firmware \(JBFirmware(selected.info.firmware)?.description ?? model.localized("Unknown"))")).font(.caption2).foregroundStyle(.secondary)
                             }
@@ -2776,6 +2787,15 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var accountSettings:some View {
         List {
             Group {
+            if !model.psnAccounts.accounts.isEmpty {
+                Section {
+                    Picker("Default target account",selection:Binding<UUID?>(get:{model.psnAccounts.defaultID},set:{if let id=$0 {model.setDefaultAccount(id)}})) {
+                        ForEach(model.psnAccounts.accounts) {saved in
+                            Text(model.privacyAccountName(saved,enabled:privacyMode)).tag(Optional(saved.id))
+                        }
+                    }.disabled(model.busy)
+                } footer:{Text("Used automatically for new target account selections. Existing queued jobs are unchanged.")}
+            }
             Section("PSN accounts") {
                 if model.psnAccounts.accounts.isEmpty { Text("No saved accounts").foregroundStyle(.secondary) }
                 ForEach(model.psnAccounts.accounts) { saved in
@@ -3185,7 +3205,7 @@ private struct HandoffDraft: Identifiable {
             }
             .onAppear {
                 selected=draft.initial.map{Set([$0])} ?? Set(candidates.map(\.id))
-                accountID=model.psnAccounts.selectedID
+                accountID=model.psnAccounts.defaultID
             }
         }
     }

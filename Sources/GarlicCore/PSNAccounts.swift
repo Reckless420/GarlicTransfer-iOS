@@ -42,6 +42,13 @@ public struct SavedPSNAccount: Codable, Equatable, Identifiable, Sendable {
 public struct PSNAccounts: Codable, Equatable, Sendable {
     public private(set) var accounts: [SavedPSNAccount] = []
     public private(set) var selectedID: UUID?
+    public private(set) var preferredID: UUID?
+    public var defaultID: UUID? { accounts.first(where:{$0.id==preferredID})?.id ?? accounts.first?.id }
+    public mutating func setDefault(_ id:UUID) throws {
+        guard accounts.contains(where:{$0.id==id}) else{throw WorkerError.invalid("Account no longer exists.")}
+        preferredID=id;selectedID=id
+    }
+    public mutating func selectDefault() {selectedID=defaultID}
     public init() {}
     public mutating func save(id: UUID? = nil, name: String, accountID: String) throws {
         let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -56,7 +63,9 @@ public struct PSNAccounts: Codable, Equatable, Sendable {
             guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw WorkerError.invalid("Account no longer exists.") }
             accounts[index] = SavedPSNAccount(id:id,name:label,accountID:hex)
         } else {
+            let wasEmpty=accounts.isEmpty
             accounts.append(SavedPSNAccount(name:label,accountID:hex))
+            if wasEmpty {selectDefault()}
         }
     }
     public mutating func select(_ id: UUID?) throws {
@@ -65,7 +74,8 @@ public struct PSNAccounts: Codable, Equatable, Sendable {
     }
     public mutating func remove(_ id: UUID) {
         accounts.removeAll { $0.id == id }
-        if selectedID == id { selectedID = nil }
+        if preferredID == id { preferredID=nil }
+        if selectedID == id { selectDefault() }
     }
     public var selected: SavedPSNAccount? { accounts.first { $0.id == selectedID } }
     public func target(manual: String) throws -> String {

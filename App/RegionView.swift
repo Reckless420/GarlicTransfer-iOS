@@ -48,6 +48,10 @@ import GarlicCore
         if manualKeyTitle==normalized{return manualKey}
         return nil
     }
+    private var validDestination:Bool {
+        guard let sourceInfo else{return false}
+        return DestinationTitles.isRelatedDestination(normalized,source:sourceInfo.titleID,index:GameTitles.index)
+    }
     private var ready:Bool {
         guard let source,loadedSource==source,let sourceInfo,sourceInfo.titleID != normalized,
               candidates.contains(where:{$0.id==source}) else{return false}
@@ -57,7 +61,7 @@ import GarlicCore
             }
             guard selectedKey != nil,!sampleLoading else{return false}
         }
-        return SaveOwner.validTitle(normalized) && AccountID.valid(target) && !sourceLoading && model.canManageSaves
+        return validDestination && AccountID.valid(target) && !sourceLoading && model.canManageSaves
     }
     private func saveLabel(_ item:Item)->String {
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
@@ -91,9 +95,14 @@ import GarlicCore
                     if !sourceError.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : sourceError)).font(.caption).foregroundStyle(.orange)}
                 }
                 Section("Destination region") {
-                    DestinationTitleField(model:model,title:$title,sourceTitle:sourceInfo?.titleID)
-                    if sourceInfo?.titleID==normalized {
-                        Text("Choose a different regional title ID.").font(.caption).foregroundStyle(.orange)
+                    DestinationTitleField(model:model,title:$title,sourceTitle:sourceInfo?.titleID,strictRelated:true)
+                        .disabled(sourceInfo==nil || sourceLoading)
+                    if !normalized.isEmpty,sourceInfo != nil {
+                        if validDestination {
+                            Label("Matching game title",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                        } else {
+                            Text("Choose a different known title ID for the same game.").font(.caption).foregroundStyle(.orange)
+                        }
                     }
                 }
                 Section("Compatibility") {
@@ -124,7 +133,7 @@ import GarlicCore
                     Text("Create a save in the destination game, download and decrypt it, then choose it here. The original save is not replaced.").font(.caption).foregroundStyle(.secondary)
                     DisclosureGroup("Advanced",isExpanded:$advanced) {
                         Button("Choose destination keystone") {importingZIP=false;importing=true}
-                            .disabled(!SaveOwner.validTitle(normalized) || sourceInfo?.titleID==normalized)
+                            .disabled(!validDestination)
                         if manualKey != nil && manualKeyTitle==normalized {Label("Manual keystone selected",systemImage:"checkmark.circle.fill").foregroundStyle(.green)}
                         Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").font(.caption)
                     }
@@ -176,12 +185,12 @@ import GarlicCore
         }
         .onAppear {
             if !initializedAccount {
-                account=model.psnAccounts.selectedID
+                account=model.psnAccounts.defaultID
                 initializedAccount=true
             }
         }
-        .onChange(of:source) {_,id in
-            if case .local(let sampleID)?=sampleChoice,sampleID==id {sampleChoice=nil;sampleInfo=nil}
+        .onChange(of:source) {_,_ in
+            title="";sampleChoice=nil;sampleInfo=nil;manualKey=nil;manualKeyTitle=""
         }
         .onChange(of:normalized) {_,_ in manualKey=nil;manualKeyTitle=""}
         .task(id:source) {

@@ -674,3 +674,7 @@
 "Skin name" = "Nom du skin";
 "Export failed" = "Échec de l’exportation";
 "My Theme" = "Mon thème";
+"Default target account" = "Compte cible par défaut";
+"Used automatically for new target account selections. Existing queued jobs are unchanged." = "Utilisé automatiquement pour les nouvelles sélections de compte cible. Les tâches en file restent inchangées.";
+"Choose a different known title ID for the same game." = "Choisissez un autre ID de titre connu pour le même jeu.";
+"Matching game title" = "Titre du jeu correspondant";

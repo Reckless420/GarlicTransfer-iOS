@@ -17,6 +17,9 @@ public enum DestinationTitles {
             return name.compare(other,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame
         }
     }
+    public static func isRelatedDestination(_ id:String,source:String,index:GameTitleIndex)->Bool {
+        related([id],source:source,index:index).contains(id)
+    }
     public static func matching(_ ids:[String],query:String,index:GameTitleIndex)->[String] {
         let visible=normalized(ids).filter{index.matches(query:query,values:[$0,index.name(for:$0) ?? "Unknown game"])}
         return visible.sorted { lhs,rhs in

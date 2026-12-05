@@ -674,3 +674,7 @@
 "Skin name" = "Nombre del skin";
 "Export failed" = "Error al exportar";
 "My Theme" = "Mi tema";
+"Default target account" = "Cuenta de destino predeterminada";
+"Used automatically for new target account selections. Existing queued jobs are unchanged." = "Se usa automáticamente en nuevas selecciones de cuenta de destino. Los trabajos en cola no cambian.";
+"Choose a different known title ID for the same game." = "Elige un ID de título conocido diferente para el mismo juego.";
+"Matching game title" = "Título del juego coincidente";

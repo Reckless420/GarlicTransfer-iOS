@@ -5,6 +5,7 @@ import GarlicCore
     @ObservedObject var model:Model
     @Binding var title:String
     var sourceTitle:String?=nil
+    var strictRelated=false
     private var normalized:String {title.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
     var body:some View {
         TextField("Title ID (PPSA12345)",text:$title)
@@ -17,7 +18,7 @@ import GarlicCore
             Text("Use PPSA followed by five digits.").font(.caption).foregroundStyle(.orange)
         }
         NavigationLink {
-            DestinationGamePicker(title:$title,console:model.destinationConsoleTitles,downloaded:model.destinationDownloadedTitles,sourceTitle:sourceTitle)
+            DestinationGamePicker(title:$title,console:model.destinationConsoleTitles,downloaded:model.destinationDownloadedTitles,sourceTitle:sourceTitle,strictRelated:strictRelated)
         } label:{
             Label("Choose from PS5 games",systemImage:"gamecontroller")
         }.disabled(model.busy)
@@ -29,11 +30,13 @@ import GarlicCore
     let console:[String]
     let downloaded:[String]
     var sourceTitle:String?=nil
+    var strictRelated=false
     @State private var showAll=false
     @Environment(\.dismiss) private var dismiss
     @State private var search=""
     private func allowed(_ ids:[String])->[String] {
-        guard let sourceTitle,!showAll else{return ids}
+        guard let sourceTitle else{return strictRelated ? [] : ids}
+        if showAll && !strictRelated {return ids}
         return DestinationTitles.related(ids,source:sourceTitle,index:GameTitles.index)
     }
     private var visibleConsole:[String] {DestinationTitles.matching(allowed(console),query:search,index:GameTitles.index)}
@@ -44,7 +47,7 @@ import GarlicCore
         List {
             if sourceTitle != nil {
                 Section {
-                    Toggle("Show all games",isOn:$showAll)
+                    if !strictRelated {Toggle("Show all games",isOn:$showAll)}
                     Text("Matching game names are suggestions only. Verify the destination version.").font(.caption).foregroundStyle(.secondary)
                 }
             }

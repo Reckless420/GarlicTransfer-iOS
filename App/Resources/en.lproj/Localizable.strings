@@ -674,3 +674,7 @@
 "Skin name" = "Skin name";
 "Export failed" = "Export failed";
 "My Theme" = "My Theme";
+"Default target account" = "Default target account";
+"Used automatically for new target account selections. Existing queued jobs are unchanged." = "Used automatically for new target account selections. Existing queued jobs are unchanged.";
+"Choose a different known title ID for the same game." = "Choose a different known title ID for the same game.";
+"Matching game title" = "Matching game title";
