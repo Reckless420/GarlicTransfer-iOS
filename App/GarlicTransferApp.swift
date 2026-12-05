@@ -92,6 +92,7 @@ struct Item: Codable, Identifiable {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
     }
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
+    @Published private(set) var useLocalTransferOracle=TransferOraclePolicy.initialChoice(saved:UserDefaults.standard.object(forKey:"useLocalTransferOracle") as? Bool,legacyLocal:UserDefaults.standard.bool(forKey:"useLocalJBWorker"))
     @Published private(set) var experimentalBatchEncrypt=false
     var batchEncryptEnabled:Bool {
         experimentalBatchEncrypt && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
@@ -145,6 +146,9 @@ struct Item: Codable, Identifiable {
     // clearing interrupted remote jobs. Keep the active local queue protected.
     var canInspectLocalWorker:Bool {!busy && !searching && !pairing}
     var canConfigureLocalWorker:Bool {canInspectLocalWorker && (!useLocalWorker || (backendSwitchIdle && !hasBackendBoundJobs))}
+    var canStartLocalHelper:Bool {canInspectLocalWorker && queueAvailable && (!useLocalWorker || !items.contains{item in
+        item.phase != "done" && (item.job != nil || item.phase != "pending") && !isRestartableLocalItem(item)
+    })}
     var localWorkerConfigurationBlockReason:String? {
         if busy || pairing {return "Active work is running. Wait for it to finish or cancel it in Activity."}
         if searching {return "Console discovery is running. Try again when it finishes."}
@@ -154,7 +158,24 @@ struct Item: Codable, Identifiable {
     }
     var localConfig:LocalJBConfiguration? {LocalJBConfiguration.saved}
     var backendReady:Bool {useLocalWorker ? localConfig != nil : credentials != nil}
-    private var transferKey:String? {useLocalWorker ? (localConfig == nil ? nil : "") : credentials?.worker_key}
+    var transferBackendReady:Bool {TransferOraclePolicy.ready(local:useLocalTransferOracle,localConfigured:localConfig != nil,remoteAuthorized:credentials != nil)}
+    var canSwitchTransferOracle:Bool {!busy && !searching && !pairing && !uploadReviewActive}
+    private var transferKey:String? {useLocalTransferOracle ? (localConfig == nil ? nil : "") : credentials?.worker_key}
+    func selectTransferOracle(local:Bool)throws {
+        guard local != useLocalTransferOracle else{return}
+        guard canSwitchTransferOracle else{throw WorkerError.invalid("Finish active transfers before changing the transfer Oracle.")}
+        if local && localConfig==nil {throw WorkerError.invalid("Select an eligible JB PS5 first.")}
+        useLocalTransferOracle=local
+        UserDefaults.standard.set(local,forKey:"useLocalTransferOracle")
+        recordLog("Transfer",local ? "Local transfer Oracle selected." : "GarlicSaves transfer Oracle selected.")
+    }
+    private func prepareTransferOracle()async throws {
+        guard useLocalTransferOracle else{return}
+        let session=try sessionForLocal()
+        do{try await session.prepare()}
+        catch is CancellationError {throw CancellationError()}
+        catch{throw WorkerError.invalid("Local transfer Oracle is not ready. Check the JB PS5 and helper before retrying: "+error.localizedDescription)}
+    }
     func selectBackend(local:Bool,requeueInterruptedLocal:Bool=false)throws {
         guard local != useLocalWorker else{return}
         guard canSwitchBackend else{throw WorkerError.invalid(backendSwitchBlockReason ?? "Resolve active or interrupted jobs before changing the Oracle backend.")}
@@ -184,14 +205,14 @@ struct Item: Codable, Identifiable {
         let session=LocalJBSession(configuration:config);localSession=session;return session
     }
     private func transferAPI()throws->WorkerClient {
-        guard useLocalWorker else{return api}
+        guard useLocalTransferOracle else{return api}
         let session=try sessionForLocal()
         return WorkerClient(origin:workerOrigin,localDeriver:{client,server,deadline in
             try await session.derive(client:client,server:server,deadline:deadline)
         })
     }
     func startLocalHelper() {
-        guard canConfigureLocalWorker else{status=localWorkerConfigurationBlockReason ?? "Local helper control is unavailable.";return}
+        guard canStartLocalHelper else{status=localWorkerConfigurationBlockReason ?? "Local helper control is unavailable.";return}
         launch(localHelperControl:true) { [self] in
             let started=Date()
             TesterDiagnosticsStore.shared.capture("Local helper startup",rows:[.init(title:"Helper startup",state:"Info",detail:"Checking selected console and local worker. Deployment is conditional.")],started:started)
@@ -217,7 +238,7 @@ struct Item: Codable, Identifiable {
         }
     }
     private func finishLocalWork()async {
-        guard useLocalWorker,let session=localSession,UserDefaults.standard.bool(forKey:"localJBStopAfterWork") else{return}
+        guard let session=localSession,UserDefaults.standard.bool(forKey:"localJBStopAfterWork") else{return}
         do {try await session.stop(explicit:false)}
         catch {recordLog("Local worker","Automatic shutdown: "+error.localizedDescription)}
     }
@@ -305,7 +326,7 @@ struct Item: Codable, Identifiable {
     private var downloadsRoot:URL {directory.appendingPathComponent("Downloads",isDirectory:true)}
     var canDownload:Bool {
         guard let console=selectedConsole else {return false}
-        return !busy && !searching && backendReady && ConsoleApprovalStore.exists(console.info.hostID)
+        return !busy && !searching && transferBackendReady && ConsoleApprovalStore.exists(console.info.hostID)
     }
     func chooseDownloads(_ ids:[UInt32]) {
         guard downloading,downloadPhase=="select",!ids.isEmpty else {return}
@@ -386,11 +407,12 @@ struct Item: Codable, Identifiable {
     }
     func startDownload() {
         guard canDownload,let selected=selectedConsole,let approval=ConsoleApprovalStore.load(selected.info.hostID),let key=transferKey else {return}
-        launch { [self] in
+        launch(usesLocalHelper:useLocalTransferOracle) { [self] in
             downloading=true;downloadPhase="connecting";downloadEntries=[];downloadProfiles=[];chosenEntries=nil;finishDownload=nil
             defer{downloading=false;downloadPhase="idle";downloadEntries=[];downloadProfiles=[]}
             do {
                 try FileManager.default.createDirectory(at:downloadsRoot,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+                try await prepareTransferOracle()
                 let hw=transferHardware
                 try await NativeDownload.run(console:selected,approval:approval,hardware:hw,root:downloadsRoot,api:try transferAPI(),key:key,report:{[weak self] message in
                     await MainActor.run {self?.downloadStatus=message;self?.workLease.subtitle(message)}
@@ -463,7 +485,7 @@ struct Item: Codable, Identifiable {
         if searching {reasons.append("PS5 discovery is running.")}
         if selectedConsole==nil {reasons.append("Locate and select your PS5.")}
         else if !uploadConsolePaired {reasons.append("Pair the selected PS5 first.")}
-        if !backendReady {reasons.append(useLocalWorker ? "Select a JB PS5 in Oracle settings." : "Authorize GarlicSaves in Settings.")}
+        if !transferBackendReady {reasons.append(useLocalTransferOracle ? "Select a JB PS5 in Oracle settings." : "Authorize GarlicSaves in Settings.")}
         if busy {reasons.append("Another operation is running.")}
         return reasons
     }
@@ -511,15 +533,19 @@ struct Item: Codable, Identifiable {
         guard canStartUpload(ids),let console=selectedConsole,let approval=ConsoleApprovalStore.load(console.info.hostID),let key=transferKey else{return}
         lastUploadSelection=ids
         resetUploadDisplay()
-        launch { [self] in
+        launch(usesLocalHelper:useLocalTransferOracle) { [self] in
             uploading=true;uploadStatus="Preparing and validating selected saves…"
             recordLog("Upload","--- New upload attempt: \(ids.count) selected results ---")
             defer{uploading=false;uploadNeedsPower=false;uploadPowerConfirmed=false}
+            var transferStarted=false
             do {
                 let package=try await prepareUploadLibrary(ids,destinationTitle:destinationTitle)
                 defer{try? FileManager.default.removeItem(at:package.root)}
                 try Task.checkCancellation()
                 recordLog("Upload","Prepared \(package.count) images, \(package.bytes) bytes, catalogue integrity check passed.")
+                recordLog("Upload",useLocalTransferOracle ? "Transfer Oracle: Local JB Worker" : "Transfer Oracle: GarlicSaves")
+                try await prepareTransferOracle()
+                transferStarted=true
                 try await NativeUpload.run(package:package,console:console,approval:approval,api:try transferAPI(),key:key,report:{[weak self] message in
                     await MainActor.run {self?.uploadStatus=message;self?.recordLog("Upload",message);self?.workLease.subtitle(message)}
                 },waitPower:{[weak self] in
@@ -530,7 +556,10 @@ struct Item: Codable, Identifiable {
             } catch {
                 uploadStatus=error is CancellationError ? "Upload stopped. Console may contain partial changes. Check PS5 before trying again." : error.localizedDescription
                 recordLog("Upload",uploadStatus)
-                if !(error is CancellationError) && !Task.isCancelled {
+                if !transferStarted && !(error is CancellationError) && !Task.isCancelled {
+                    recordLog("Upload","Upload stopped during preparation; no transfer session was started. Completed saves are kept.")
+                }
+                if transferStarted && !(error is CancellationError) && !Task.isCancelled {
                     // NativeUpload has closed its listeners before reaching here.
                     // Check once immediately, then at 20-second intervals while absent.
                     for attempt in 0..<6 {
@@ -554,7 +583,9 @@ struct Item: Codable, Identifiable {
         let selected=items.filter{ids.contains($0.id)}
         guard !selected.isEmpty,selected.count==ids.count,selected.allSatisfy({$0.phase=="done" && $0.operation != .decrypt}) else{throw WorkerError.invalid("Select completed encrypted results")}
         guard let console=selectedConsole else{throw WorkerError.invalid("Locate the paired PS5 first")}
+        recordLog("Upload","Checking saved metadata for the selected transfer PS5…")
         let context=try ConsoleUploadContext.load(root:downloadsRoot,host:console.info.hostID)
+        recordLog("Upload","Saved PS5 catalogue loaded.")
         let title=destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
         let root=directory.appendingPathComponent("UploadStaging",isDirectory:true)
         var inputs:[UploadPreparationInput]=[]
@@ -1297,6 +1328,9 @@ struct Item: Codable, Identifiable {
     private var checkpoint: URL { directory.appendingPathComponent("queue.json") }
     private var accountsFile: URL { directory.appendingPathComponent("psn-accounts.json") }
     init() {
+        if UserDefaults.standard.object(forKey:"useLocalTransferOracle")==nil {
+            UserDefaults.standard.set(useLocalTransferOracle,forKey:"useLocalTransferOracle")
+        }
         do {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
             if FileManager.default.fileExists(atPath:checkpoint.path) { items = try JSONDecoder().decode([Item].self,from:Data(contentsOf:checkpoint)) }
@@ -1378,7 +1412,7 @@ struct Item: Codable, Identifiable {
     }
     private var queueAvailable = true
     private func persist() throws { guard queueAvailable else { throw WorkerError.invalid("Queue could not be opened") }; try JSONEncoder().encode(items).write(to:checkpoint,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
-    private func launch(localImport:Bool=false,localHelperControl:Bool=false,_ work: @escaping @MainActor () async throws -> Void) {
+    private func launch(localImport:Bool=false,localHelperControl:Bool=false,usesLocalHelper:Bool=false,_ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy=true;expiredWork=false
         UIApplication.shared.isIdleTimerDisabled=foreground && keepAwake
@@ -1417,7 +1451,7 @@ struct Item: Codable, Identifiable {
                 self.status=localImport ? "Import failed: "+error.localizedDescription : error.localizedDescription
                 if localImport {self.recordLog("Import",self.status)}
             }
-            if !localImport && !localHelperControl {await self.finishLocalWork()}
+            if usesLocalHelper && !localImport && !localHelperControl {await self.finishLocalWork()}
         }
     }
     func diagnosticsQueueCheck()->DiagnosticCheck {
@@ -2123,6 +2157,20 @@ struct Item: Codable, Identifiable {
         defer{runningOperation=nil;queueMessages=[:]}
         try prepareWorkingFiles(batch)
         let total=batch.count
+        if batch.contains(where:{$0.phase != "done"}) {
+            status="Checking local helper…"
+            let started=Date()
+            do {
+                try await session.prepare()
+                recordLog("Local worker","Compatible local helper verified before processing.")
+            } catch is CancellationError {throw CancellationError()}
+            catch {
+                let detail=PrivacyText.redact(error.localizedDescription)
+                recordLog("Local worker","Helper readiness check failed before sending a save. Queue and original files kept.")
+                TesterDiagnosticsStore.shared.capture("Local helper startup",rows:[.init(title:"Helper startup",state:"Fail",detail:detail)],started:started)
+                throw WorkerError.invalid("Local helper is not ready. Check the JB PS5 or use Start local helper, then resume: "+error.localizedDescription)
+            }
+        }
         for item in batch where item.phase != "done" {
             try Task.checkCancellation()
             guard let i=items.firstIndex(where:{$0.id==item.id}) else{throw WorkerError.invalid("Missing queue item.")}
@@ -2152,7 +2200,7 @@ struct Item: Codable, Identifiable {
     }
     func runQueue(_ requested:GarlicCore.Operation? = nil) {
         let op=requested ?? operation
-        launch { [self] in
+        launch(usesLocalHelper:useLocalWorker) { [self] in
             if useLocalWorker {try await runLocalQueue(op);return}
             guard !currentBatch(op).contains(where:{$0.phase=="local-interrupted"}) else{throw WorkerError.invalid("Resume or remove the interrupted local job using the local backend.")}
             guard queueAvailable,let key=credentials?.worker_key else{throw WorkerError.invalid("Authorize GarlicSaves first")}
@@ -2389,11 +2437,12 @@ struct Item: Codable, Identifiable {
     }
     func pairConsole() {
         guard canManageConsoles,let selected=selectedConsole,let key=transferKey else {return}
-        launch { [self] in
+        launch(usesLocalHelper:useLocalTransferOracle) { [self] in
             pairing=true
             defer {pairing=false}
             pairingStatus="Opening pairing listener…"
             do {
+                try await prepareTransferOracle()
                 let result=try await NativePairing.pair(console:selected,api:try transferAPI(),key:key) { [weak self] message in
                     await MainActor.run { self?.pairingStatus=message }
                 }
@@ -2420,7 +2469,7 @@ struct Item: Codable, Identifiable {
         applyConsoleSelection(current)
     }
     func pairDiscoveredConsole(_ result:LocatedConsole) {
-        guard canManageConsoles,backendReady else{return}
+        guard canManageConsoles,transferBackendReady else{return}
         selectConsole(result)
         guard isSelectedConsole(result) else{return}
         pairConsole()
@@ -2857,7 +2906,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         Button {model.pairDiscoveredConsole(result)} label:{
             Label(LocalizedStringKey(paired ? "Re-Pair PS5" : "Pair PS5"),systemImage:paired ? "arrow.clockwise" : "link")
-        }.disabled(!model.canManageConsoles || !model.backendReady)
+        }.disabled(!model.canManageConsoles || !model.transferBackendReady)
         if paired {
             Button(role:.destructive){consoleToForget=result} label:{Label("Forget PS5",systemImage:"trash")}
                 .disabled(!model.canManageConsoles)
@@ -2951,20 +3000,23 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.selectedConsole != nil {
                         Button { model.pairConsole() } label: {
                             Label(LocalizedStringKey(model.pairing ? "Pairing…" : (model.uploadConsolePaired ? "Re-Pair PS5" : "Pair PS5")),systemImage:"link").frame(maxWidth:.infinity)
-                        }.buttonStyle(.bordered).tint(buttonColor).disabled(!model.canManageConsoles || !model.backendReady)
+                        }.buttonStyle(.bordered).tint(buttonColor).disabled(!model.canManageConsoles || !model.transferBackendReady)
                     }
                     if !model.pairingStatus.isEmpty { Text(model.displayStatus(model.pairingStatus,privateMode:privacyMode)).garlicFont(.caption).textSelection(.enabled) }
                     if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }
                     Divider()
                     HStack {
-                        Image(systemName:model.backendReady ? "checkmark.shield.fill" : "exclamationmark.circle")
-                            .foregroundStyle(model.backendReady ? Color.green : Color.orange)
-                        Text(model.localized(model.useLocalWorker ? (model.backendReady ? "Local JB Worker selected" : "Select a JB PS5") : (model.credentials == nil ? "GarlicSaves not authorized" : "GarlicSaves authorized"))).garlicFont(.subheadline)
+                        Image(systemName:model.transferBackendReady ? "checkmark.shield.fill" : "exclamationmark.circle")
+                            .foregroundStyle(model.transferBackendReady ? Color.green : Color.orange)
+                        VStack(alignment:.leading,spacing:3) {
+                            Text("Transfer Oracle").garlicFont(.caption).foregroundStyle(.secondary)
+                            Text(model.localized(model.useLocalTransferOracle ? (model.transferBackendReady ? "Local JB Worker selected" : "Select a JB PS5") : (model.credentials == nil ? "GarlicSaves not authorized" : "GarlicSaves authorized"))).garlicFont(.subheadline)
+                        }
                         Spacer()
-                        if !model.backendReady { Button("Configure") { openSettings(model.useLocalWorker ? .localWorker : .garlicSaves) } }
+                        if !model.transferBackendReady { Button("Configure") { openSettings(.garlicSaves) } }
                     }
                 }
-                if model.useLocalWorker {
+                if model.useLocalWorker || model.useLocalTransferOracle {
                     panel {
                         HStack {
                             Image(systemName:"gamecontroller").foregroundStyle(accent)
@@ -3880,7 +3932,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section {
                 NavigationLink(value:SettingsPage.garlicSaves) {
-                    settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker ? "Local" : (model.credentials == nil ? "Not authorized" : "Remote")),detailColor:model.backendReady ? .green : .orange)
+                    settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker == model.useLocalTransferOracle ? (model.useLocalWorker ? "Local" : (model.credentials == nil ? "Not authorized" : "Remote")) : "Mixed"),detailColor:model.backendReady && model.transferBackendReady ? .green : .orange)
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
                 NavigationLink(value:SettingsPage.accounts) {
                     settingsRow("PSN Accounts",symbol:"person.crop.circle")
@@ -3968,21 +4020,25 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
             }
             Section("Local JB Worker - Experimental") {
-                Toggle("Local JB PS5 oracle",isOn:Binding(get:{model.useLocalWorker},set:{local in
+                Toggle("Local save processing",isOn:Binding(get:{model.useLocalWorker},set:{local in
                     if !local && model.interruptedLocalSwitchCount>0 {
                         confirmLocalBackendSwitch=true
                     } else {
                         do{try model.selectBackend(local:local);oracleMessage=""}catch{oracleMessage=error.localizedDescription}
                     }
                 })).disabled(!model.canSwitchBackend)
-                Text("Turn off to use GarlicSaves.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let reason=model.backendSwitchBlockReason {
                     Text(model.localized(reason)).garlicFont(.caption).foregroundStyle(.orange)
                 }
                 NavigationLink(value:SettingsPage.localWorker) {
                     settingsRow("Configure JB worker",symbol:"gamecontroller",detail:privacyMode ? (model.localConfig == nil ? nil : "Hidden") : model.localConfig?.ip)
                 }
-                Text("Uses your selected jailbroken PS5 for pairing and save processing, one job at a time.").garlicFont(.caption).foregroundStyle(.secondary)
+                Toggle("Local transfer Oracle",isOn:Binding(get:{model.useLocalTransferOracle},set:{local in
+                    do{try model.selectTransferOracle(local:local);oracleMessage=""}catch{oracleMessage=error.localizedDescription}
+                })).disabled(!model.canSwitchTransferOracle)
+                Text("Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !oracleMessage.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : oracleMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)

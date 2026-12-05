@@ -106,11 +106,13 @@ private struct TesterReportDocument:FileDocument {
                 "- Payload port: \(loaderPort)",
                 "- Automatically deploy helper: "+(autoDeploy ? "Yes" : "No"),
                 "- Stop app-started helper after work: "+(autoStop ? "Yes" : "No"),
-                "- Active backend: "+(model.useLocalWorker ? "Local JB Worker" : "GarlicSaves")
+                "- Save processing: "+(model.useLocalWorker ? "Local JB Worker" : "GarlicSaves"),
+                      "- Transfer Oracle: "+(model.useLocalTransferOracle ? "Local JB Worker" : "GarlicSaves")
             ]
         } else {
             lines += ["### App Configuration",
-                      "- Active backend: "+(model.useLocalWorker ? "Local JB Worker" : "GarlicSaves"),
+                      "- Save processing: "+(model.useLocalWorker ? "Local JB Worker" : "GarlicSaves"),
+                      "- Transfer Oracle: "+(model.useLocalTransferOracle ? "Local JB Worker" : "GarlicSaves"),
                       "- Network proxy enabled: "+(model.proxyAddress.isEmpty ? "No" : "Yes"),
                       "- Remote authorization configured: "+(model.credentials == nil ? "No" : "Yes"),
                       "- Queued entries: \(model.items.count)"]
@@ -245,7 +247,7 @@ private struct TesterReportDocument:FileDocument {
             if running {ProgressView();Button("Cancel tests",role:.cancel){checkTask?.cancel()}}
             Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").garlicFont(.caption).foregroundStyle(.secondary)
             previousResults("Feature tests")
-            Button("Test live pairing"){pairConfirm=true}.disabled(blocked || model.selectedConsole==nil || !model.backendReady)
+            Button("Test live pairing"){pairConfirm=true}.disabled(blocked || model.selectedConsole==nil || !model.transferBackendReady)
             previousResults("Live pairing")
             if model.busy {Button("Cancel active test or work",role:.cancel){model.cancel()}}
             Text("This runs the real pairing handshake and may save console approval. Follow the normal PS5 transfer instructions.").garlicFont(.caption).foregroundStyle(.secondary)

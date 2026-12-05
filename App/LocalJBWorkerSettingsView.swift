@@ -168,7 +168,7 @@ import GarlicCore
                         Text("Enable automatic deployment under Local worker controls or start the correct local helper manually.").garlicFont(.caption).foregroundStyle(.secondary)
                     }else{
                         Button{confirmStart=true}label:{Label("Start local helper",systemImage:"play.circle.fill")}
-                            .disabled(blocked)
+                            .disabled(running || !model.canStartLocalHelper)
                     }
                     Text("After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
@@ -207,7 +207,7 @@ import GarlicCore
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
                 Stepper("Payload port: \(String(loaderPort))",value:$loaderPort,in:1...65535).disabled(blocked)
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(blocked)
-                Button("Start local helper"){confirmStart=true}.disabled(blocked || model.localConfig==nil)
+                Button("Start local helper"){confirmStart=true}.disabled(running || !model.canStartLocalHelper || model.localConfig==nil)
                 Button("Stop local helper",role:.destructive){invalidatePortChecks();model.stopLocalHelper()}.disabled(blocked || model.localConfig==nil)
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
