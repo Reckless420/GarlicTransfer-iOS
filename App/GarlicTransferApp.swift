@@ -916,12 +916,8 @@ struct Item: Codable, Identifiable {
         let incomplete=matching.filter{$0.phase != "done"}
         return incomplete.isEmpty ? matching : incomplete
     }
-    func batchProgress(_ op:GarlicCore.Operation)->(done:Int,total:Int) {
-        let batch=currentBatch(op)
-        let done=batch.filter{$0.phase=="done"}.count
-        // Completed batches remain in history, but are no longer active.
-        if done==batch.count && runningOperation != op {return (0,0)}
-        return (done,batch.count)
+    func batchProgress(_ op:GarlicCore.Operation)->QueueBatchProgress {
+        QueueBatchProgress(phases:currentBatch(op).map(\.phase))
     }
     private func appendToQueue(_ item:Item) {
         var next=item
@@ -2476,7 +2472,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var skinListBackground:Color? {usesCustomSurfaces ? background : nil}
     // Layout selection is independent of the current appearance.
     private var usesEBT:Bool {model.activeSkin?.definition.usesNativeEBTLayout == true}
-    private var progress:(done:Int,total:Int) {model.batchProgress(model.runningOperation ?? model.operation)}
+    private var progress:QueueBatchProgress {model.batchProgress(model.runningOperation ?? model.operation)}
     // Keep large tab and destination view types out of the root SwiftUI
     // metadata graph. Stable tab tags preserve navigation and view identity.
     private var tabRoot:some View {
@@ -3425,7 +3421,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink("View full activity log") {ReportLogView(model:model)}
                 if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
             }
-            Section(LocalizedStringKey(progress.total == 0 && !model.currentBatch(model.operation).isEmpty ? "Last completed batch" : "Files")) {
+            Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
                 if model.currentBatch(model.operation).isEmpty { Text("Import files from the Saves tab.").foregroundStyle(.secondary) }
                 queueClearButton
                 ForEach(model.currentBatch(model.operation)) { item in

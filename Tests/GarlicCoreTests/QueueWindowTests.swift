@@ -2,6 +2,24 @@ import XCTest
 @testable import GarlicCore
 
 final class QueueWindowTests:XCTestCase {
+    func testCompletedBatchProgressDoesNotReset() {
+        let completed=QueueBatchProgress(phases:Array(repeating:"done",count:66))
+        XCTAssertEqual(completed.done,66)
+        XCTAssertEqual(completed.total,66)
+        XCTAssertTrue(completed.isComplete)
+        let newBatch=QueueBatchProgress(phases:["pending","pending"])
+        XCTAssertEqual(newBatch.done,0)
+        XCTAssertEqual(newBatch.total,2)
+        XCTAssertFalse(newBatch.isComplete)
+        let interrupted=QueueBatchProgress(phases:["done","known","failed"])
+        XCTAssertEqual(interrupted.done,1)
+        XCTAssertEqual(interrupted.total,3)
+        XCTAssertFalse(interrupted.isComplete)
+        let empty=QueueBatchProgress(phases:[])
+        XCTAssertEqual(empty.total,0)
+        XCTAssertFalse(empty.isComplete)
+    }
+
     func testLimitsAndKnownFirst() {
         XCTAssertEqual(QueueWindow.select(known:[3],pending:[1,2],limit:2),[3,1])
         XCTAssertEqual(QueueWindow.select(known:[3,4],pending:[1,2],limit:1),[3])

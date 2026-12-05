@@ -1,5 +1,16 @@
 import Foundation
 
+/// Progress derives from the persisted batch, not the lifetime of a worker task.
+public struct QueueBatchProgress:Equatable,Sendable {
+    public let done:Int
+    public let total:Int
+    public var isComplete:Bool {total>0 && done==total}
+    public init(phases:[String]) {
+        total=phases.count
+        done=phases.filter{$0=="done"}.count
+    }
+}
+
 public enum QueueProcessingMode:String,CaseIterable,Sendable {
     case standard="Standard",fast="Fast"
     public var jobLimit:Int {self == .fast ? 2 : 1}
