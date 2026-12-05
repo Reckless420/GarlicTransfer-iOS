@@ -2470,42 +2470,84 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             return a==b ? lhs.id<rhs.id : a>b
         }
     }
-    private func downloadExpansionKey(_ game:String,_ download:String)->String {
-        "original-download:"+game+":"+download
+    private struct OriginalOwnerGroup:Identifiable {
+        let id:String
+        let name:String
+        let entries:[DownloadedFile]
+    }
+    private func originalOwnerGroups(_ files:[DownloadedFile])->[OriginalOwnerGroup] {
+        Dictionary(grouping:files){$0.owner.lowercased()}.map { id,entries in
+            let named=entries.first(where:{$0.ownerName?.isEmpty==false})
+            return OriginalOwnerGroup(id:id,name:named?.displayOwner ?? entries.first?.displayOwner ?? "",entries:entries)
+        }.sorted { lhs,rhs in
+            let order=lhs.name.localizedStandardCompare(rhs.name)
+            return order == .orderedSame ? lhs.id<rhs.id : order == .orderedAscending
+        }
+    }
+    private func ownerExpansionKey(_ game:String,_ owner:String)->String {
+        "original-owner:"+game+":"+owner
+    }
+    private func downloadExpansionKey(_ game:String,_ owner:String,_ download:String)->String {
+        "original-download:"+game+":"+owner+":"+download
+    }
+    @ViewBuilder private func originalOwnerDownloads(game:String,owner:OriginalOwnerGroup,visibleIDs:Set<UUID>,eligible:Set<UUID>)->some View {
+        let sessions=originalDownloadGroups(owner.entries)
+        let ownerIDs=Set(owner.entries.map(\.id))
+        let ownerCount=ownerIDs.intersection(eligible).count
+        Button("Queue all for this user (\(ownerCount))") {model.queueDownloads(ownerIDs)}
+            .buttonStyle(.borderless).disabled(!model.canQueueDownloads || ownerCount==0)
+        ForEach(sessions){session in
+            let visible=session.entries.filter{visibleIDs.contains($0.id)}
+            if !visible.isEmpty {
+                let ids=Set(session.entries.map(\.id))
+                let count=ids.intersection(eligible).count
+                DisclosureGroup(isExpanded:groupExpansion(downloadExpansionKey(game,owner.id,session.id))) {
+                    Button("Queue this download (\(count))") {model.queueDownloads(ids)}
+                        .buttonStyle(.borderless).disabled(!model.canQueueDownloads || count==0)
+                    ForEach(visible){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
+                } label:{
+                    VStack(alignment:.leading,spacing:3) {
+                        if session.id==sessions.first?.id {Text("Latest download").font(.caption.weight(.semibold)).foregroundStyle(accent)}
+                        if let date=session.date {
+                            Text(date.formatted(date:.abbreviated,time:.standard)).font(.subheadline.weight(.semibold))
+                        } else {
+                            Text("Download date unavailable").font(.subheadline.weight(.semibold))
+                        }
+                        (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
     @ViewBuilder private func originalDownloadRows(_ group:SaveGameGroup<DownloadedFile>,allFiles:[DownloadedFile],eligible:Set<UUID>)->some View {
-        let sessions=originalDownloadGroups(allFiles)
+        let owners=originalOwnerGroups(allFiles)
         let visibleIDs=Set(group.entries.map(\.id))
         let gameIDs=Set(allFiles.map(\.id))
         let gameCount=gameIDs.intersection(eligible).count
         Button("Queue all for this game (\(gameCount))") {model.queueDownloads(gameIDs)}
             .buttonStyle(.borderless).disabled(!model.canQueueDownloads || gameCount==0)
-        if sessions.count>1 {
-            ForEach(sessions){session in
-                let visible=session.entries.filter{visibleIDs.contains($0.id)}
-                if !visible.isEmpty {
-                    let ids=Set(session.entries.map(\.id))
-                    let count=ids.intersection(eligible).count
-                    DisclosureGroup(isExpanded:groupExpansion(downloadExpansionKey(group.id,session.id))) {
-                        Button("Queue this download (\(count))") {model.queueDownloads(ids)}
-                            .buttonStyle(.borderless).disabled(!model.canQueueDownloads || count==0)
-                        ForEach(visible){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
-                    } label:{
-                        VStack(alignment:.leading,spacing:3) {
-                            if session.id==sessions.first?.id {Text("Latest download").font(.caption.weight(.semibold)).foregroundStyle(accent)}
-                            if let date=session.date {
-                                Text(date.formatted(date:.abbreviated,time:.standard)).font(.subheadline.weight(.semibold))
-                            } else {
-                                Text("Download date unavailable").font(.subheadline.weight(.semibold))
-                            }
-                            (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves"))
-                                .font(.caption).foregroundStyle(.secondary)
+        ForEach(Array(owners.enumerated()),id:\.element.id){index,owner in
+            if owner.entries.contains(where:{visibleIDs.contains($0.id)}) {
+                DisclosureGroup(isExpanded:groupExpansion(ownerExpansionKey(group.id,owner.id))) {
+                    originalOwnerDownloads(game:group.id,owner:owner,visibleIDs:visibleIDs,eligible:eligible)
+                } label:{
+                    VStack(alignment:.leading,spacing:3) {
+                        if privacyMode {
+                            Text("User \(index+1)").font(.subheadline.weight(.semibold))
+                        } else {
+                            Text(owner.name).font(.subheadline.weight(.semibold))
                         }
+                        (owner.entries.count==1 ? Text("1 save") : Text("\(owner.entries.count) saves"))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-        } else {
-            ForEach(group.entries){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
+        }
+    }
+    private func originalExpansionKeys(_ game:String,files:[DownloadedFile])->[String] {
+        ["original:"+game]+originalOwnerGroups(files).flatMap{owner in
+            [ownerExpansionKey(game,owner.id)]+originalDownloadGroups(owner.entries).map{downloadExpansionKey(game,owner.id,$0.id)}
         }
     }
     private var downloadedGameSection:some View {
@@ -2517,7 +2559,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if groups.isEmpty {Text("No matching downloaded saves.").font(.caption).foregroundStyle(.secondary)}
             else {
                 groupControls(groups.flatMap{group in
-                    ["original:"+group.id]+originalDownloadGroups(allGroups[group.id] ?? group.entries).map{downloadExpansionKey(group.id,$0.id)}
+                    originalExpansionKeys(group.id,files:allGroups[group.id] ?? group.entries)
                 })
             }
             ForEach(groups){group in
