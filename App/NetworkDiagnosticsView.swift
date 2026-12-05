@@ -114,7 +114,6 @@ struct DiagnosticCheckRow:View {
             Group {
             Section("Tester tools") {
                 NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("App tests & bug report",systemImage:"stethoscope")}
-                    .disabled(running || model.busy)
             }
             Section("Overview") {
                 LabeledContent("App build",value:AppBuild.display)

@@ -107,7 +107,7 @@ import GarlicCore
             Section("Local JB testing & reports") {
                 NavigationLink {TesterDiagnosticsView(model:model,localJB:true)} label:{
                     Label("Local JB Tester Diagnostics",systemImage:"stethoscope")
-                }.disabled(blocked)
+                }
                 Text("Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(palette.card)
