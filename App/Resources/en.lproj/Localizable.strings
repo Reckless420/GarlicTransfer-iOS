@@ -587,3 +587,23 @@
 "Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it." = "Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it.";
 "Convert without a destination sample?" = "Convert without a destination sample?";
 "This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save." = "This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save.";
+
+"Queued" = "Queued";
+"Workers online" = "Workers online";
+"Users" = "Users";
+"Online now" = "Online now";
+"Users / day" = "Users / day";
+"Last 7 days" = "Last 7 days";
+"Saves / min" = "Saves / min";
+"Success rate" = "Success rate";
+"Total jobs" = "Total jobs";
+"Cached statistics" = "Cached statistics";
+"Jobs by operation" = "Jobs by operation";
+"Stats by operation" = "Stats by operation";
+"Loading statistics…" = "Loading statistics…";
+"Statistics unavailable" = "Statistics unavailable";
+"Unable to load statistics. Cached values are kept when available." = "Unable to load statistics. Cached values are kept when available.";
+"Refresh statistics" = "Refresh statistics";
+"Refresh available every 5 minutes. No background polling." = "Refresh available every 5 minutes. No background polling.";
+"View historical activity" = "View historical activity";
+"Open official statistics" = "Open official statistics";

@@ -587,3 +587,23 @@
 "Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it." = "关闭：修改标题元数据并保留原 keystone。开启：为需要的游戏使用目标地区的 keystone。";
 "Convert without a destination sample?" = "不使用目标示例进行转换？";
 "This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save." = "此实验模式保留原 keystone。某些游戏需要目标示例或额外转换，可能无法加载结果。请保留原始存档。";
+
+"Queued" = "排队中";
+"Workers online" = "在线工作节点";
+"Users" = "用户";
+"Online now" = "当前在线";
+"Users / day" = "每日用户";
+"Last 7 days" = "过去 7 天";
+"Saves / min" = "每分钟存档";
+"Success rate" = "成功率";
+"Total jobs" = "总任务数";
+"Cached statistics" = "缓存统计";
+"Jobs by operation" = "按操作统计任务";
+"Stats by operation" = "按操作统计";
+"Loading statistics…" = "正在加载统计…";
+"Statistics unavailable" = "统计不可用";
+"Unable to load statistics. Cached values are kept when available." = "无法加载统计。若有缓存，将保留缓存值。";
+"Refresh statistics" = "刷新统计";
+"Refresh available every 5 minutes. No background polling." = "每 5 分钟可刷新一次，不进行后台轮询。";
+"View historical activity" = "查看历史活动";
+"Open official statistics" = "打开官方统计";

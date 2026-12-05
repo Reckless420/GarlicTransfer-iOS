@@ -587,3 +587,23 @@
 "Off: changes the title metadata and keeps the original keystone. On: uses the destination region’s keystone for games that need it." = "Desativado: altera os metadados do título e mantém a keystone original. Ativado: usa a keystone da região de destino para jogos que precisam dela.";
 "Convert without a destination sample?" = "Converter sem exemplo de destino?";
 "This experimental mode keeps the original keystone. Some games need a destination sample or additional conversion and may not load the result. Keep your original save." = "Este modo experimental mantém a keystone original. Alguns jogos precisam de um exemplo de destino ou conversão adicional e podem não carregar o resultado. Mantenha o save original.";
+
+"Queued" = "Na fila";
+"Workers online" = "Workers online";
+"Users" = "Usuários";
+"Online now" = "Online agora";
+"Users / day" = "Usuários / dia";
+"Last 7 days" = "Últimos 7 dias";
+"Saves / min" = "Saves / min";
+"Success rate" = "Taxa de sucesso";
+"Total jobs" = "Total de tarefas";
+"Cached statistics" = "Estatísticas em cache";
+"Jobs by operation" = "Tarefas por operação";
+"Stats by operation" = "Estatísticas por operação";
+"Loading statistics…" = "Carregando estatísticas…";
+"Statistics unavailable" = "Estatísticas indisponíveis";
+"Unable to load statistics. Cached values are kept when available." = "Não foi possível carregar as estatísticas. Os valores em cache são mantidos quando disponíveis.";
+"Refresh statistics" = "Atualizar estatísticas";
+"Refresh available every 5 minutes. No background polling." = "Atualização a cada 5 minutos. Sem consultas em segundo plano.";
+"View historical activity" = "Ver histórico de atividade";
+"Open official statistics" = "Abrir estatísticas oficiais";
