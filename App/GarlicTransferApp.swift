@@ -3530,7 +3530,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 OnlineProxyView(model:model)
             }
             Section("Diagnostics") {
-                NavigationLink(value:SettingsPage.diagnostics) label:{Label("Network Diagnostics",systemImage:"network")}
+                NavigationLink(value:SettingsPage.diagnostics) {Label("Network Diagnostics",systemImage:"network")}
                     .disabled(model.busy)
                 Text("Run socket and port diagnostics only when you are not transferring files.").font(.caption).foregroundStyle(.secondary)
             }
