@@ -1,6 +1,6 @@
 # GarlicTransfer - iOS port
 
-[![Release](https://img.shields.io/github/v/release/jxz4y/GarlicTransfer-iOS?style=flat)](https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest) [![Downloads](https://img.shields.io/github/downloads/jxz4y/GarlicTransfer-iOS/total?style=flat&color=brightgreen)](https://github.com/jxz4y/GarlicTransfer-iOS/releases) [![License](https://img.shields.io/github/license/jxz4y/GarlicTransfer-iOS?style=flat&color=blueviolet)](LICENSE) [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/G3D32BVGRW)
+[![Release](https://img.shields.io/github/v/release/jxz4y/GarlicTransfer-iOS?style=flat)](https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest) [![Downloads](https://img.shields.io/github/downloads/jxz4y/GarlicTransfer-iOS/total?style=flat&color=brightgreen)](https://github.com/jxz4y/GarlicTransfer-iOS/releases) [![License](https://img.shields.io/github/license/jxz4y/GarlicTransfer-iOS?style=flat&color=blueviolet)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-72A5F2?style=flat&logo=ko-fi&logoColor=white)](https://ko-fi.com/G3D32BVGRW)
 
 Native Swift / SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer) for iPhone and iPad, developed by jxz4y as a proposed contribution to the upstream project.
 
