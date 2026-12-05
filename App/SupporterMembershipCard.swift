@@ -2,6 +2,7 @@ import SwiftUI
 import GarlicCore
 
 struct SupporterMembershipCard:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     let membership:SupporterMembership
     let accent:Color
@@ -69,11 +70,11 @@ struct SupporterMembershipCard:View {
             if membership.plan == .oneTime || membership.automaticRenewal==false || isExpired {
                 Link(destination:URL(string:"https://garlicsaves.com/donate/priority")!) {
                     Text("Renew support").font(.subheadline.weight(.semibold)).frame(maxWidth:.infinity).frame(minHeight:32)
-                }.buttonStyle(.borderedProminent).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10)).disabled(preview)
+                }.buttonStyle(.borderedProminent).tint(palette.button ?? accent).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10)).disabled(preview)
             }
             Link(destination:dashboard) {
                 Label("GarlicSaves dashboard",systemImage:"arrow.up.right").font(.subheadline.weight(.medium)).frame(maxWidth:.infinity)
-            }.buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius:10))
+            }.buttonStyle(.bordered).tint(palette.button ?? accent).buttonBorderShape(.roundedRectangle(radius:10))
         }.frame(maxWidth:.infinity).padding(.vertical,9)
     }
     private var renewalNote:String {
