@@ -2492,10 +2492,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     @ViewBuilder private func originalOwnerDownloads(game:String,owner:OriginalOwnerGroup,visibleIDs:Set<UUID>,eligible:Set<UUID>)->some View {
         let sessions=originalDownloadGroups(owner.entries)
-        let ownerIDs=Set(owner.entries.map(\.id))
-        let ownerCount=ownerIDs.intersection(eligible).count
-        Button("Queue all for this user (\(ownerCount))") {model.queueDownloads(ownerIDs)}
-            .buttonStyle(.borderless).disabled(!model.canQueueDownloads || ownerCount==0)
         ForEach(sessions){session in
             let visible=session.entries.filter{visibleIDs.contains($0.id)}
             if !visible.isEmpty {
@@ -2523,10 +2519,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private func originalDownloadRows(_ group:SaveGameGroup<DownloadedFile>,allFiles:[DownloadedFile],eligible:Set<UUID>)->some View {
         let owners=originalOwnerGroups(allFiles)
         let visibleIDs=Set(group.entries.map(\.id))
-        let gameIDs=Set(allFiles.map(\.id))
-        let gameCount=gameIDs.intersection(eligible).count
-        Button("Queue all for this game (\(gameCount))") {model.queueDownloads(gameIDs)}
-            .buttonStyle(.borderless).disabled(!model.canQueueDownloads || gameCount==0)
         ForEach(Array(owners.enumerated()),id:\.element.id){index,owner in
             if owner.entries.contains(where:{visibleIDs.contains($0.id)}) {
                 DisclosureGroup(isExpanded:groupExpansion(ownerExpansionKey(group.id,owner.id))) {
