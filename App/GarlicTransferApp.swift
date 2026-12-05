@@ -2788,7 +2788,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if !matching.isEmpty {
                 let ids=Set(session.entries.map(\.id))
                 DisclosureGroup(isExpanded:groupExpansion(resultDateKey(game.id,owner.id,session.id))) {
-                    Button("Encrypt & resign all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
+                    Button("Encrypt all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
                         .buttonStyle(.borderless).disabled(model.busy)
                     Button {model.exportDatedWorkspaces(session.entries.map(\.id),name:game.title+" - "+(session.date?.formatted(date:.abbreviated,time:.standard) ?? "Unknown date"))} label:{
                         Label("Export all",systemImage:"square.and.arrow.up.on.square")
@@ -2843,7 +2843,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             if linked>0 {Text("Includes \(linked) linked result(s) if deleted.").font(.caption).foregroundStyle(.secondary)}
             if item.operation != .decrypt {Button("Upload to PS5") {showUpload=true}.buttonStyle(.borderless).disabled(!model.canDownload)}
             if item.operation == .decrypt {
-                Button("Encrypt & resign this save") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
+                Button("Encrypt this save") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
             } else if item.operation == .encrypt {
                 if item.targetTitleID != nil {
                     Label("ReRegion complete. Remember to resign if needed before uploading.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
@@ -2861,8 +2861,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(GarlicCore.Operation.allCases,id:\.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
                 }.pickerStyle(.segmented).disabled(model.busy)
                 if model.operation == .decrypt {Text("Decrypt encrypted images into editable save files.").font(.caption).foregroundStyle(.secondary)}
-                else if model.operation == .encrypt {Text("Encrypt decrypted workspaces for the target account. This also resigns them.").font(.caption).foregroundStyle(.secondary)}
-                else {Text("Resign encrypted images without decrypting them first. For edited decrypted saves, use Encrypt & resign.").font(.caption).foregroundStyle(.secondary)}
+                else if model.operation == .encrypt {Text("Encrypt decrypted workspaces for the selected account.").font(.caption).foregroundStyle(.secondary)}
+                else {Text("Resign encrypted images without decrypting them first. For decrypted workspaces, use Encrypt.").font(.caption).foregroundStyle(.secondary)}
                 if model.operation != .decrypt {
                     Picker("Target account",selection:Binding<UUID?>(get:{ model.psnAccounts.selectedID },set:{ model.selectAccount($0) })) {
                         Text("Enter manually").tag(nil as UUID?)
@@ -2943,7 +2943,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.operation != .decrypt {Button("Upload to PS5") {showUpload=true}.disabled(!model.canDownload)}
                 }
                 if model.items.contains(where:{$0.phase=="done" && $0.operation == .decrypt}) {
-                    Button("Encrypt & resign decrypted saves") { handoff = HandoffDraft(operation:.encrypt) }.disabled(model.busy)
+                    Button("Encrypt decrypted saves") { handoff = HandoffDraft(operation:.encrypt) }.disabled(model.busy)
                 }
                 if model.operation != .decrypt && (!model.downloadedFiles.isEmpty || model.items.contains(where:{$0.phase=="done" && ($0.operation == .encrypt || $0.operation == .resign)})) {
                     Button("Resign encrypted saves") { handoff = HandoffDraft(operation:.resign) }.disabled(model.busy)
@@ -3018,7 +3018,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         if item.operation == .decrypt && item.phase == "done" { ownerDetails(item) }
                         if item.phase == "done" {
                             if item.operation == .decrypt {
-                                Button("Encrypt & resign this save") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
+                                Button("Encrypt this save") { handoff = HandoffDraft(operation:.encrypt,initial:item.id) }.buttonStyle(.borderless).disabled(model.busy)
                             } else if item.operation == .encrypt {
                                 if item.targetTitleID != nil {
                                     Label("ReRegion complete. Remember to resign if needed before uploading.",systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.orange)
@@ -3794,7 +3794,7 @@ private struct HandoffDraft: Identifiable {
                     Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged.")).font(.caption)
                 }
             }
-            .navigationTitle(LocalizedStringKey(draft.operation == .encrypt ? "Encrypt & resign" : "Resign encrypted saves"))
+            .navigationTitle(LocalizedStringKey(draft.operation == .encrypt ? "Encrypt saves" : "Resign encrypted saves"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) { Button("Cancel") { dismiss() } }
