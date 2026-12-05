@@ -2276,7 +2276,13 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
         .sheet(item:$accountEditor) { draft in AccountEditorView(draft:draft,model:model) }
-        .sheet(item:$handoff) { draft in HandoffView(draft:draft,model:model) { ids,target in model.operation=draft.operation; model.queueHandoff(ids,operation:draft.operation,target:target); tab = .activity } }
+        .sheet(item:$handoff) { draft in
+            HandoffView(draft:draft,model:model,accent:accent,buttonColor:buttonColor,surface:surface,background:background,showCovers:downloadGameCovers) { ids,target in
+                model.operation=draft.operation
+                model.queueHandoff(ids,operation:draft.operation,target:target)
+                tab = .activity
+            }
+        }
         .sheet(isPresented:$showDownload) { DownloadView(model:model,onSaves:{showDownload=false;model.operation = .decrypt;tab = .saves}) }
         .sheet(isPresented:$showRegion) {RegionView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
         .sheet(isPresented:$showUpload) {UploadReviewView(model:model)}
@@ -3655,6 +3661,11 @@ private struct HandoffDraft: Identifiable {
     @AppStorage("privacyMode") private var privacyMode=false
     let draft:HandoffDraft
     @ObservedObject var model:Model
+    let accent:Color
+    let buttonColor:Color
+    let surface:Color
+    let background:Color
+    let showCovers:Bool
     let submit:([UUID],String)->Void
     @Environment(\.dismiss) private var dismiss
     @State private var selected:Set<UUID> = []
@@ -3740,77 +3751,216 @@ private struct HandoffDraft: Identifiable {
             return ad==bd ? lhs.id<rhs.id : ad>bd
         }
     }
-    @ViewBuilder private func choiceSection(_ group:ChoiceGroup,ownerNumbers:[String:Int])->some View {
-        if let first=group.entries.first {
-            let ids=Set(group.entries.map(\.id))
-            Section {
-                Button(LocalizedStringKey(ids.isSubset(of:selected) ? "Deselect batch" : "Select batch")) {
-                    if ids.isSubset(of:selected) {selected.subtract(ids)} else {selected.formUnion(ids)}
-                }
-                DisclosureGroup(isExpanded:Binding(get:{expandedGroups.contains(group.id)},set:{value in
-                    if value {expandedGroups.insert(group.id)} else {expandedGroups.remove(group.id)}
-                })) {
-                    ForEach(group.entries){entry in
-                        Toggle(isOn:Binding(get:{selected.contains(entry.id)},set:{value in if value {selected.insert(entry.id)} else {selected.remove(entry.id)}})) {
-                            VStack(alignment:.leading,spacing:3) {
-                                Text(entry.filename).font(.subheadline)
-                                if !privacyMode,let account=entry.account {Text(account).font(.caption).foregroundStyle(.secondary)}
-                            }
+    private func panel<Content:View>(selected:Bool=false,@ViewBuilder content:()->Content)->some View {
+        content()
+            .padding(14)
+            .frame(maxWidth:.infinity,alignment:.leading)
+            .background(surface,in:RoundedRectangle(cornerRadius:18))
+            .overlay {
+                RoundedRectangle(cornerRadius:18)
+                    .strokeBorder(selected ? accent.opacity(0.8) : Color.primary.opacity(0.12),lineWidth:selected ? 1.5 : 1)
+                    .allowsHitTesting(false)
+            }
+    }
+    private func heading(_ title:LocalizedStringKey,subtitle:LocalizedStringKey,symbol:String)->some View {
+        HStack(alignment:.top,spacing:10) {
+            Image(systemName:symbol).font(.title3.weight(.medium)).foregroundStyle(accent)
+                .frame(width:26).accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:3) {
+                Text(title).font(.headline)
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+    }
+    private func selectionSymbol(_ count:Int,total:Int)->String {
+        count==0 ? "square" : (count==total ? "checkmark.square.fill" : "minus.square.fill")
+    }
+    private func toggleBatch(_ ids:Set<UUID>) {
+        if ids.isSubset(of:selected) {selected.subtract(ids)} else {selected.formUnion(ids)}
+    }
+    private func accountCard()->some View {
+        panel {
+            VStack(alignment:.leading,spacing:12) {
+                Menu {
+                    Button {accountID=nil} label:{
+                        if accountID==nil {Label("Enter manually",systemImage:"checkmark")}
+                        else {Text("Enter manually")}
+                    }
+                    ForEach(model.psnAccounts.accounts){account in
+                        Button {accountID=account.id} label:{
+                            if accountID==account.id {Label(model.privacyAccountName(account,enabled:privacyMode),systemImage:"checkmark")}
+                            else {Text(model.privacyAccountName(account,enabled:privacyMode))}
                         }
                     }
-                } label:{Text("\(ids.intersection(selected).count) of \(ids.count) selected").font(.subheadline)}
-            } header:{
-                VStack(alignment:.leading,spacing:4) {
-                    Text(first.title).font(.headline).textCase(nil)
-                    Text(LocalizedStringKey(first.kind))
-                    if privacyMode {Text("User \(ownerNumbers[first.ownerKey] ?? 1)")}
-                    else {Text(first.ownerName).textCase(nil)}
-                    if let date=group.date {Text(date.formatted(date:.abbreviated,time:.standard)).textCase(nil)}
-                    else {Text("Date unavailable")}
-                    Text("\(group.entries.count) saves")
+                } label:{
+                    HStack(spacing:12) {
+                        Image(systemName:"person.fill").font(.title3)
+                            .foregroundStyle(accent)
+                            .frame(width:44,height:44)
+                            .background(accent.opacity(0.15),in:RoundedRectangle(cornerRadius:12))
+                        VStack(alignment:.leading,spacing:4) {
+                            if let saved=model.psnAccounts.accounts.first(where:{$0.id==accountID}) {
+                                Text(model.privacyAccountName(saved,enabled:privacyMode)).font(.headline).foregroundStyle(.primary)
+                                Text(privacyMode ? model.localized("Hidden in Privacy mode") : saved.accountID)
+                                    .font(.system(.caption,design:.monospaced)).foregroundStyle(.secondary)
+                            } else {
+                                Text("Enter manually").font(.headline).foregroundStyle(.primary)
+                            }
+                        }
+                        Spacer(minLength:8)
+                        Image(systemName:"chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }.accessibilityLabel(Text("Target account"))
+                if accountID==nil {
+                    Divider()
+                    PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual))
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
             }
         }
     }
-    private var target:String { model.psnAccounts.accounts.first{$0.id==accountID}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }
-    var body:some View {
-        NavigationStack {
-            Form {
-                let choices=candidates
-                let ids=Set(choices.map(\.id))
-                let ownerNumbers=Dictionary(uniqueKeysWithValues:Set(choices.map(\.ownerKey)).sorted().enumerated().map{($0.element,$0.offset+1)})
-                Section("Target account") {
-                    Picker("Account",selection:$accountID) {
-                        Text("Enter manually").tag(nil as UUID?)
-                        ForEach(model.psnAccounts.accounts) { account in Text(model.privacyAccountName(account,enabled:privacyMode)).tag(Optional(account.id)) }
+    @ViewBuilder private func choiceCard(_ group:ChoiceGroup,ownerNumbers:[String:Int])->some View {
+        if let first=group.entries.first {
+            let ids=Set(group.entries.map(\.id))
+            let count=ids.intersection(selected).count
+            let expanded=expandedGroups.contains(group.id)
+            panel(selected:count>0) {
+                VStack(alignment:.leading,spacing:12) {
+                    HStack(alignment:.top,spacing:13) {
+                        GameCoverThumbnail(titleID:first.titleKey,accent:accent,enabled:showCovers,width:60,height:84)
+                        VStack(alignment:.leading,spacing:6) {
+                            Text(first.title).font(.headline).fixedSize(horizontal:false,vertical:true)
+                            Text(LocalizedStringKey(first.kind))
+                                .font(.caption.weight(.medium)).foregroundStyle(accent)
+                                .padding(.horizontal,8).padding(.vertical,4)
+                                .background(accent.opacity(0.12),in:Capsule())
+                            ViewThatFits(in:.horizontal) {
+                                HStack(spacing:12) {
+                                    ownerLabel(first,ownerNumbers:ownerNumbers)
+                                    dateLabel(group)
+                                }.fixedSize(horizontal:true,vertical:false)
+                                VStack(alignment:.leading,spacing:5) {
+                                    ownerLabel(first,ownerNumbers:ownerNumbers)
+                                    dateLabel(group)
+                                }
+                            }.font(.caption).foregroundStyle(.secondary)
+                            Label {
+                                Text("\(ids.count) saves")
+                            } icon:{Image(systemName:"square.stack.3d.up")}
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth:.infinity,alignment:.leading)
                     }
-                    if accountID==nil { PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual)).textInputAutocapitalization(.never).autocorrectionDisabled() }
-                    else { Text((privacyMode ? model.localized("Hidden in Privacy mode") : target)).font(.system(.caption,design:.monospaced)).textSelection(.enabled) }
-                }
-                Section("Choose results") {
-                    Text(LocalizedStringKey(draft.operation == .encrypt ? "Select decrypted workspaces to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign.")).font(.caption).foregroundStyle(.secondary)
-                    Button(LocalizedStringKey(!ids.isEmpty && ids.isSubset(of:selected) ? "Deselect all" : "Select all")) {
-                        selected = ids.isSubset(of:selected) ? [] : ids
-                    }.disabled(ids.isEmpty)
-                }
-                ForEach(groups(choices)){group in
-                    choiceSection(group,ownerNumbers:ownerNumbers)
-                }
-                Section {
-                    Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged.")).font(.caption)
+                    Divider()
+                    HStack(spacing:8) {
+                        Button {toggleBatch(ids)} label:{
+                            Label {
+                                Text(LocalizedStringKey(count==ids.count ? "Deselect batch" : "Select batch"))
+                                    .font(.subheadline.weight(.medium))
+                            } icon:{
+                                Image(systemName:selectionSymbol(count,total:ids.count)).font(.title3)
+                            }
+                            .foregroundStyle(buttonColor)
+                            .frame(minHeight:44)
+                        }.buttonStyle(.plain)
+                            .accessibilityAddTraits(count==ids.count ? .isSelected : [])
+                        Spacer(minLength:4)
+                        Button {
+                            if expanded {expandedGroups.remove(group.id)} else {expandedGroups.insert(group.id)}
+                        } label:{
+                            HStack(spacing:7) {
+                                Text("\(count) of \(ids.count) selected").font(.caption).foregroundStyle(.secondary)
+                                Image(systemName:expanded ? "chevron.down" : "chevron.right")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(buttonColor)
+                            }.frame(minHeight:44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                    if expanded {
+                        Divider()
+                        ForEach(group.entries){entry in
+                            Button {
+                                if selected.contains(entry.id) {selected.remove(entry.id)} else {selected.insert(entry.id)}
+                            } label:{
+                                HStack(alignment:.top,spacing:10) {
+                                    Image(systemName:selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3).foregroundStyle(selected.contains(entry.id) ? buttonColor : Color.secondary)
+                                    VStack(alignment:.leading,spacing:4) {
+                                        Text(entry.filename).font(.subheadline).foregroundStyle(.primary)
+                                        if !privacyMode,let account=entry.account {Text(account).font(.caption).foregroundStyle(.secondary)}
+                                    }
+                                    Spacer(minLength:0)
+                                }.frame(minHeight:44,alignment:.leading).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityAddTraits(selected.contains(entry.id) ? .isSelected : [])
+                            if entry.id != group.entries.last?.id {Divider()}
+                        }
+                    }
                 }
             }
+        }
+    }
+    @ViewBuilder private func ownerLabel(_ entry:Choice,ownerNumbers:[String:Int])->some View {
+        Label {
+            if privacyMode {Text("User \(ownerNumbers[entry.ownerKey] ?? 1)")}
+            else {Text(entry.ownerName)}
+        } icon:{Image(systemName:"person")}
+    }
+    @ViewBuilder private func dateLabel(_ group:ChoiceGroup)->some View {
+        Label {
+            if let date=group.date {Text(date.formatted(date:.abbreviated,time:.shortened))}
+            else {Text("Date unavailable")}
+        } icon:{Image(systemName:"calendar")}
+    }
+    private var target:String { model.psnAccounts.accounts.first{$0.id==accountID}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }
+    var body:some View {
+        let choices=candidates
+        let ids=Set(choices.map(\.id))
+        let selectedCount=ids.intersection(selected).count
+        let ownerNumbers=Dictionary(uniqueKeysWithValues:Set(choices.map(\.ownerKey)).sorted().enumerated().map{($0.element,$0.offset+1)})
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:18) {
+                    heading("Target account",subtitle:"Choose the destination account",symbol:"person.crop.circle")
+                    accountCard()
+                    heading("Choose results",subtitle:draft.operation == .encrypt ? "Select decrypted workspaces to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign.",symbol:"square.stack.3d.up")
+                    HStack {
+                        Text("\(selectedCount) of \(ids.count) selected").font(.subheadline).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(LocalizedStringKey(!ids.isEmpty && ids.isSubset(of:selected) ? "Deselect all" : "Select all")) {
+                            selected=ids.isSubset(of:selected) ? [] : ids
+                        }.font(.subheadline.weight(.medium)).disabled(ids.isEmpty)
+                    }
+                    if choices.isEmpty {
+                        panel {Label("No compatible saves available",systemImage:"tray").foregroundStyle(.secondary)}
+                    }
+                    ForEach(groups(choices)){group in
+                        choiceCard(group,ownerNumbers:ownerNumbers)
+                    }
+                    panel {
+                        HStack(alignment:.top,spacing:10) {
+                            Image(systemName:"info.circle").font(.title3).foregroundStyle(accent).accessibilityHidden(true)
+                            Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged."))
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                        }
+                    }
+                }.frame(maxWidth:680).padding(18).frame(maxWidth:.infinity)
+            }
+            .background(background.ignoresSafeArea())
             .navigationTitle(LocalizedStringKey(draft.operation == .encrypt ? "Encrypt saves" : "Resign encrypted saves"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement:.cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement:.cancellationAction) {Button("Cancel"){dismiss()}}
                 ToolbarItem(placement:.confirmationAction) {
-                    Button("Queue \(selected.count)") { submit(candidates.filter{selected.contains($0.id)}.map(\.id),target); dismiss() }
-                        .disabled(selected.isEmpty || !AccountID.valid(target) || model.busy)
+                    Button("Queue \(selectedCount)") {
+                        submit(choices.filter{selected.contains($0.id)}.map(\.id),target)
+                        dismiss()
+                    }.fontWeight(.semibold)
+                        .disabled(selectedCount==0 || !AccountID.valid(target) || model.busy)
                 }
             }
+            .tint(buttonColor)
             .onAppear {
-                selected=draft.initial.map{Set([$0])} ?? (draft.scopedIDs == nil ? [] : Set(candidates.map(\.id)))
+                selected=draft.initial.map{Set([$0])} ?? (draft.scopedIDs == nil ? [] : ids)
+                selected.formIntersection(ids)
                 accountID=model.psnAccounts.defaultID
             }
         }
