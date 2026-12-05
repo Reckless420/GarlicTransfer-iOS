@@ -88,6 +88,71 @@ public enum SaveWorkspace {
         }
         try DiskSaveIO.storedZIP(entries,to:destination,limit:limit)
     }
+    /// Metadata from the original encrypted container, not a user-controlled folder label.
+    public struct EncryptionBatchImage:Codable,Sendable,Equatable {
+        public let name:String
+        public let size:Int
+        public init(name:String,size:Int) {self.name=name;self.size=size}
+    }
+    private struct EncryptionGeometry:Decodable {
+        let schema_version:Int
+        let platform:String
+        let encrypted_name:String
+        let original_image_size_bytes:Int
+    }
+    /// Build a single archive with one top-level folder per independently
+    /// decrypted save. The live website uses this folder layout; support
+    /// through the worker-key API must still be verified on device.
+    /// Only combine saves with known distinct names, matching title, and
+    /// bounded combined input and expected output sizes.
+    public static func prepareEncryptionBatch(_ candidates:[(id:UUID,url:URL)],in staging:URL,to destination:URL,limit:Int)throws->[UUID:EncryptionBatchImage] {
+        let cap=min(limit,BatchDecryptPolicy.maxBytes)
+        guard candidates.count>1,cap>4096 else{return [:]}
+        var expected:[UUID:EncryptionBatchImage]=[:]
+        var entries:[(name:String,url:URL)]=[]
+        var title:String?,names=Set<String>(),inputBytes=0,outputBytes=0
+        for (index,candidate) in candidates.prefix(BatchDecryptPolicy.maxCount).enumerated() {
+            try Task.checkCancellation()
+            let root=staging.appendingPathComponent(candidate.id.uuidString,isDirectory:true)
+            do {
+                try extractSingleFolder(from:candidate.url,to:root)
+                let sidecar=root.appendingPathComponent("chives.json")
+                let sfo=root.appendingPathComponent("sce_sys/param.sfo")
+                let sidecarSize=try sidecar.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                let sfoSize=try sfo.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                guard sidecarSize>0,sidecarSize<=1024*1024,sfoSize>0,sfoSize<=32768 else{throw WorkerError.invalid("Missing batch metadata.")}
+                let geometry=try JSONDecoder().decode(EncryptionGeometry.self,from:Data(contentsOf:sidecar))
+                let (_,game)=try SaveOwner.patchRegionSFO(Data(contentsOf:sfo),target:"PPSA00000")
+                let name=geometry.encrypted_name,size=geometry.original_image_size_bytes
+                guard geometry.schema_version==1,geometry.platform=="PS5",
+                      BatchDecryptPolicy.safeName(name),size>4096,size<=cap-outputBytes-1024,
+                      title==nil || title==game,!names.contains(name.lowercased()) else{throw WorkerError.invalid("Incompatible encryption batch metadata.")}
+                var additions:[(name:String,url:URL)]=[]
+                var cost=0
+                for file in try files(root,limit:cap) {
+                    let relative=name+"/"+(try path(file,under:root))
+                    let length=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                    let overhead=128+relative.utf8.count*2
+                    guard length>=0,overhead<=cap-inputBytes-cost,length<=cap-inputBytes-cost-overhead else{throw WorkerError.invalid("Encryption batch input limit reached.")}
+                    cost+=length+overhead
+                    additions.append((name:relative,url:file))
+                }
+                guard !additions.isEmpty,entries.count+additions.count<10000 else{throw WorkerError.invalid("Invalid encryption batch files.")}
+                title=game;names.insert(name.lowercased())
+                inputBytes+=cost;outputBytes+=size+1024
+                entries.append(contentsOf:additions)
+                expected[candidate.id]=EncryptionBatchImage(name:name,size:size)
+            } catch {
+                try Task.checkCancellation()
+                // An unsupported leader must use the normal single-save path;
+                // incompatible peers remain pending rather than being discarded.
+                if index==0 {return [:]}
+            }
+        }
+        guard expected.count>1 else{return [:]}
+        try DiskSaveIO.storedZIP(entries,to:destination,limit:cap)
+        return expected
+    }
     public static func archive(_ root:URL,to destination:URL,limit:Int=WorkerClient.maxInput,single:Bool=true)throws {
         let found=try roots(root)
         guard !single || found.count==1 else{throw WorkerError.invalid("Select one save slot or use batch workspace import")}
