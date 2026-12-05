@@ -153,7 +153,7 @@ jobs:
           python3 Scripts/IPADistribution.py "${artifact}.ipa" --version "$version" --build "$number"
           echo "artifact=${artifact}" >> "$GITHUB_OUTPUT"
           echo "build_number=${number}" >> "$GITHUB_OUTPUT"
-      - name: Generate stable AltStore and SideStore source
+      - name: Generate stable sideload source
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_type == 'stable'
         env:
           ARTIFACT: ${{ steps.package.outputs.artifact }}
@@ -161,14 +161,14 @@ jobs:
         run: |
           set -euo pipefail
           python3 Scripts/IPADistribution.py "$ARTIFACT.ipa" --version "${ARTIFACT#GarlicTransfer-iOS-}" --build "$BUILD_NUMBER" \
-            --source-output altstore-source.json --app-dir Payload/GarlicTransferIOS.app \
+            --source-output sideload-source.json --app-dir Payload/GarlicTransferIOS.app \
             --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA"
       - name: Upload stable signing-app source
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_type == 'stable'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: altstore-source
-          path: altstore-source.json
+          name: sideload-source
+          path: sideload-source.json
           if-no-files-found: error
       - name: Upload development IPA
         id: upload_ipa
@@ -216,7 +216,7 @@ jobs:
         if: inputs.release_type == 'stable'
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: altstore-source
+          name: sideload-source
           path: source
       - name: Publish ad-hoc signed IPA release
         env:
@@ -267,7 +267,7 @@ jobs:
           from pathlib import Path
           ipa, version, build, repo = sys.argv[1:]
           path = Path(ipa)
-          app, = json.loads(Path("source/altstore-source.json").read_text())["apps"]
+          app, = json.loads(Path("source/sideload-source.json").read_text())["apps"]
           entry, = app["versions"]
           expected = {
               "version": version, "buildVersion": build,
@@ -278,7 +278,9 @@ jobs:
           if app["bundleIdentifier"] != "dev.garlictransfer.ios" or any(entry.get(k) != v for k, v in expected.items()):
               raise SystemExit("::error::Signing-app source does not match release IPA")
           PY
-            extra_assets+=(source/altstore-source.json)
+            # Preserve the original URL as a byte-identical compatibility alias.
+            cp source/sideload-source.json source/altstore-source.json
+            extra_assets+=(source/sideload-source.json source/altstore-source.json)
           fi
           # Ref creation is atomic: an existing tag is never reused or moved.
           if gh release view "$tag" >/dev/null 2>&1; then

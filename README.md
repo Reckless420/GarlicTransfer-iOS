@@ -42,13 +42,26 @@ CI compiles the device app, ad-hoc signs its executable and nested code, verifie
 
 Sign and install the IPA using your preferred trusted sideloading method. Preserve the existing app data container when updating. Public release updates work without a GitHub token. Installation through signing apps remains subject to device compatibility.
 
-### SideStore / AltStore Classic source (experimental)
+### Sideload Sources (Experimental)
 
-Starting with the next stable release built by the updated workflow, add this source URL in a compatible signing app:
+Add GarlicTransfer to your preferred signing app for stable releases and updates.
 
-`https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest/download/altstore-source.json`
+[![Add to Feather](https://img.shields.io/badge/Add%20to-Feather-3478F6?style=for-the-badge)](https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&r=feather)
+[![Add to SideStore](https://img.shields.io/badge/Add%20to-SideStore-6854D9?style=for-the-badge)](https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&r=sidestore)
+[![Add to AltStore Classic](https://img.shields.io/badge/Add%20to-AltStore%20Classic-198754?style=for-the-badge)](https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&r=altstore)
+[![Add to LiveContainer](https://img.shields.io/badge/Add%20to-LiveContainer-475569?style=for-the-badge)](https://altdirect.app/?url=https%3A%2F%2Fgithub.com%2Fjxz4y%2FGarlicTransfer-iOS%2Freleases%2Flatest%2Fdownload%2Fsideload-source.json&r=livecontainer)
 
-The source is generated from the packaged IPA's version, build number, minimum iOS version, size, checksum and permissions. It lists stable releases only. The in-app updater and direct IPA downloads remain available. Source-based installation and updates require device testing. The URL will not work until a stable release containing the source is published.
+The buttons use [AltDirect](https://github.com/StikDebug/altdirect) to open the signing app from GitHub. Confirm the source in your app, then install GarlicTransfer. A compatible version of the signing app must already be installed.
+
+For ESign, KSign, Scarlet and other compatible signers, copy and paste this source URL into the app's source or repository manager:
+
+```text
+https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest/download/sideload-source.json
+```
+
+The source includes modern and legacy AltStore-style metadata and is generated from the packaged IPA's version, build number, minimum iOS version, size, checksum and permissions. Only stable releases are included. Source compatibility and installation still require device testing, especially in other signers. The buttons and source URL become usable after the next stable release containing the source is published.
+
+The in-app updater and [manual IPA downloads](https://github.com/jxz4y/GarlicTransfer-iOS/releases/latest) remain available. The former `altstore-source.json` filename will also be published as a compatibility alias.
 
 ## Configuration
 

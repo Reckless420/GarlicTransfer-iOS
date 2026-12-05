@@ -136,7 +136,7 @@ def main():
                     "Source generation requires signed app directory, repository and revision")
             value = source(args.ipa, info, privacy, entitlements(args.app_dir), args.repository, args.revision)
             args.source_output.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            print("Stable AltStore/SideStore source generated")
+            print("Stable sideload source generated")
     except (ValueError, OSError, KeyError, zipfile.BadZipFile, plistlib.InvalidFileException, subprocess.SubprocessError) as error:
         print(f"::error::IPA distribution validation failed: {error}")
         raise SystemExit(1)
