@@ -1716,13 +1716,16 @@ struct Item: Codable, Identifiable {
         if related.contains(where:{$0.phase != "done" && ($0.job != nil || $0.phase=="submitting")}) {
             message+=" Submitted GarlicSaves jobs are not cancelled on the server."
         }
-        return message+" Existing copies in Files and saves on the PS5 are kept. This cannot be undone."
+        return message+" Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone."
     }
     func deleteLocalSave(_ id:UUID,original:Bool) {
-        deleteLocalSaves([id])
+        Task{await deleteLocalSaves([id])}
     }
-    func deleteLocalSaves(_ ids:Set<UUID>) {
+    func deleteLocalSaves(_ ids:Set<UUID>) async {
         guard canManageSaves,!ids.isEmpty,ids.isSubset(of:deletableSaveIDs) else{status="Cannot delete while work is active or the selection is no longer available.";return}
+        guard UIApplication.shared.isProtectedDataAvailable else{status="Unlock your device before deleting saves.";return}
+        busy=true;publishingFiles=true
+        defer{busy=false;publishingFiles=false}
         let fm=FileManager.default
         let closure=SaveDependencyGraph.closure(of:ids,links:saveLinks)
         let removed=items.filter{closure.contains($0.id)}
@@ -1740,6 +1743,17 @@ struct Item: Codable, Identifiable {
                       item.output.map({$0.hasPrefix(prefix)}) ?? true,
                       !item.localPath.split(separator:"/").contains(".."),
                       !(item.output?.split(separator:"/").contains("..") ?? false) else{throw WorkerError.invalid("Invalid linked save path")}
+            }
+            // Remove tracked public copies before dropping their private
+            // references. If a copy cannot be safely identified or removed,
+            // retain the app entries so the user can resolve it and retry.
+            for item in removed where item.phase=="done" {
+                try await publicLibrary.deleteResult(id:item.id,operation:item.operation.rawValue,label:item.filename,gameGroup:decryptedGroup(item))
+            }
+            for file in originals {
+                let source=downloadedURL(file)
+                let batch=source.deletingLastPathComponent().lastPathComponent
+                try await publicLibrary.deleteDownload(id:file.id,source:source,filename:file.name,game:file.gameName,titleID:file.title,owner:file.displayOwner,batch:batch)
             }
             let previous=items
             items.removeAll{removeIDs.contains($0.id)}
@@ -1761,8 +1775,10 @@ struct Item: Codable, Identifiable {
             }
             downloadedFiles.removeAll{deletedOriginals.contains($0.id)}
             let count=removed.count+deletedOriginals.count
-            status=failures==0 ? "Deleted \(count) local save(s) or queue entries. Copies in Files and on PS5 were kept." : "Removed \(count) local entries, but \(failures) private file cleanup(s) failed. Copies in Files and on PS5 were kept."
-        } catch {status="Delete failed: "+error.localizedDescription}
+            status=failures==0 ? "Deleted \(count) local save(s) or queue entries and matching Files copies. PS5 saves were kept." : "Removed \(count) local entries and matching Files copies, but \(failures) private file cleanup(s) failed. PS5 saves were kept."
+            filesStatus=status
+        } catch {status="Delete failed: "+error.localizedDescription;filesStatus=status}
+        recordLog("Files",status)
     }
     func resultURL(_ item: Item) -> URL? { item.output.map { directory.appendingPathComponent($0) } }
     func inspectOwner(_ id: UUID) {
@@ -2469,8 +2485,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .confirmationDialog(saveDeletion?.groupTitle.map{"Delete all saves in \($0)?"} ?? "Delete local save?",
             isPresented:Binding(get:{saveDeletion != nil},set:{if !$0 {saveDeletion=nil}}),titleVisibility:.visible,presenting:saveDeletion) { request in
             Button(request.groupTitle == nil ? "Delete save and linked results" : "Delete all \(request.ids.count) saves and linked results",role:.destructive){
-                model.deleteLocalSaves(request.ids)
                 saveDeletion=nil
+                Task{await model.deleteLocalSaves(request.ids)}
             }.disabled(!model.canManageSaves || !request.ids.isSubset(of:model.deletableSaveIDs))
             Button("Cancel",role:.cancel){saveDeletion=nil}
         } message: { request in
