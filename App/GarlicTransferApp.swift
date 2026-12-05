@@ -1433,21 +1433,21 @@ struct Item: Codable, Identifiable {
     }
     private func exportWorkspace(resolve:@escaping @MainActor () async throws ->URL) {
         guard !busy,!publishingFiles else{return}
-        workspaceExport=nil;workspaceStatus="Creating workspace ZIP…";exportingWorkspace=true
+        workspaceExport=nil;workspaceStatus="Creating save ZIP…";exportingWorkspace=true
         launch { [self] in
             defer{exportingWorkspace=false}
             do {
                 let url=try await resolve()
                 try await createWorkspaceExport(url)
             } catch {
-                workspaceStatus=error is CancellationError ? "Workspace export cancelled." : "Workspace export failed: "+error.localizedDescription
+                workspaceStatus=error is CancellationError ? "Save export cancelled." : "Save export failed: "+error.localizedDescription
                 throw error
             }
         }
     }
     func exportDatedWorkspaces(_ ids:[UUID],name:String) {
         guard !busy,!publishingFiles,!ids.isEmpty else{return}
-        workspaceExport=nil;workspaceStatus="Creating workspace ZIP…";exportingWorkspace=true
+        workspaceExport=nil;workspaceStatus="Creating save ZIP…";exportingWorkspace=true
         launch { [self] in
             defer{exportingWorkspace=false}
             do {
@@ -1467,7 +1467,7 @@ struct Item: Codable, Identifiable {
                 workspaceStatus="ZIP saved in Files → GarlicTransfer → Exports → "+target.lastPathComponent
                 status=workspaceStatus
             } catch {
-                workspaceStatus=error is CancellationError ? "Workspace export cancelled." : "Workspace export failed: "+error.localizedDescription
+                workspaceStatus=error is CancellationError ? "Save export cancelled." : "Save export failed: "+error.localizedDescription
                 throw error
             }
         }
@@ -1483,10 +1483,10 @@ struct Item: Codable, Identifiable {
     }
     func importWorkspace(_ url:URL,export:Bool=false,target:String="") {
         if export {exportWorkspace {url};return}
-        guard !busy,queueAvailable else{status="Cannot import workspace while work is active or the queue is unavailable.";return}
+        guard !busy,queueAvailable else{status="Cannot import saves while work is active or the queue is unavailable.";return}
         guard AccountID.valid(target) else{status="Choose a saved account or enter a valid 16-character hexadecimal Account ID.";return}
         operation = .encrypt
-        status="Preparing selected workspace…"
+        status="Preparing selected saves…"
         let access=url.startAccessingSecurityScopedResource()
         launch(localImport:true) { [self] in
             defer{if access {url.stopAccessingSecurityScopedResource()}}
@@ -1507,7 +1507,7 @@ struct Item: Codable, Identifiable {
                     count+=1
                 } catch {try? FileManager.default.removeItem(at:folder);throw error}
             }
-            status="Queued \(count) save slot(s) from the selected workspace."
+            status="Queued \(count) save slot(s) from the selected folder."
         }
     }
     private func waitForSubmissionWindow() async throws {
@@ -2882,18 +2882,24 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(GarlicCore.Operation.allCases,id:\.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
                 }.pickerStyle(.segmented).disabled(model.busy)
                 if model.operation == .decrypt {Text("Decrypt encrypted images into editable save files.").font(.caption).foregroundStyle(.secondary)}
-                else if model.operation == .encrypt {Text("Encrypt decrypted workspaces for the selected account.").font(.caption).foregroundStyle(.secondary)}
-                else {Text("Resign encrypted images without decrypting them first. For decrypted workspaces, use Encrypt.").font(.caption).foregroundStyle(.secondary)}
+                else if model.operation == .encrypt {Text("Encrypt decrypted saves for the selected account.").font(.caption).foregroundStyle(.secondary)}
+                else {Text("Resign encrypted saves without decrypting them first. For decrypted saves, use Encrypt.").font(.caption).foregroundStyle(.secondary)}
                 if model.operation != .decrypt {
-                    Picker("Target account",selection:Binding<UUID?>(get:{ model.psnAccounts.selectedID },set:{ model.selectAccount($0) })) {
+                    Picker(selection:Binding<UUID?>(get:{ model.psnAccounts.selectedID },set:{ model.selectAccount($0) })) {
                         Text("Enter manually").tag(nil as UUID?)
                         ForEach(model.psnAccounts.accounts) { account in
                             Text(model.privacyAccountName(account,enabled:privacyMode)).tag(Optional(account.id))
                         }
+                    } label: {
+                        VStack(alignment:.leading,spacing:3) {
+                            Text("Target account")
+                            if let saved=model.psnAccounts.selected {
+                                Text(privacyMode ? model.localized("Hidden in Privacy mode") : saved.accountID)
+                                    .font(.system(.caption,design:.monospaced)).foregroundStyle(.secondary)
+                            }
+                        }
                     }.disabled(model.busy)
-                    if let saved = model.psnAccounts.selected {
-                        Text((privacyMode ? model.localized("Hidden in Privacy mode") : saved.accountID)).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
-                    } else {
+                    if model.psnAccounts.selected == nil {
                         PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($model.account)).textInputAutocapitalization(.never).autocorrectionDisabled().focused($accountFocused).disabled(model.busy)
                         if let reverse = AccountID.reversed(model.account.trimmingCharacters(in:.whitespacesAndNewlines)) {
                             Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized("Byte-reversed")+": "+reverse)).font(.caption).textSelection(.enabled)
@@ -2901,7 +2907,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                     Button("Manage saved accounts") { openSettings(.accounts) }
                     if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : error)).font(.caption).foregroundStyle(.orange) }
-                    Text("Changing the selection does not change the queued jobs.").font(.caption).foregroundStyle(.secondary)
+                    if model.currentBatch(model.operation).contains(where:{$0.phase != "done"}) {
+                        Text("Changing the selection does not change the queued jobs.").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 if model.operation == .decrypt {
                     Menu {
@@ -2912,18 +2920,28 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB.").font(.caption).foregroundStyle(.secondary)
                     if model.exportingWorkspace {ProgressView("Creating ZIP…")}
                     if !model.workspaceStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.workspaceStatus)).font(.caption).textSelection(.enabled)}
-                    if let url=model.workspaceExport {ShareLink(item:url){Label("Share Workspace ZIP",systemImage:"square.and.arrow.up")}}
+                    if let url=model.workspaceExport {ShareLink(item:url){Label("Share Save ZIP",systemImage:"square.and.arrow.up")}}
                 }
+            }
+            Section("Import") {
                 Button {openImport(.files)} label: { Label("Import files",systemImage:"folder.badge.plus") }.disabled(model.busy)
                 if model.operation != .decrypt {
                     Button {openLocalZIPs()} label:{Label("Import local ZIPs",systemImage:"archivebox")}.disabled(model.busy)
                 }
-                Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).font(.caption).textSelection(.enabled)
-                let pendingCount=model.currentBatch(model.operation).filter{$0.phase != "done"}.count
+                if model.operation == .encrypt && model.items.contains(where:{$0.phase=="done" && $0.operation == .decrypt}) {
+                    Button("Encrypt decrypted saves") { handoff = HandoffDraft(operation:.encrypt) }.disabled(model.busy)
+                }
+                if model.operation == .resign && (!model.downloadedFiles.isEmpty || model.items.contains(where:{$0.phase=="done" && ($0.operation == .encrypt || $0.operation == .resign)})) {
+                    Button("Resign encrypted saves") { handoff = HandoffDraft(operation:.resign) }.disabled(model.busy)
+                }
+            }
+            let pendingCount=model.currentBatch(model.operation).filter{$0.phase != "done"}.count
+            Section {
+                Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 if pendingCount>0 {
                     Label("\(pendingCount) save(s) queued",systemImage:"tray.full").font(.caption).foregroundStyle(accent)
+                    Button("Start / resume queue") { model.runQueue(model.operation) }.tint(buttonColor).disabled(model.busy || !model.backendReady)
                 }
-                Button("Start / resume queue") { model.runQueue(model.operation) }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(model.busy || !model.backendReady || !model.currentBatch(model.operation).contains(where:{$0.phase != "done"}))
                 if model.busy { Button("Pause",role:.cancel) {model.cancel()} }
             }
             if !model.pendingQueue(model.operation).isEmpty {
@@ -2963,11 +2981,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ShareLink(items:model.exportResults(model.operation)) {Label("Export all results",systemImage:"square.and.arrow.up.on.square")}
                     if model.operation != .decrypt {Button("Upload to PS5") {showUpload=true}.disabled(!model.canDownload)}
                 }
-                if model.items.contains(where:{$0.phase=="done" && $0.operation == .decrypt}) {
+                if model.operation == .decrypt && model.items.contains(where:{$0.phase=="done" && $0.operation == .decrypt}) {
                     Button("Encrypt decrypted saves") { handoff = HandoffDraft(operation:.encrypt) }.disabled(model.busy)
-                }
-                if model.operation != .decrypt && (!model.downloadedFiles.isEmpty || model.items.contains(where:{$0.phase=="done" && ($0.operation == .encrypt || $0.operation == .resign)})) {
-                    Button("Resign encrypted saves") { handoff = HandoffDraft(operation:.resign) }.disabled(model.busy)
                 }
                 completedGameGroups
             }
@@ -3763,7 +3778,7 @@ private struct HandoffDraft: Identifiable {
             let titleID=SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{originals[$0]?.title})
             let title=titleID.map{GameTitles.name($0)} ?? model.localized("Imported saves")
             let batch=(item.batchID?.uuidString ?? item.id.uuidString)+":"+(source.map{selection($0)} ?? "imported")
-            let kind=item.operation == .decrypt ? "Decrypted workspace" : (item.operation == .encrypt ? "Encrypted result" : "Resigned result")
+            let kind=item.operation == .decrypt ? "Decrypted save" : (item.operation == .encrypt ? "Encrypted result" : "Resigned result")
             return Choice(id:item.id,filename:item.filename,kind:kind,title:title,titleKey:titleID ?? "imported",ownerKey:ownerKey,ownerName:ownerName,account:validAccount,batch:batch,date:item.completedAt ?? fileDate(model.resultURL(item)))
         }
         if draft.operation == .resign {
@@ -3954,7 +3969,7 @@ private struct HandoffDraft: Identifiable {
                 LazyVStack(alignment:.leading,spacing:18) {
                     heading("Target account",subtitle:"Choose the destination account",symbol:"person.crop.circle")
                     accountCard()
-                    heading("Choose results",subtitle:draft.operation == .encrypt ? "Select decrypted workspaces to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign.",symbol:"square.stack.3d.up")
+                    heading("Choose results",subtitle:draft.operation == .encrypt ? "Select decrypted saves to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign.",symbol:"square.stack.3d.up")
                     HStack {
                         Text("\(selectedCount) of \(ids.count) selected").font(.subheadline).foregroundStyle(.secondary)
                         Spacer()
@@ -3971,7 +3986,7 @@ private struct HandoffDraft: Identifiable {
                     panel {
                         HStack(alignment:.top,spacing:10) {
                             Image(systemName:"info.circle").font(.title3).foregroundStyle(accent).accessibilityHidden(true)
-                            Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current Files workspace. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted images are resigned without rebuilding their workspace. Batch resigning may combine compatible images. Existing files stay unchanged."))
+                            Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged."))
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                         }
                     }
@@ -4128,7 +4143,7 @@ private struct HandoffDraft: Identifiable {
                     Text("1").tag(UInt32(1))
                     Text("2").tag(UInt32(2))
                 }
-                Button("Connect and browse saves", action: start).buttonStyle(.borderedProminent).tint(palette.button ?? Color.accentColor).disabled(!model.canDownload)
+                Button("Connect and browse saves", action: start).tint(palette.button ?? Color.accentColor).disabled(!model.canDownload)
                 Text("Keep the iPhone unlocked. The PS5 may prompt you to briefly press its power button. This preview does not upload or overwrite any console saves.").font(.caption)
             }
             if model.downloading && model.downloadPhase != "closing" {
@@ -4233,7 +4248,7 @@ private struct HandoffDraft: Identifiable {
     }
     private var selectionSection: some View {
         Section("Download session") {
-            Button("Download \(selection.count) selected", action: downloadSelected).buttonStyle(.borderedProminent).tint(palette.button ?? Color.accentColor).disabled(selection.isEmpty)
+            Button("Download \(selection.count) selected", action: downloadSelected).tint(palette.button ?? Color.accentColor).disabled(selection.isEmpty)
             if !selection.isEmpty {
                 Text("Selected size: "+ByteCountFormatter.string(fromByteCount:Int64(selectedBytes),countStyle:.binary)).font(.caption).foregroundStyle(.secondary)
             }
