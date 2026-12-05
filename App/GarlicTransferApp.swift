@@ -89,6 +89,12 @@ struct Item: Codable, Identifiable {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
     }
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
+    @Published private(set) var experimentalBatchResign=UserDefaults.standard.bool(forKey:"experimentalBatchResign")
+    func setExperimentalBatchResign(_ enabled:Bool) {
+        guard !busy else{return}
+        experimentalBatchResign=enabled
+        UserDefaults.standard.set(enabled,forKey:"experimentalBatchResign")
+    }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
     var canSwitchBackend:Bool {!busy && !searching && queueAvailable && !items.contains{ $0.phase != "done" && ($0.job != nil || $0.phase != "pending") }}
@@ -1522,6 +1528,19 @@ struct Item: Codable, Identifiable {
         }
         return BatchDecryptPolicy.select(candidates,starting:item.id)
     }
+    private func batchResignIDs(_ item:Item)->[UUID] {
+        guard experimentalBatchResign,usesOfficialLoadPolicy,item.operation == .resign,AccountID.valid(item.account) else{return [item.id]}
+        let candidates=pendingQueue(.resign).compactMap { entry -> BatchDecryptPolicy.Input? in
+            guard entry.phase=="pending",entry.job==nil,entry.remoteBatchID==nil,
+                  entry.account.lowercased()==item.account.lowercased() else{return nil}
+            let url=directory.appendingPathComponent(entry.localPath)
+            guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
+                  let header=try? DiskSaveIO.prefix(url,count:0x808),header.count==0x808,
+                  header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{return nil}
+            return .init(id:entry.id,group:entry.account.lowercased(),name:url.lastPathComponent,size:size)
+        }
+        return BatchDecryptPolicy.select(candidates,starting:item.id)
+    }
     private func submitQueueItem(_ id:UUID,key:String)async throws->Job {
         guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Queue item unavailable.")}
         if let job=items[i].job {return job}
@@ -1529,7 +1548,7 @@ struct Item: Codable, Identifiable {
         try await waitForSubmissionWindow()
         try Task.checkCancellation()
         let item=items[i]
-        let ids=Set(batchDecryptIDs(item))
+        let ids=Set(item.operation == .resign ? batchResignIDs(item) : batchDecryptIDs(item))
         let members=items.filter{ids.contains($0.id)}
         var file=directory.appendingPathComponent(item.localPath)
         var bundle:URL?
@@ -1571,7 +1590,7 @@ struct Item: Codable, Identifiable {
             }
             try persist()
             reportQueueItem(id,"Accepted")
-            if members.count>1 {recordLog("Queue","Accepted one decrypt job for \(members.count) saves.")}
+            if members.count>1 {recordLog("Queue","Accepted one \(item.operation.rawValue) job for \(members.count) saves.")}
             return job
         } catch let error as WorkerSubmissionRateLimit {
             submissionRetryDate=Date().addingTimeInterval(error.retryAfter)
@@ -1600,7 +1619,8 @@ struct Item: Codable, Identifiable {
         try Task.checkCancellation()
         guard let item=items.first(where:{$0.id==id}),item.job != nil else{throw WorkerError.invalid("Accepted job unavailable.")}
         if item.remoteBatchID==id {
-            try await completeDecryptBatch(item,staged:staged,total:total)
+            if item.operation == .resign {try await completeResignBatch(item,staged:staged,total:total)}
+            else {try await completeDecryptBatch(item,staged:staged,total:total)}
             return
         }
         let outputURL=directory.appendingPathComponent("\(id.uuidString)/result-\(item.operation.rawValue).zip")
@@ -1608,6 +1628,56 @@ struct Item: Codable, Identifiable {
         if fm.fileExists(atPath:outputURL.path) {try fm.removeItem(at:outputURL)}
         try fm.moveItem(at:staged,to:outputURL)
         try await finalizeQueueItem(id,op:op,total:total)
+    }
+    private func completeResignBatch(_ leader:Item,staged:URL,total:Int)async throws {
+        let members=remoteBatchMembers(leader)
+        guard members.count>1,members.allSatisfy({$0.operation == .resign && $0.phase=="known" && $0.account.lowercased()==leader.account.lowercased()}) else{throw WorkerError.invalid("Invalid accepted resign batch.")}
+        let expected=try members.map { item -> (id:UUID,name:String,size:Int,output:URL) in
+            let input=directory.appendingPathComponent(item.localPath)
+            let size=try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            guard size>4096,BatchDecryptPolicy.safeName(input.lastPathComponent) else{throw WorkerError.invalid("Batch original unavailable.")}
+            return (item.id,input.lastPathComponent,size,directory.appendingPathComponent(item.id.uuidString+"/result-resign.zip"))
+        }
+        let folder=try makeSaveIOStaging()
+        let fm=FileManager.default
+        defer{try? fm.removeItem(at:folder)}
+        let work=Task.detached(priority:.utility){
+            let extracted=folder.appendingPathComponent("extracted",isDirectory:true)
+            try FileManager.default.createDirectory(at:extracted,withIntermediateDirectories:true)
+            try SaveOwner.extractArchive(at:staged,to:extracted)
+            let files=try FileManager.default.contentsOfDirectory(at:extracted,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+            try BatchDecryptPolicy.validateReturnedNames(expected:expected.map(\.name),actual:files.map(\.lastPathComponent))
+            for entry in expected {
+                try Task.checkCancellation()
+                let file=extracted.appendingPathComponent(entry.name)
+                let values=try file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+                let header=try DiskSaveIO.prefix(file,count:0x808)
+                guard values.isRegularFile==true,values.isSymbolicLink != true,values.fileSize==entry.size,
+                      header.count==0x808,header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{throw WorkerError.invalid("Invalid returned PS5 image. Accepted job retained.")}
+                try DiskSaveIO.storedZIP([(name:entry.name,url:file)],to:folder.appendingPathComponent(entry.id.uuidString+".zip"),limit:WorkerClient.maxRemoteInput)
+            }
+        }
+        try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+        try Task.checkCancellation()
+        for entry in expected {
+            if fm.fileExists(atPath:entry.output.path) {try fm.removeItem(at:entry.output)}
+            try fm.moveItem(at:folder.appendingPathComponent(entry.id.uuidString+".zip"),to:entry.output)
+        }
+        let previous=items,ids=Set(members.map(\.id)),completed=Date()
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].phase="done";items[index].completedAt=completed
+            items[index].output=items[index].id.uuidString+"/result-resign.zip"
+            items[index].remoteBatchID=nil
+        }
+        do {try persist()} catch {items=previous;throw error}
+        for member in members {reportQueueItem(member.id,"Completed")}
+        let done=currentBatch(.resign).filter{$0.phase=="done"}.count
+        workLease.progress(done:done,total:total,subtitle:"Resign queue")
+        status="Resign: \(done) of \(total) completed"
+        if UIApplication.shared.isProtectedDataAvailable {
+            for item in items.filter({ids.contains($0.id)}) {await publishResult(item)}
+        }
+        recordLog("Queue","Separated \(members.count) validated images from one resign job.")
     }
     private func completeDecryptBatch(_ leader:Item,staged:URL,total:Int)async throws {
         let members=remoteBatchMembers(leader)
