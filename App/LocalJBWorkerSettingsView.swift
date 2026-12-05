@@ -38,7 +38,7 @@ import GarlicCore
                     if !JBFirmware.eligible(savedFirmware,limit:limit){clearSelection()}
                 }.disabled(blocked || JBFirmware.limit(draft)==nil || draft==limit)
                 Button("Restore default firmware limit"){limit=JBFirmware.defaultLimit;draft=limit;message="Default firmware limit restored.";if !JBFirmware.eligible(savedFirmware,limit:limit){clearSelection()}}.disabled(blocked)
-                Text("This is a console eligibility filter, not a guarantee of jailbreak support.").font(.caption).foregroundStyle(.secondary)
+                Text("This is a console eligibility filter, not a guarantee of jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("JB PS5") {
                 if !savedIP.isEmpty {
@@ -51,7 +51,7 @@ import GarlicCore
                 Button("Locate JB PS5"){scan()}.disabled(blocked)
                 TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(blocked)
                 Button("Connect directly by IP"){confirmDirect=true}.disabled(blocked || manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || !JBFirmware.eligible(manualFirmware,limit:limit))
-                Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").font(.caption).foregroundStyle(.secondary)
+                Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
                     Button {
                         savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;message="PS5 selected. Test the worker to verify compatibility."
@@ -66,11 +66,11 @@ import GarlicCore
                         }
                     }.disabled(blocked || !JBFirmware.eligible(console.info.firmware,limit:limit))
                 }
-                Text("This selection is independent of your regular transfer PS5.").font(.caption).foregroundStyle(.secondary)
+                Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local JB Worker diagnostics") {
                 NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("Tester diagnostics & bug report",systemImage:"stethoscope")}.disabled(blocked)
-                Text("Read-only checks. No helper is deployed and no save data is sent.").font(.caption).foregroundStyle(.secondary)
+                Text("Read-only checks. No helper is deployed and no save data is sent.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
                 Button("Run all JB diagnostics"){test()}.disabled(blocked || (savedIP.isEmpty && manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
                 ForEach(detailedChecks){check in DiagnosticCheckRow(check:check)}
@@ -83,18 +83,18 @@ import GarlicCore
                 ForEach(checks){check in
                     VStack(alignment:.leading,spacing:4){
                         Label("\(check.service) · TCP \(check.port)",systemImage:check.passed ? "checkmark.circle" : "xmark.circle").foregroundStyle(check.passed ? Color.green : Color.orange)
-                        Text(model.localized(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail)).font(.caption).foregroundStyle(.secondary)
+                        Text(model.localized(privacyMode ? (check.passed ? "Reachable" : "Not verified") : check.detail)).garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if !checks.isEmpty || !detailedChecks.isEmpty {
-                    Text(TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(TesterDiagnosticsStore.jbAdvice(checks:checks,rows:detailedChecks)).garlicFont(.subheadline).foregroundStyle(.secondary)
                     ShareLink(item:diagnosticReport){Label("Share worker diagnostics",systemImage:"square.and.arrow.up")}
                     Button("Copy diagnostic report"){UIPasteboard.general.string=diagnosticReport}
                 }
                 if running {ProgressView()}
-                if !message.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).font(.caption).foregroundStyle(.secondary)}
+                if !message.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).garlicFont(.caption).foregroundStyle(.secondary)}
                 Button("Open iOS app settings"){if let url=URL(string:UIApplication.openSettingsURLString){openURL(url)}}
-                Text("A successful response confirms network access; missing replies do not prove permission was denied. Oracle and shutdown TCP checks do not execute operations.").font(.caption).foregroundStyle(.secondary)
+                Text("A successful response confirms network access; missing replies do not prove permission was denied. Oracle and shutdown TCP checks do not execute operations.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local worker controls") {
                 Toggle("Automatically deploy helper",isOn:$autoDeploy).disabled(blocked)
@@ -102,8 +102,8 @@ import GarlicCore
                 Toggle("Stop app-started helper after work",isOn:$autoStop).disabled(model.busy || running)
                 Button("Start local helper"){model.startLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
                 Button("Stop local helper",role:.destructive){model.stopLocalHelper()}.disabled(model.busy || running || model.localConfig==nil)
-                Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).font(.caption).foregroundStyle(.secondary)
-                Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").font(.caption).foregroundStyle(.secondary)
+                Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
+                Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}

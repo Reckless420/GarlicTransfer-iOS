@@ -103,23 +103,23 @@ private struct TesterReportDocument:FileDocument {
                 Section("Feature tests"){
                     Button(LocalizedStringKey(running ? "Testing…" : "Run feature tests")){runFeatures()}.disabled(blocked)
                     if running {ProgressView();Button("Cancel tests",role:.cancel){checkTask?.cancel()}}
-                    Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").font(.caption).foregroundStyle(.secondary)
+                    Text("Temporary file, ZIP round-trip, saved queue, remote connection and public update metadata. No remote job or save upload is created.").garlicFont(.caption).foregroundStyle(.secondary)
                     ForEach(store.groups["Feature tests"] ?? []){DiagnosticCheckRow(check:$0)}
                     Button("Test live pairing"){pairConfirm=true}.disabled(blocked || model.selectedConsole==nil || !model.backendReady)
                     ForEach(store.groups["Live pairing"] ?? []){DiagnosticCheckRow(check:$0)}
                     Button("Test disposable local save"){saveConfirm=true}.disabled(blocked || model.localConfig==nil)
                     ForEach(store.groups["Disposable save"] ?? []){DiagnosticCheckRow(check:$0)}
                     if model.busy {Button("Cancel active test or work",role:.cancel){model.cancel()}}
-                    Text("Live pairing uses the normal console approval flow. The disposable local decrypt test requires an already running compatible helper and a raw encrypted save copy; it does not deploy a helper, change the queue or write the result to the PS5.").font(.caption).foregroundStyle(.secondary)
+                    Text("Live pairing uses the normal console approval flow. The disposable local decrypt test requires an already running compatible helper and a raw encrypted save copy; it does not deploy a helper, change the queue or write the result to the PS5.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 Section("Previous connection results"){
                     ForEach(["Network","Local JB"],id:\.self){name in
                         if let rows=store.groups[name] {
-                            Text(name).font(.headline)
+                            Text(name).garlicFont(.headline)
                             ForEach(rows){DiagnosticCheckRow(check:$0)}
                         }else{LabeledContent(name,value:"Not tested in this session")}
                     }
-                    Text("Run the regular or JB-specific diagnostics on their own pages; results are collected here.").font(.caption).foregroundStyle(.secondary)
+                    Text("Run the regular or JB-specific diagnostics on their own pages; results are collected here.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 if updates.developerUpdatesEnabled && !privacyMode {
                     Section("Live diagnostic log"){
@@ -134,12 +134,12 @@ private struct TesterReportDocument:FileDocument {
                         TextField("Describe what happened (optional)",text:$description,axis:.vertical).lineLimit(2...6)
                         Toggle("Include diagnostic and activity logs",isOn:$logs)
                     }
-                    Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.").font(.caption).foregroundStyle(.secondary)
+                    Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.").garlicFont(.caption).foregroundStyle(.secondary)
                     NavigationLink("Preview report"){ScrollView{Text(report).font(.system(.caption,design:.monospaced)).textSelection(.enabled).padding()}.navigationTitle("Report preview")}
                     Button("Copy bug report"){UIPasteboard.general.string=report}
                     ShareLink(item:report){Label("Share bug report",systemImage:"square.and.arrow.up")}
                     Button("Export bug report (.txt)"){document=TesterReportDocument(text:report);export=true}
-                    if !exportMessage.isEmpty{Text(exportMessage).font(.caption)}
+                    if !exportMessage.isEmpty{Text(exportMessage).garlicFont(.caption)}
                 }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Tester Diagnostics")

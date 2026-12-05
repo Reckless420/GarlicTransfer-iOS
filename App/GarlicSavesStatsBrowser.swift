@@ -28,7 +28,7 @@ struct GarlicSavesStatsBrowser:View {
                 } else {
                     if loading {ProgressView().padding(8)}
                     if !loading && graphOnly && !focused {
-                        Text("Showing the full statistics page if the chart cannot be isolated.").font(.caption).foregroundStyle(.secondary).padding(8)
+                        Text("Showing the full statistics page if the chart cannot be isolated.").garlicFont(.caption).foregroundStyle(.secondary).padding(8)
                     }
                     StatsGraphWebView(graphOnly:graphOnly,reload:reload,loading:$loading,failed:$failed,focused:$focused)
                 }

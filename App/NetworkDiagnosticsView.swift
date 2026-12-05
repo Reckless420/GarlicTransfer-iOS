@@ -82,9 +82,9 @@ struct DiagnosticCheckRow:View {
                 Label(check.title,systemImage:check.state=="Pass" ? "checkmark.circle.fill" : (check.state=="Fail" ? "xmark.circle.fill" : "info.circle"))
                     .foregroundStyle(check.state=="Pass" ? Color.green : (check.state=="Fail" ? Color.red : Color.orange))
                 Spacer()
-                Text(check.state).font(.caption.weight(.medium))
+                Text(check.state).garlicFont(.caption,weight:.medium)
             }
-            Text(check.detail).font(.caption).foregroundStyle(.secondary)
+            Text(check.detail).garlicFont(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -126,7 +126,7 @@ struct DiagnosticCheckRow:View {
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
             }
             Section("Compatibility test") {
-                Text("Checks whether this signed app can open the ports used by the PS5 transfer protocol. Each socket closes immediately after its test. No pairing, network messages, or save transfers are performed.").font(.subheadline)
+                Text("Checks whether this signed app can open the ports used by the PS5 transfer protocol. Each socket closes immediately after its test. No pairing, network messages, or save transfers are performed.").garlicFont(.subheadline)
                 Button {
                     runAll()
                 } label: {
@@ -137,7 +137,7 @@ struct DiagnosticCheckRow:View {
                 }.disabled(running || model.busy || model.searching || model.pairing)
                 if !results.isEmpty || !extra.isEmpty {
                     Toggle("Include recent activity log",isOn:$includeLogs).disabled(privacyMode)
-                    Text("Review reports before sharing. Logs are optional. No account keys or save files are included by the diagnostic checks.").font(.caption).foregroundStyle(.secondary)
+                    Text("Review reports before sharing. Logs are optional. No account keys or save files are included by the diagnostic checks.").garlicFont(.caption).foregroundStyle(.secondary)
                     Button {
                         UIPasteboard.general.string = report
                         copied = true
@@ -154,23 +154,23 @@ struct DiagnosticCheckRow:View {
                 ForEach(PortProbe.checks.filter { $0.port >= 1024 }) { probe in
                     resultRow(probe)
                 }
-                Text("Passing alternative ports does not establish that the PS5 accepts them.").font(.caption).foregroundStyle(.secondary)
+                Text("Passing alternative ports does not establish that the PS5 accepts them.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Connection and device checks") {
                 PrivacyTextField("Regular PS5 IPv4 address (optional)",text:$consoleIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(running)
                 ForEach(extra){check in DiagnosticCheckRow(check:check)}
-                if extra.isEmpty {Text("Run all diagnostics to check private Wi-Fi, PS5 discovery, storage and app configuration.").font(.caption).foregroundStyle(.secondary)}
+                if extra.isEmpty {Text("Run all diagnostics to check private Wi-Fi, PS5 discovery, storage and app configuration.").garlicFont(.caption).foregroundStyle(.secondary)}
             }
             Section("Local JB Worker") {
                 NavigationLink {LocalJBWorkerSettingsView(model:model)} label:{Label("Configure JB worker",systemImage:"gamecontroller")}
                     .disabled(model.busy || running)
-                Text("The JB-specific listener, Oracle, worker and helper diagnostics are in Configure JB worker.").font(.caption).foregroundStyle(.secondary)
+                Text("The JB-specific listener, Oracle, worker and helper diagnostics are in Configure JB worker.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Local network access") {
                 Button("Open iOS app settings") {
                     if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                Text("Allow Local Network access and confirm that Locate PS5 works. A successful bind does not prove inbound traffic is permitted or that pairing works.").font(.caption).foregroundStyle(.secondary)
+                Text("Allow Local Network access and confirm that Locate PS5 works. A successful bind does not prove inbound traffic is permitted or that pairing works.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
@@ -223,13 +223,13 @@ struct DiagnosticCheckRow:View {
         return HStack(alignment:.top) {
             VStack(alignment:.leading,spacing:4) {
                 Text(probe.id)
-                if let result { Text((privacyMode ? "Hidden in Privacy mode" : result.detail)).font(.caption).foregroundStyle(.secondary) }
+                if let result { Text((privacyMode ? "Hidden in Privacy mode" : result.detail)).garlicFont(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
             if let result {
-                Label(result.passed ? "Pass" : "Fail",systemImage:result.passed ? "checkmark.circle.fill" : "xmark.circle.fill").font(.caption).foregroundStyle(result.passed ? Color.green : Color.orange)
+                Label(result.passed ? "Pass" : "Fail",systemImage:result.passed ? "checkmark.circle.fill" : "xmark.circle.fill").garlicFont(.caption).foregroundStyle(result.passed ? Color.green : Color.orange)
             } else {
-                Text(running ? "Testing" : "Not tested").font(.caption).foregroundStyle(.secondary)
+                Text(running ? "Testing" : "Not tested").garlicFont(.caption).foregroundStyle(.secondary)
             }
         }
     }
