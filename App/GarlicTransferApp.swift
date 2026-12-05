@@ -3490,6 +3490,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Text("Failed").garlicFont(.caption).foregroundStyle(.red)
                 } else if group.members.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
                     Text("Submission unconfirmed").garlicFont(.caption).foregroundStyle(.secondary)
+                } else if done<group.members.count {
+                    Text(model.localized(privacyMode ? group.leader.phase.capitalized : model.queueMessage(group.leader))).garlicFont(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
