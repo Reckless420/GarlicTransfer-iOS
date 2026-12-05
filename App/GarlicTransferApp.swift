@@ -1588,19 +1588,42 @@ struct Item: Codable, Identifiable {
     func workspacePickerError(_ error:Error) {
         workspaceStatus=error.localizedDescription
     }
+    func experimentalExportFolders() async throws -> [URL] {
+        try await Task.detached(priority:.utility){try ExperimentalExportFolders.list()}.value
+    }
+    func importExperimentalFolders(_ urls:[URL],target:String) {
+        importWorkspaceFolders(urls,target:target,experimental:true)
+    }
     func importWorkspace(_ url:URL,export:Bool=false,target:String="") {
         if export {exportWorkspace {url};return}
+        importWorkspaceFolders([url],target:target,experimental:false)
+    }
+    private func importWorkspaceFolders(_ urls:[URL],target:String,experimental:Bool) {
         guard folderImportEnabled else{status="Experimental folder import is disabled.";return}
-        guard !busy,queueAvailable else{status="Cannot import saves while work is active or the queue is unavailable.";return}
+        guard !busy,queueAvailable,!urls.isEmpty else{status="Cannot import saves while work is active or the queue is unavailable.";return}
         guard AccountID.valid(target) else{status="Choose a saved account or enter a valid 16-character hexadecimal Account ID.";return}
         operation = .encrypt
         status="Preparing selected saves…"
-        let access=url.startAccessingSecurityScopedResource()
+        let scoped=experimental ? [] : urls.filter{$0.startAccessingSecurityScopedResource()}
         launch(localImport:true) { [self] in
-            defer{if access {url.stopAccessingSecurityScopedResource()}}
-            let roots=try await Task.detached(priority:.utility){try SaveWorkspace.roots(url)}.value
+            defer{scoped.forEach{$0.stopAccessingSecurityScopedResource()}}
+            if experimental {
+                let available=try await experimentalExportFolders()
+                let paths=Set(available.map{$0.standardizedFileURL.path})
+                guard urls.allSatisfy({paths.contains($0.standardizedFileURL.path)}) else {
+                    throw WorkerError.invalid("An experimental save folder was moved or removed. Refresh the selection.")
+                }
+            }
             var count=0
-            for root in roots {
+            for url in urls {
+                try Task.checkCancellation()
+                let roots=try await Task.detached(priority:.utility){
+                    if experimental {try ExperimentalExportFolders.validate(url)}
+                    let found=try SaveWorkspace.roots(url)
+                    guard !experimental || found.count==1 else{throw WorkerError.invalid("Expected one complete save in each experimental folder.")}
+                    return found
+                }.value
+                for root in roots {
                 try Task.checkCancellation()
                 let inputLimit=saveInputLimit
                 let id=UUID(),folder=directory.appendingPathComponent(id.uuidString,isDirectory:true)
@@ -1610,12 +1633,16 @@ struct Item: Codable, Identifiable {
                     let work=Task.detached(priority:.utility){try SaveWorkspace.archive(root,to:local,limit:inputLimit)}
                     try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                     try Task.checkCancellation()
-                    appendToQueue(Item(id:id,filename:root.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target))
-                    do{try persist()}catch{items.removeLast();throw error}
+                    try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
+                    let old=items
+                    appendToQueue(Item(id:id,filename:experimental ? url.lastPathComponent : root.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target))
+                    do{try persist()}catch{items=old;throw error}
                     count+=1
                 } catch {try? FileManager.default.removeItem(at:folder);throw error}
+                }
             }
-            status="Queued \(count) save slot(s) from the selected folder."
+            status="Queued \(count) save slot(s). Tap Start / resume queue."
+            recordLog("Import",status)
         }
     }
     private func waitForSubmissionWindow() async throws {
@@ -2411,7 +2438,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var showDownload=false
     @State private var showRegion=false
     @State private var showUpload=false
-    private enum ImportMode {case files,workspace,export}
+    private enum ImportMode {case files,workspace,export,experimental}
     private struct ImportRequest:Identifiable {
         let id=UUID()
         let mode:ImportMode
@@ -2537,11 +2564,18 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             })
         }
         .sheet(item:$localPickRequest) {request in
-            LocalSaveZIPPicker(operation:request.operation,onPick:{urls in
-                model.reportImportEvent("Selected \(urls.count) local ZIP(s). Preparing…")
-                model.importFiles(urls,operation:request.operation,target:request.target)
-                localPickRequest=nil
-            },onCancel:{localPickRequest=nil})
+            if request.mode == .experimental {
+                AnyView(ExperimentalFolderPicker(model:model,onPick:{urls in
+                    model.importExperimentalFolders(urls,target:request.target)
+                    localPickRequest=nil
+                },onCancel:{localPickRequest=nil}))
+            } else {
+                AnyView(LocalSaveZIPPicker(operation:request.operation,onPick:{urls in
+                    model.reportImportEvent("Selected \(urls.count) local ZIP(s). Preparing…")
+                    model.importFiles(urls,operation:request.operation,target:request.target)
+                    localPickRequest=nil
+                },onCancel:{localPickRequest=nil}))
+            }
         }
         .fileImporter(isPresented:$importing,
                       allowedContentTypes:[.folder],
@@ -2588,6 +2622,17 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             model.reportImportEvent("Choose "+(mode == .files ? "save files" : "a folder")+" for "+(mode == .export ? "export" : op.rawValue)+".")
             if mode == .files {filePickRequest=request}
             else {importRequest=request;importing=true}
+        } catch {
+            model.reportImportEvent(error.localizedDescription)
+            importAlert=error.localizedDescription
+        }
+    }
+    private func openExperimentalFolders() {
+        guard !importing,filePickRequest==nil,localPickRequest==nil,model.folderImportEnabled else{return}
+        do {
+            let target=try model.importTarget(for:.encrypt)
+            accountFocused=false
+            localPickRequest=ImportRequest(mode:.experimental,operation:.encrypt,target:target)
         } catch {
             model.reportImportEvent(error.localizedDescription)
             importAlert=error.localizedDescription
@@ -3218,6 +3263,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Import") {
                 Button {openImport(.files)} label: { Label("Import files",systemImage:"folder.badge.plus") }.disabled(model.busy)
                 if model.operation == .encrypt && model.folderImportEnabled {
+                    Button {openExperimentalFolders()} label:{Label("Experimental decrypted saves",systemImage:"checkmark.square")}
+                        .disabled(model.busy || model.publishingFiles)
                     Button {openImport(.workspace)} label:{Label("Import save folder",systemImage:"folder")}
                         .disabled(model.busy)
                 }
@@ -4131,6 +4178,123 @@ private struct FindingAccountIDView: View {
     }
 }
 
+
+// List actual exports, including folders created by older builds.
+private enum ExperimentalExportFolders {
+    private static var documents:URL {FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]}
+    private static var exports:URL {documents.appendingPathComponent("Exports",isDirectory:true)}
+    private static var root:URL {exports.appendingPathComponent("Experimental Decrypted",isDirectory:true)}
+    private static func isDirectory(_ url:URL)throws->Bool {
+        let values=try url.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+        return values.isDirectory==true && values.isSymbolicLink != true
+    }
+    static func validate(_ url:URL)throws {
+        let group=url.deletingLastPathComponent()
+        guard group.deletingLastPathComponent().standardizedFileURL.path==root.standardizedFileURL.path,
+              try isDirectory(exports),try isDirectory(root),try isDirectory(group),try isDirectory(url) else {
+            throw WorkerError.invalid("Experimental save folder is unavailable or invalid.")
+        }
+    }
+    static func list()throws->[URL] {
+        let fm=FileManager.default
+        guard fm.fileExists(atPath:exports.path) else{return []}
+        guard try isDirectory(exports) else{throw WorkerError.invalid("Invalid Exports folder.")}
+        guard fm.fileExists(atPath:root.path) else{return []}
+        guard try isDirectory(root) else{throw WorkerError.invalid("Invalid experimental exports folder.")}
+        let keys:[URLResourceKey]=[.isDirectoryKey,.isSymbolicLinkKey]
+        var slots:[URL]=[]
+        for group in try fm.contentsOfDirectory(at:root,includingPropertiesForKeys:keys,options:[.skipsHiddenFiles]) {
+            try Task.checkCancellation()
+            guard try isDirectory(group) else{continue}
+            for slot in try fm.contentsOfDirectory(at:group,includingPropertiesForKeys:keys,options:[.skipsHiddenFiles]) {
+                try Task.checkCancellation()
+                if try isDirectory(slot) {slots.append(slot)}
+            }
+        }
+        return slots.sorted{$0.path.localizedStandardCompare($1.path) == .orderedAscending}
+    }
+}
+
+@MainActor private struct ExperimentalFolderPicker:View {
+    @ObservedObject var model:Model
+    let onPick:([URL])->Void
+    let onCancel:()->Void
+    @State private var folders:[URL]=[]
+    @State private var selected:Set<URL>=[]
+    @State private var loading=true
+    @State private var failure:String?
+    @AppStorage("privacyMode") private var privacyMode=false
+    private var groups:[String:[URL]] {
+        Dictionary(grouping:folders){$0.deletingLastPathComponent().lastPathComponent}
+    }
+    private func toggle(_ urls:[URL]) {
+        let ids=Set(urls)
+        if ids.isSubset(of:selected) {selected.subtract(ids)} else {selected.formUnion(ids)}
+    }
+    private func symbol(_ urls:[URL])->String {
+        let count=selected.intersection(Set(urls)).count
+        return count==0 ? "square" : (count==urls.count ? "checkmark.square.fill" : "minus.square.fill")
+    }
+    private func reload()async {
+        loading=true
+        defer{loading=false}
+        do {
+            folders=try await model.experimentalExportFolders()
+            selected.formIntersection(Set(folders))
+            failure=nil
+        } catch {
+            folders=[];selected=[]
+            failure=error.localizedDescription
+        }
+    }
+    var body:some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Choose experimental folders to encrypt. Edits in these folders are included. Original files stay unchanged.")
+                        .garlicFont(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text("\(selected.count) of \(folders.count) selected").garlicFont(.subheadline)
+                        Spacer()
+                        Button(LocalizedStringKey(!folders.isEmpty && Set(folders).isSubset(of:selected) ? "Deselect all" : "Select all")){toggle(folders)}
+                            .disabled(folders.isEmpty || loading)
+                    }
+                    if loading {ProgressView("Loading…")}
+                    else if let failure {Text(privacyMode ? model.localized("Import could not be completed. Turn off Privacy Mode to view details.") : failure).foregroundStyle(.orange)}
+                    else if folders.isEmpty {Label("No experimental decrypted saves found",systemImage:"tray").foregroundStyle(.secondary)}
+                }
+                ForEach(groups.keys.sorted(),id:\.self){group in
+                    let slots=groups[group] ?? []
+                    Section {
+                        Button {toggle(slots)} label:{
+                            Label("Select batch",systemImage:symbol(slots))
+                        }.disabled(loading)
+                        ForEach(slots,id:\.self){slot in
+                            Button {toggle([slot])} label:{
+                                HStack {
+                                    Text(slot.lastPathComponent).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName:symbol([slot]))
+                                }.contentShape(Rectangle())
+                            }.disabled(loading).accessibilityAddTraits(selected.contains(slot) ? .isSelected : [])
+                        }
+                    } header:{Text(group)}
+                }
+            }
+            .navigationTitle("Experimental decrypted saves")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction){Button("Cancel",action:onCancel)}
+                ToolbarItem(placement:.confirmationAction){
+                    Button("Queue \(selected.count)"){onPick(folders.filter{selected.contains($0)})}
+                        .disabled(loading || selected.isEmpty || model.busy || !model.folderImportEnabled)
+                }
+            }
+            .task{await reload()}
+            .refreshable{await reload()}
+        }
+    }
+}
 
 private struct HandoffDraft: Identifiable {
     let id = UUID()
