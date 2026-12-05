@@ -684,3 +684,4 @@
 "Title not verified by the catalogue. Double-check the destination ID." = "目录未验证此标题。请仔细检查目标 ID。";
 "This title may be a different game or edition. Verify the destination before continuing." = "此标题可能属于其他游戏或版本。请在继续前核实目标。";
 "Choose a different regional title ID and verify any catalogue warning." = "请选择不同的地区标题 ID，并核实目录中的任何警告。";
+"Automatically refreshes every minute while open." = "页面打开时每分钟自动刷新。";

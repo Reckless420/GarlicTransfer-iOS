@@ -26,14 +26,19 @@ import GarlicCore
             congested=ServerLoadPolicy.congested(queued:snapshot.queued,workers:snapshot.workersOnline,previouslyCongested:congested)
         }
     }
-    func refreshAllowed(at now:Date)->Bool {
+    static let dashboardRefreshInterval:TimeInterval=60
+    func refreshAllowed(at now:Date,minimumInterval:TimeInterval=300)->Bool {
         guard !loading else{return false}
-        guard let lastAttempt else{return true}
-        let elapsed=now.timeIntervalSince(lastAttempt)
-        return elapsed>=300 || elapsed<0
+        return refreshDelay(at:now,minimumInterval:minimumInterval)==0
     }
-    func refresh()async {
-        guard refreshAllowed(at:Date()) else{return}
+    func refreshDelay(at now:Date,minimumInterval:TimeInterval)->TimeInterval {
+        if loading {return 1}
+        guard let lastAttempt else{return 0}
+        let elapsed=now.timeIntervalSince(lastAttempt)
+        return elapsed<0 ? 0 : max(0,minimumInterval-elapsed)
+    }
+    func refresh(minimumInterval:TimeInterval=300)async {
+        guard !Task.isCancelled,refreshAllowed(at:Date(),minimumInterval:minimumInterval) else{return}
         let start=Date()
         lastAttempt=start;UserDefaults.standard.set(start,forKey:Self.attemptKey)
         loading=true;unavailable=false
@@ -48,6 +53,7 @@ import GarlicCore
         defer{session.invalidateAndCancel()}
         do {
             let (data,response)=try await session.data(from:url)
+            try Task.checkCancellation()
             guard let http=response as? HTTPURLResponse,http.statusCode==200,
                   http.url?.scheme=="https",
                   ["garlicsaves.com","www.garlicsaves.com"].contains(http.url?.host?.lowercased() ?? ""),
@@ -63,7 +69,7 @@ import GarlicCore
                 UserDefaults.standard.set(congested,forKey:Self.congestionKey)
             }
             if let encoded=try? JSONEncoder().encode(result){UserDefaults.standard.set(encoded,forKey:Self.cacheKey)}
-        } catch is CancellationError {} catch {unavailable=true}
+        } catch is CancellationError {} catch {if !Task.isCancelled {unavailable=true}}
     }
 }
 
@@ -74,8 +80,26 @@ import GarlicCore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject private var store=GarlicStatsStore.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var now=Date()
-    private let timer=Timer.publish(every:15,on:.main,in:.common).autoconnect()
+    @State private var refreshGeneration=0
+    private struct RefreshContext:Equatable {
+        let phase:ScenePhase
+        let generation:Int
+    }
+    private var refreshContext:RefreshContext {RefreshContext(phase:scenePhase,generation:refreshGeneration)}
+    private func refreshWhileOpen()async {
+        guard scenePhase == .active else{return}
+        let interval=GarlicStatsStore.dashboardRefreshInterval
+        while !Task.isCancelled {
+            now=Date()
+            await store.refresh(minimumInterval:interval)
+            guard !Task.isCancelled else{return}
+            now=Date()
+            let delay=max(0.1,min(15,store.refreshDelay(at:now,minimumInterval:interval)))
+            do {try await Task.sleep(for:.seconds(delay))} catch {return}
+        }
+    }
     private var columns:[GridItem] {
         Array(repeating:GridItem(.flexible(),spacing:8),count:dynamicTypeSize.isAccessibilitySize ? 1 : 3)
     }
@@ -153,10 +177,10 @@ import GarlicCore
                     if store.unavailable {
                         Text("Unable to load statistics. Cached values are kept when available.").font(.caption).foregroundStyle(.orange)
                     }
-                    Button {Task{await store.refresh()}} label:{
+                    Button {refreshGeneration &+= 1} label:{
                         Label("Refresh statistics",systemImage:"arrow.clockwise").frame(maxWidth:.infinity).padding(.vertical,5)
-                    }.buttonStyle(.bordered).disabled(!store.refreshAllowed(at:now))
-                    Text("Refresh available every 5 minutes. No background polling.").font(.caption).foregroundStyle(.secondary)
+                    }.buttonStyle(.bordered).disabled(scenePhase != .active || !store.refreshAllowed(at:now,minimumInterval:GarlicStatsStore.dashboardRefreshInterval))
+                    Text("Automatically refreshes every minute while open.").font(.caption).foregroundStyle(.secondary)
                         .frame(maxWidth:.infinity)
                     Text("Historical activity is not included in the current API.").font(.caption).foregroundStyle(.secondary)
                     Link("View historical activity",destination:URL(string:"https://garlicsaves.com/stats")!).font(.caption)
@@ -164,8 +188,7 @@ import GarlicCore
             }.background(background.ignoresSafeArea())
                 .navigationTitle("GarlicSaves Stats").navigationBarTitleDisplayMode(.inline)
                 .toolbar{ToolbarItem(placement:.cancellationAction){Button("Done"){dismiss()}}}
-                .task{await store.refresh()}
-                .onReceive(timer){now=$0}
+                .task(id:refreshContext){await refreshWhileOpen()}
         }.tint(accent)
     }
     private func operationPanel(_ s:GarlicStatsSnapshot)->some View {
