@@ -1065,3 +1065,12 @@
 "The ELF listener accepts TCP connections, but the expected local worker has not responded. The GarlicSaves server worker is not a substitute for the bundled local helper." = "O listener ELF aceita conexões TCP, mas o worker local esperado não respondeu. O worker do servidor GarlicSaves não substitui o auxiliar local incluído.";
 "Use theme accent for borders" = "Usar a cor de destaque do tema nas bordas";
 "Worker configuration is separate from transfer pairing. Run JB diagnostics to verify the live connection." = "A configuração do worker é separada do pareamento de transferência. Execute o diagnóstico JB para verificar a conexão ativa.";
+"Experimental helper v1.7.5" = "Auxiliar experimental v1.7.5";
+"Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version." = "Desativar esta opção mantém o auxiliar testado. Alterá-la não substitui um worker em execução. Pare o auxiliar atual e inicie-o novamente para implantar a versão selecionada.";
+"Switch to GarlicSaves?" = "Mudar para o GarlicSaves?";
+"Switch and requeue interrupted saves" = "Mudar e recolocar os saves interrompidos na fila";
+"Interrupted local saves will return to the pending queue. Original files and completed results are kept. Nothing is uploaded until you manually start the queue with GarlicSaves." = "Os saves locais interrompidos voltarão à fila de pendências. Os arquivos originais e os resultados concluídos serão mantidos. Nada será enviado até você iniciar manualmente a fila com o GarlicSaves.";
+"JB Tester" = "Testador de JB";
+"The queue could not be opened. Check Diagnostics before switching." = "Não foi possível abrir a fila. Consulte Diagnósticos antes de mudar.";
+"Resolve active or interrupted jobs before changing the Oracle backend." = "Resolva os trabalhos ativos ou interrompidos antes de mudar o backend do Oracle.";
+"Confirm restarting interrupted local saves before switching." = "Confirme o reinício dos saves locais interrompidos antes de mudar.";
