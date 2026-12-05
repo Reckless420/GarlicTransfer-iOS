@@ -81,9 +81,11 @@ import GarlicCore
     }
 }
 @MainActor struct LanguageSettingsView:View {
+    @Environment(\.garlicScreenPalette) private var palette
     @ObservedObject var model:Model
     var body:some View {
         List {
+            Group {
             Section("Language") {
                 languageButton("auto",name:model.localized("Automatic (system language)"))
                 languageButton("en",name:"English")
@@ -93,7 +95,8 @@ import GarlicCore
                 languageButton("zh-Hans",name:"简体中文")
                 Text("Common app messages are translated. Original server and system diagnostics may remain in their original language.").font(.caption).foregroundStyle(.secondary)
             }
-        }.navigationTitle("Language")
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Language")
     }
     private func languageButton(_ code:String,name:String)->some View {
         Button {
@@ -103,7 +106,7 @@ import GarlicCore
                 Text(verbatim:name).foregroundStyle(.primary)
                 Spacer()
                 if model.uiLanguage==code {
-                    Image(systemName:"checkmark").foregroundStyle(Color.accentColor)
+                    Image(systemName:"checkmark")
                 }
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
