@@ -57,7 +57,7 @@ private final class SourceRecords {
         }
         await report("[\(channel)] Session keys received after \(Int(Date().timeIntervalSince(started)))s, authenticating completion.")
         let records=SourceRecords(fd,keys)
-        guard try records.receive(end).isEmpty else{throw WorkerError.invalid("Unexpected source handshake completion")}
+        guard try await records.receive(end).isEmpty else{throw WorkerError.invalid("Unexpected source handshake completion")}
         await report("[\(channel)] Encrypted handshake completed.")
         return records
     }
