@@ -307,6 +307,8 @@ import GarlicCore
     private var candidates:[Item] {model.items.filter{$0.phase=="done" && $0.operation != .decrypt}}
     @State private var selected:Set<UUID>=[]
     @State private var initializedSelection=false
+    @State private var expandedUsers:Set<String>=[]
+    @State private var expandedDates:Set<String>=[]
     private var originals:[DownloadedFile] {model.downloadedFiles.filter{SaveOwner.validTitle($0.title)}.sorted{
         ($0.downloadedAt ?? .distantPast) > ($1.downloadedAt ?? .distantPast)
     }}
@@ -374,6 +376,8 @@ import GarlicCore
     private struct UploadChoice<Entry:Identifiable> where Entry.ID == UUID {
         let entry:Entry
         let game:String
+        let ownerKey:String
+        let ownerName:String
         let session:String
         let date:Date?
         let name:String
@@ -383,9 +387,15 @@ import GarlicCore
         let date:Date?
         let entries:[Entry]
     }
+    private struct UploadUserGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
+        let id:String
+        let name:String
+        let dates:[UploadDateGroup<Entry>]
+        var ids:Set<UUID> {Set(dates.flatMap{$0.entries.map(\.id)})}
+    }
     private struct UploadGameGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
         let id:String
-        let dates:[UploadDateGroup<Entry>]
+        let users:[UploadUserGroup<Entry>]
         var title:String {id == "imported" ? "Imported saves" : GameTitles.name(id)}
     }
     private func fileDate(_ url:URL?)->Date? {
@@ -397,17 +407,24 @@ import GarlicCore
     }
     private func groups<Entry>(_ choices:[UploadChoice<Entry>])->[UploadGameGroup<Entry>] where Entry:Identifiable,Entry.ID == UUID {
         Dictionary(grouping:choices,by:\.game).map { game,values in
-            let dates=Dictionary(grouping:values,by:\.session).map { session,rows in
-                let sorted=rows.sorted {
-                    let order=$0.name.localizedStandardCompare($1.name)
-                    return order == .orderedSame ? $0.entry.id.uuidString<$1.entry.id.uuidString : order == .orderedAscending
+            let users=Dictionary(grouping:values,by:\.ownerKey).map { owner,rows in
+                let dates=Dictionary(grouping:rows,by:\.session).map { session,entries in
+                    let sorted=entries.sorted {
+                        let order=$0.name.localizedStandardCompare($1.name)
+                        return order == .orderedSame ? $0.entry.id.uuidString<$1.entry.id.uuidString : order == .orderedAscending
+                    }
+                    return UploadDateGroup(id:session,date:entries.compactMap(\.date).min(),entries:sorted.map(\.entry))
+                }.sorted {
+                    let a=$0.date ?? .distantPast,b=$1.date ?? .distantPast
+                    return a==b ? $0.id<$1.id : a>b
                 }
-                return UploadDateGroup(id:session,date:rows.compactMap(\.date).min(),entries:sorted.map(\.entry))
+                let name=rows.map(\.ownerName).sorted().first ?? model.localized("Unknown user")
+                return UploadUserGroup(id:owner,name:name,dates:dates)
             }.sorted {
-                let a=$0.date ?? .distantPast,b=$1.date ?? .distantPast
-                return a==b ? $0.id<$1.id : a>b
+                let order=$0.name.localizedStandardCompare($1.name)
+                return order == .orderedSame ? $0.id<$1.id : order == .orderedAscending
             }
-            return UploadGameGroup(id:game,dates:dates)
+            return UploadGameGroup(id:game,users:users)
         }.sorted {
             let order=$0.title.localizedStandardCompare($1.title)
             return order == .orderedSame ? $0.id<$1.id : order == .orderedAscending
@@ -426,14 +443,21 @@ import GarlicCore
             let session=SaveGameGrouping.sessionKey(id:item.id,importSession:item.importSessionID,batch:item.batchID,originalSelection:source.map{downloadSession($0)})
             // Keep accounts and operations separate even within one processing session.
             let kind=item.operation == .encrypt ? "encrypt" : "resign"
-            return UploadChoice(entry:item,game:title,session:session+":"+item.account.lowercased()+":"+kind,date:item.importedAt ?? item.completedAt ?? fileDate(model.resultURL(item)),name:item.filename)
+            let account=item.account.lowercased()
+            let valid=AccountID.valid(account) && account != "0000000000000000"
+            let ownerKey=valid ? "account:"+account : "unknown:"+item.id.uuidString
+            let savedName=model.psnAccounts.accounts.first(where:{$0.accountID.lowercased()==account})?.name
+            let sourceName=source.flatMap{$0.sourceAccountID?.lowercased()==account ? $0.displayOwner : nil}
+            let ownerName=valid ? (savedName ?? sourceName ?? account) : model.localized("Unknown user")
+            return UploadChoice(entry:item,game:title,ownerKey:ownerKey,ownerName:ownerName,session:session+":"+account+":"+kind,date:item.importedAt ?? item.completedAt ?? fileDate(model.resultURL(item)),name:item.filename)
         })
     }
     private var originalGroups:[UploadGameGroup<DownloadedFile>] {
         groups(originals.map { file in
             let url=model.downloadedURL(file)
             let folderDate=(try? url.deletingLastPathComponent().resourceValues(forKeys:[.creationDateKey]))?.creationDate
-            return UploadChoice(entry:file,game:SaveGameGrouping.titleID(file.title) ?? "imported",session:url.deletingLastPathComponent().path+":"+file.owner.lowercased(),date:file.downloadedAt ?? folderDate ?? fileDate(url),name:file.name)
+            let ownerKey="console:"+(file.sourceHostID?.lowercased() ?? "unknown")+":"+file.owner.lowercased()+":"+(file.sourceAccountID?.lowercased() ?? "unknown")
+            return UploadChoice(entry:file,game:SaveGameGrouping.titleID(file.title) ?? "imported",ownerKey:ownerKey,ownerName:file.displayOwner,session:url.deletingLastPathComponent().path+":"+file.owner.lowercased(),date:file.downloadedAt ?? folderDate ?? fileDate(url),name:file.name)
         })
     }
     private func changeSelection(_ ids:Set<UUID>,select:Bool,original:Bool) {
@@ -454,22 +478,73 @@ import GarlicCore
         }
         .foregroundStyle(.primary)
     }
-    private func dateHeader(_ date:Date?,ids:Set<UUID>,original:Bool)->some View {
+    private func userHeader<Entry>(_ user:UploadUserGroup<Entry>,number:Int)->some View where Entry:Identifiable,Entry.ID == UUID {
+        let count=user.ids.intersection(selected).count
+        return VStack(alignment:.leading,spacing:3) {
+            Label {
+                if privacyMode {Text("User \(number)")}
+                else {Text(user.name)}
+            } icon:{Image(systemName:"person.crop.circle")}
+                .garlicFont(.headline)
+            Text("\(count) of \(user.ids.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private func dateHeader(_ date:Date?,ids:Set<UUID>,original:Bool,key:String)->some View {
         let count=ids.intersection(selected).count
         let all=count==ids.count
+        let expanded=expandedDates.contains(key)
         return HStack {
-            VStack(alignment:.leading,spacing:3) {
-                if let date {Text(date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.subheadline,weight:.semibold)}
-                else {Text("Unknown date").garlicFont(.subheadline,weight:.semibold)}
-                Text("\(count) of \(ids.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
+            Button {
+                if expanded {expandedDates.remove(key)} else {expandedDates.insert(key)}
+            } label:{
+                HStack(spacing:8) {
+                    Image(systemName:expanded ? "chevron.down" : "chevron.right")
+                        .garlicFont(.caption,weight:.semibold).foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    VStack(alignment:.leading,spacing:3) {
+                        if let date {Text(date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.subheadline,weight:.semibold)}
+                        else {Text("Unknown date").garlicFont(.subheadline,weight:.semibold)}
+                        Text("\(count) of \(ids.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength:0)
+                }.foregroundStyle(.primary).frame(minHeight:44).contentShape(Rectangle())
+            }.buttonStyle(.borderless)
             Button {
                 changeSelection(ids,select:!all,original:original)
             } label:{
                 Label(all ? "Deselect all" : "Select all",systemImage:all ? "checkmark.square.fill" : (count>0 ? "minus.square.fill" : "square"))
                     .garlicFont(.subheadline)
             }.buttonStyle(.borderless).disabled(model.busy || ids.isEmpty)
+        }
+    }
+
+    private func userExpansion(_ key:String)->Binding<Bool> {
+        Binding(get:{expandedUsers.contains(key)},set:{value in
+            if value {expandedUsers.insert(key)} else {expandedUsers.remove(key)}
+        })
+    }
+
+    private func groupedSaves<Entry,Row:View>(_ games:[UploadGameGroup<Entry>],original:Bool,@ViewBuilder row:(Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
+        let ownerKeys=Set(games.flatMap{$0.users.map(\.id)}).sorted()
+        let numbers=Dictionary(uniqueKeysWithValues:ownerKeys.enumerated().map{($0.element,$0.offset+1)})
+        return ForEach(games) {game in
+            gameHeader(game.id,title:game.title)
+            ForEach(game.users) {user in
+                let userKey=(original ? "original:" : "processed:")+game.id+"|"+user.id
+                DisclosureGroup(isExpanded:userExpansion(userKey)) {
+                    ForEach(user.dates) {batch in
+                        let dateKey=userKey+"|"+batch.id
+                        dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:original,key:dateKey)
+                        if expandedDates.contains(dateKey) {
+                            ForEach(batch.entries) {entry in
+                                row(entry).padding(.leading,12)
+                            }
+                        }
+                    }
+                } label:{
+                    userHeader(user,number:numbers[user.id] ?? 1)
+                }
+            }
         }
     }
 
@@ -490,32 +565,17 @@ import GarlicCore
                 Section("Ready results") {
                     if candidates.isEmpty {Text("Encrypt or resign a save first.")}
                     Text("\(selected.count) of \(candidateIDs.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
-                    ForEach(processedGroups) {game in
-                        gameHeader(game.id,title:game.title)
-                        ForEach(game.dates) {batch in
-                            dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:false)
-                            ForEach(batch.entries) {item in
-                                VStack(alignment:.leading,spacing:5) {
-                                    Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{changeSelection([item.id],select:$0,original:false)})).disabled(model.busy)
-                                    if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
-                                    if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
-                                }.padding(.leading,12)
-                            }
+                    groupedSaves(processedGroups,original:false) {item in
+                        VStack(alignment:.leading,spacing:5) {
+                            Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{changeSelection([item.id],select:$0,original:false)})).disabled(model.busy)
+                            if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
+                            if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
                         }
                     }
                 }
                 Section("Downloaded PS5 Originals") {
-                    ForEach(originalGroups) {game in
-                        gameHeader(game.id,title:game.title)
-                        ForEach(game.dates) {batch in
-                            dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:true)
-                            ForEach(batch.entries) {file in
-                                VStack(alignment:.leading,spacing:4) {
-                                    Toggle(file.name,isOn:Binding(get:{selected.contains(file.id)},set:{changeSelection([file.id],select:$0,original:true)})).disabled(model.busy)
-                                    Text(privacyMode ? model.localized("Hidden in Privacy mode") : file.displayOwner).garlicFont(.caption).foregroundStyle(.secondary)
-                                }.padding(.leading,12)
-                            }
-                        }
+                    groupedSaves(originalGroups,original:true) {file in
+                        Toggle(file.name,isOn:Binding(get:{selected.contains(file.id)},set:{changeSelection([file.id],select:$0,original:true)})).disabled(model.busy)
                     }
                 }
                 Section("Destination") {
