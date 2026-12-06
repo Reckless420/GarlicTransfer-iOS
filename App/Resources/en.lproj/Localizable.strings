@@ -969,12 +969,9 @@
 "Includes {0} additional linked result(s) or jobs." = "Includes {0} additional linked result(s) or jobs.";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "Submitted GarlicSaves jobs are not cancelled on the server.";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone.";
-"Batch encryption (Experimental)" = "Batch encryption (Experimental)";
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.";
 "Import save folder" = "Import save folder";
 "Encrypt batch" = "Encrypt batch";
-"%lld saves · separate jobs" = "%lld saves · separate jobs";
-"Experimental batch encryption is disabled." = "Experimental batch encryption is disabled.";
 "Discovered PS5s" = "Discovered PS5s";
 "Switch PS5" = "Switch PS5";
 "Re-Pair PS5" = "Re-Pair PS5";
@@ -1033,7 +1030,6 @@
 "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection." = "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection.";
 "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol." = "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol.";
 "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started." = "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started.";
-"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained.";
 "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually." = "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.";
 "Border thickness" = "Border thickness";
 "Bundled local helper — upstream source" = "Bundled local helper — upstream source";
@@ -1139,3 +1135,7 @@
 "Original save account does not match the destination console user." = "Original save account does not match the destination console user.";
 "Confirm original PS5 account and console" = "Confirm original PS5 account and console";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "Original saves are restored unchanged. For a different account or region, resign or convert first.";
+"Folder import (Experimental)" = "Folder import (Experimental)";
+"Confirm transfer to PS5" = "Confirm transfer to PS5";
+"%lld of %lld completed" = "%lld of %lld completed";
+"The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "The server confirmed that the encryption batch failed. Retry individually to requeue these saves.";

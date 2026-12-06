@@ -299,6 +299,33 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(posts.value,1)
     }
 
+    func testHostedPollingDeliversOnlyNewLogsIncludingTerminalFailure()async {
+        let polls=RequestCounter(),live=RequestCounter(),terminal=RequestCounter()
+        let (worker,host)=client {request in
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.url?.path,"/api/v1/jobs/save-job")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"save-token")
+            polls.add()
+            if polls.value==1 {
+                return (200,[:],Data(#"{"status":"running","logs":[{"msg":"Mounting save"}]}"#.utf8))
+            }
+            return (200,[:],Data(#"{"status":"failed","error":"Worker failed","logs":[{"msg":"Mounting save"},{"msg":"Failed to mount save"}]}"#.utf8))
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        do {
+            try await worker.finishToFile(job:Job(job_id:"save-job",job_token:"save-token"),key:"worker-key",
+                                          destination:FileManager.default.temporaryDirectory,
+                                          deadline:ContinuousClock.now.advanced(by:.seconds(8)),onJobLogs:{lines,running in
+                if running {XCTAssertEqual(lines,["Mounting save"]);live.add()}
+                else {XCTAssertEqual(lines,["Failed to mount save"]);terminal.add()}
+            },report:{_ in})
+            XCTFail("Expected terminal worker failure")
+        } catch {XCTAssertTrue(error is WorkerJobFailed)}
+        XCTAssertEqual(polls.value,2)
+        XCTAssertEqual(live.value,1)
+        XCTAssertEqual(terminal.value,1)
+    }
+
     func testAdaptiveSavePollingResetsOnProgress()throws {
         func status(_ json:String)throws->JobStatus {try JSONDecoder().decode(JobStatus.self,from:Data(json.utf8))}
         let queued=try status(#"{"status":"queued","queue_position":3,"queue_total":4}"#)

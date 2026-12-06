@@ -68,6 +68,19 @@ public struct JobStatus: Decodable, Sendable {
     public let queue_position: Int?
     public let queue_total: Int?
     public let error: String?
+    let logs:[HostedJobLog]
+
+    private enum CodingKeys:String,CodingKey {case status,queue_position,queue_total,error,logs}
+
+    public init(from decoder:Decoder)throws {
+        let values=try decoder.container(keyedBy:CodingKeys.self)
+        status=try values.decode(String.self,forKey:.status)
+        queue_position=try values.decodeIfPresent(Int.self,forKey:.queue_position)
+        queue_total=try values.decodeIfPresent(Int.self,forKey:.queue_total)
+        error=try values.decodeIfPresent(String.self,forKey:.error)
+        logs=(try? values.decode([HostedJobLog].self,forKey:.logs)) ?? []
+    }
+
     /// Running jobs may still carry queue counters of zero. Only show a
     /// position for a genuinely queued job with a meaningful positive total.
     public var progressLabel:String {
@@ -233,6 +246,7 @@ public final class WorkerClient: @unchecked Sendable {
     private let session: URLSession
     private let delegate=WorkerSessionDelegate()
     private let cooldowns=WorkerRetryCooldowns()
+    private let jobLogs=HostedJobLogHistory()
     private let origin:URL
     private let localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?
     // The original single-request and local-worker safety ceiling.
@@ -635,17 +649,27 @@ public final class WorkerClient: @unchecked Sendable {
 
     /// The app uses a private per-job staging URL. A failed or interrupted
     /// download never changes the persisted accepted job identifier.
-    public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},report:@escaping @Sendable (String) async -> Void)async throws {
+    public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},report:@escaping @Sendable (String) async -> Void)async throws {
         try await finishToFile(job:job,key:key,destination:destination,
                                deadline:ContinuousClock.now.advanced(by:.seconds(30*60)),
-                               onTransientHTTP:onTransientHTTP,report:report)
+                               onTransientHTTP:onTransientHTTP,onJobLogs:onJobLogs,report:report)
     }
 
-    func finishToFile(job:Job,key:String,destination:URL,deadline:ContinuousClock.Instant,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},report:@escaping @Sendable (String) async -> Void)async throws {
+    func finishToFile(job:Job,key:String,destination:URL,deadline:ContinuousClock.Instant,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},report:@escaping @Sendable (String) async -> Void)async throws {
         var schedule=WorkerSavePoll()
+        var previousLabel:String?
         while ContinuousClock.now<deadline {
             let data=try await retryGet(jobRequest(job,key:key),deadline:deadline,onTransientHTTP:onTransientHTTP,report:report)
             let status=try JSONDecoder().decode(JobStatus.self,from:data)
+            if ["queued","running"].contains(status.status),status.progressLabel != previousLabel {
+                previousLabel=status.progressLabel
+                await report(status.progressLabel)
+            }
+            let lines=await jobLogs.additions(for:job,workerKey:key,entries:status.logs)
+            if !lines.isEmpty {
+                try Task.checkCancellation()
+                await onJobLogs(lines,status.status=="running")
+            }
             if status.status=="failed" {throw WorkerJobFailed(PrivacyText.redactCredentials(status.error ?? "Worker job failed",known:[key,job.job_token ?? ""]))}
             if status.status=="done" {
                 await report("Downloading result")
@@ -697,7 +721,6 @@ public final class WorkerClient: @unchecked Sendable {
                 throw WorkerError.expired
             }
             guard ["queued","running"].contains(status.status) else{throw WorkerError.invalid("Unexpected worker status: \(status.status)")}
-            await report(status.progressLabel)
             try await pauseBeforeDeadline(schedule.delay(status:status),deadline:deadline)
         }
         throw WorkerError.expired

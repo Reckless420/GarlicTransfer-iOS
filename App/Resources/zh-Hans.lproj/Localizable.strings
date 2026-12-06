@@ -969,12 +969,9 @@
 "Includes {0} additional linked result(s) or jobs." = "包含 {0} 个额外关联结果或任务。";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "已提交的 GarlicSaves 任务不会在服务器上取消。";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "对应的 GarlicTransfer 文件副本也会删除。PS5 存档和单独导出的文件将保留。此操作无法撤销。";
-"Batch encryption (Experimental)" = "批量加密（实验性）";
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "导入包含已解密存档的文件夹。每个存档使用独立的服务器任务加密，并在队列中分组。";
 "Import save folder" = "导入存档文件夹";
 "Encrypt batch" = "加密批次";
-"%lld saves · separate jobs" = "%lld 个存档 · 独立任务";
-"Experimental batch encryption is disabled." = "实验性批量加密已关闭。";
 "Discovered PS5s" = "已发现的 PS5";
 "Switch PS5" = "切换 PS5";
 "Re-Pair PS5" = "重新配对 PS5";
@@ -1033,7 +1030,6 @@
 "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection." = "3. 保持自动部署开启，然后选择启动本地助手。仅当 worker 端口拒绝连接时，应用才会发送内置助手。";
 "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol." = "4. 重新运行 JB 诊断。9023 端口的兼容响应可验证 worker 协议。";
 "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started." = "启动完成后重新运行诊断。成功连接加载器并不代表助手已启动。";
-"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "尝试通过一个服务器加密任务处理最多八个属于同一游戏和目标账户的兼容 PS5 存档。Worker API 支持仍处于实验阶段。不完整的结果会被拒绝，原始文件和已接受的任务会保留。";
 "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually." = "自动发现分别检查 Sony 和兼容 worker。仅发现 worker 时需要确认固件版本。如果只有 ELF 监听器在运行，请手动输入 IP。";
 "Border thickness" = "边框粗细";
 "Bundled local helper — upstream source" = "内置本地助手 — 上游源代码";
@@ -1139,3 +1135,7 @@
 "Original save account does not match the destination console user." = "原始存档账户与目标 PS5 用户不匹配。";
 "Confirm original PS5 account and console" = "确认原始 PS5 账户和主机";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "原始存档将原样恢复。若要使用其他账户或地区，请先重新签名或转换。";
+"Folder import (Experimental)" = "文件夹导入（实验性）";
+"Confirm transfer to PS5" = "确认传输至 PS5";
+"%lld of %lld completed" = "已完成 %1$lld / %2$lld";
+"The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "服务器确认批量加密失败。请逐个重试以将这些存档重新加入队列。";

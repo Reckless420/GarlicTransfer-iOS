@@ -136,8 +136,12 @@ public enum BatchDecryptPolicy {
 /// Client-side groups only: encryption continues to submit exactly one
 /// complete save root per job. Never combine roots into a shared image.
 public enum EncryptionQueueGrouping {
-    /// Experimental encryption only; decrypt/resign retain their existing ceiling.
-    public static let experimentalMaxCount=9
+    /// Hosted encryption uses its own existing archive ceiling.
+    public static let maxCount=9
+
+    public static func eligible(officialHosted:Bool,account:String,hasTitleOverride:Bool,retryIndividually:Bool)->Bool {
+        officialHosted && AccountID.valid(account) && !hasTitleOverride && !retryIndividually
+    }
     public struct Entry:Sendable {
         public let id:UUID
         public let account:String
@@ -230,5 +234,32 @@ public enum QueueSubmissionCheckpoint {
             throw WriteFailure(receiptSaved:true)
         }
         publish(next)
+    }
+}
+
+/// Display uses committed batch membership. Completed members share the exact
+/// accepted job and the timestamp assigned by their atomic result checkpoint.
+public enum QueueBatchDisplay {
+    private enum Key:Hashable {
+        case active(UUID)
+        case completed(Job,Date)
+        case single(UUID)
+    }
+
+    public static func groups<Entry:QueueSubmissionEntry>(
+        _ entries:[Entry],batchID:KeyPath<Entry,UUID?>,completedAt:KeyPath<Entry,Date?>
+    )->[[Entry]] {
+        var indices:[Key:Int]=[:]
+        var groups:[[Entry]]=[]
+        for entry in entries {
+            let key:Key
+            if let batch=entry[keyPath:batchID] {key = .active(batch)}
+            else if entry.phase=="done",let job=entry.job,let stamp=entry[keyPath:completedAt] {
+                key = .completed(job,stamp)
+            } else {key = .single(entry.id)}
+            if let index=indices[key] {groups[index].append(entry)}
+            else {indices[key]=groups.count;groups.append([entry])}
+        }
+        return groups
     }
 }

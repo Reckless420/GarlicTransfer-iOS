@@ -216,7 +216,7 @@ final class SaveOwnerTests:XCTestCase {
         let nine=try SaveWorkspace.prepareEncryptionBatch(ten,in:nineStage,to:nineTarget,limit:128*1024*1024)
         XCTAssertEqual(Set(nine.keys),Set(ten.prefix(9).map{$0.id}))
         XCTAssertEqual(BatchDecryptPolicy.maxCount,8)
-        XCTAssertEqual(EncryptionQueueGrouping.experimentalMaxCount,9)
+        XCTAssertEqual(EncryptionQueueGrouping.maxCount,9)
     }
 
     func testDiskImportPreservesSingleZIPNameAndContents()throws {

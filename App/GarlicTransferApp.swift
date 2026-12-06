@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import Security
 import Network
 import UIKit
+import CryptoKit
 import GarlicCore
 
 private enum Keychain {
@@ -95,17 +96,14 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     @Published private(set) var useLocalWorker=UserDefaults.standard.bool(forKey:"useLocalJBWorker")
     @Published private(set) var useLocalTransferOracle=TransferOraclePolicy.initialChoice(saved:UserDefaults.standard.object(forKey:"useLocalTransferOracle") as? Bool,legacyLocal:UserDefaults.standard.bool(forKey:"useLocalJBWorker"))
-    @Published private(set) var experimentalBatchEncrypt=false
-    var batchEncryptEnabled:Bool {
-        experimentalBatchEncrypt && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
+    @Published private(set) var experimentalFolderImport=false
+    var folderImportEnabled:Bool {
+        experimentalFolderImport && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
     }
-    var folderImportEnabled:Bool {batchEncryptEnabled}
-    func resetDeveloperExperiments(){
-        experimentalBatchEncrypt=false
-    }
-    func setExperimentalBatchEncrypt(_ enabled:Bool) {
+    func resetDeveloperExperiments(){experimentalFolderImport=false}
+    func setExperimentalFolderImport(_ enabled:Bool) {
         guard !busy else{return}
-        experimentalBatchEncrypt=enabled && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
+        experimentalFolderImport=enabled && UpdateMonitor.shared.developerAccessGranted && usesOfficialLoadPolicy
     }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
@@ -1031,7 +1029,7 @@ struct Item: Codable, QueueSubmissionEntry {
         resetCustomPalette()
         if value == .neon {setAppearanceMode(.dark)}
     }
-    private func recordLog(_ category:String,_ message:String) {
+    private func recordLog(_ category:String,_ message:String,hostedJobFingerprint:String?=nil,persist:Bool=true) {
         guard !message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         var safe=message.trimmingCharacters(in:.whitespacesAndNewlines)
         var secrets=items.flatMap{[$0.account,$0.ownerID ?? "",$0.job?.job_token ?? ""]}
@@ -1040,7 +1038,7 @@ struct Item: Codable, QueueSubmissionEntry {
         safe=ReportLine.redact(safe)
         // Preserve useful diagnostics but do not store recognized personal names or addresses.
         safe=privateReport(safe,enabled:true)
-        let line=ReportLine(date:Date(),category:category,message:safe)
+        let line=ReportLine(date:Date(),category:category,message:safe,hostedJobFingerprint:hostedJobFingerprint)
         if category=="Upload" {
             if uploadLogs.last?.message==safe {return}
             uploadLogs.append(line)
@@ -1053,9 +1051,30 @@ struct Item: Codable, QueueSubmissionEntry {
         // Expire old entries before deduplication, so a repeated message
         // still becomes a fresh entry once the previous one expires.
         pruneActivityLogs(now:line.date)
-        if logs.last?.category==category && logs.last?.message==safe {return}
+        if let hostedJobFingerprint {
+            if logs.contains(where:{$0.hostedJobFingerprint==hostedJobFingerprint && $0.message==safe}) {return}
+        } else if logs.last?.category==category && logs.last?.message==safe {return}
         logs.append(line)
-        persistActivityLogs()
+        if persist {persistActivityLogs()}
+    }
+    private func recordHostedJobLogs(_ messages:[String],for id:UUID,running:Bool) {
+        guard let item=items.first(where:{$0.id==id}),let job=item.job else{return}
+        let fingerprint=SHA256.hash(data:Data((id.uuidString+":"+job.job_id).utf8)).map{String(format:"%02x",$0)}.joined()
+        let members=remoteBatchMembers(item)
+        let known=members.flatMap {entry in
+            [URL(fileURLWithPath:entry.localPath).lastPathComponent,entry.filename,
+             entry.sourceResultID?.uuidString ?? "",entry.job?.job_id ?? ""]
+        }
+        let names=[credentials?.username ?? ""]
+        let safe=messages.map{
+            privateReport(PrivacyText.redact(PrivacyText.redactCredentials($0,known:known),names:names),enabled:true)
+        }
+        let count=logs.count
+        for message in safe {
+            recordLog(item.operation.rawValue.capitalized,message,hostedJobFingerprint:fingerprint,persist:false)
+        }
+        if logs.count != count {persistActivityLogs()}
+        if running,let latest=safe.last {reportQueueItem(id,latest)}
     }
     func clearLogs() {logs=[];persistActivityLogs()}
     func clearUploadHistory() {
@@ -1954,49 +1973,19 @@ struct Item: Codable, QueueSubmissionEntry {
     struct QueueDisplayGroup:Identifiable {
         let leader:Item
         let members:[Item]
-        let planned:Bool
-        var independentJobs=false
         var id:UUID {leader.id}
     }
-    // Show only genuine submitted batches, never visually combine unrelated jobs.
-    var groupEncryptionDisplay:Bool {batchEncryptEnabled || items.contains{$0.operation == .encrypt && $0.remoteBatchID != nil}}
-    func encryptionDisplayGroups(_ entries:[Item])->[QueueDisplayGroup] {
-        var seen=Set<UUID>()
-        var groups:[QueueDisplayGroup]=[]
-        for item in entries where !seen.contains(item.id) {
-            let members=item.remoteBatchID.map{leader in entries.filter{$0.remoteBatchID==leader}} ?? [item]
-            let leader=members.first(where:{$0.id==item.remoteBatchID}) ?? item
-            seen.formUnion(members.map(\.id))
-            groups.append(.init(leader:leader,members:members,planned:false))
+    func imageBatchDisplayGroups(_ entries:[Item])->[QueueDisplayGroup] {
+        QueueBatchDisplay.groups(entries,batchID:\.remoteBatchID,completedAt:\.completedAt).map {members in
+            let leader=members.first(where:{$0.id==$0.remoteBatchID}) ?? members[0]
+            return .init(leader:leader,members:members)
         }
-        return groups
     }
     func queueDisplayGroups(_ op:GarlicCore.Operation)->[QueueDisplayGroup] {
-        let pending=pendingQueue(op)
-        if op == .encrypt && groupEncryptionDisplay {
-            // Group the entire batch first, so completed items do not shift
-            // remaining saves into different groups as the queue progresses.
-            return encryptionDisplayGroups(currentBatch(op)).compactMap { group in
-                group.members.contains(where:{$0.phase != "done"}) ? group : nil
-            }
+        if op != .decrypt {
+            return imageBatchDisplayGroups(currentBatch(op)).filter {$0.members.contains(where:{$0.phase != "done"})}
         }
-        var candidates=op == .resign ? resignBatchCandidates() : []
-        var seen=Set<UUID>()
-        var groups:[QueueDisplayGroup]=[]
-        for item in visibleQueueJobs(op) where !seen.contains(item.id) {
-            let actual=remoteBatchMembers(item)
-            if actual.count>1 {
-                seen.formUnion(actual.map(\.id))
-                groups.append(.init(leader:item,members:actual,planned:false))
-            } else {
-                let ids=Set(BatchDecryptPolicy.select(candidates,starting:item.id))
-                let members=pending.filter{ids.contains($0.id)}
-                seen.formUnion(ids)
-                candidates.removeAll{ids.contains($0.id)}
-                groups.append(.init(leader:item,members:members.isEmpty ? [item] : members,planned:members.count>1))
-            }
-        }
-        return groups
+        return visibleQueueJobs(op).map{.init(leader:$0,members:remoteBatchMembers($0))}
     }
     private func submitQueueItem(_ id:UUID,key:String)async throws->Job {
         guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Queue item unavailable.")}
@@ -2014,7 +2003,8 @@ struct Item: Codable, QueueSubmissionEntry {
             if let bundle {try? FileManager.default.removeItem(at:bundle)}
             if let encryptStaging {try? FileManager.default.removeItem(at:encryptStaging)}
         }
-        if item.operation == .encrypt && batchEncryptEnabled && item.retryEncryptIndividually != true && item.targetTitleID==nil && AccountID.valid(item.account) {
+        if item.operation == .encrypt && EncryptionQueueGrouping.eligible(officialHosted:usesOfficialLoadPolicy,
+            account:item.account,hasTitleOverride:item.targetTitleID != nil,retryIndividually:item.retryEncryptIndividually == true) {
             let peers=pendingQueue(.encrypt).filter{
                 $0.id != id && $0.phase=="pending" && $0.job==nil && $0.remoteBatchID==nil &&
                 $0.retryEncryptIndividually != true && $0.targetTitleID==nil && $0.account.lowercased()==item.account.lowercased()
@@ -2023,7 +2013,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 let folder=try makeSaveIOStaging()
                 encryptStaging=folder
                 let staged=folder.appendingPathComponent("encrypt-batch.zip")
-                let candidates=([item]+Array(peers.prefix(EncryptionQueueGrouping.experimentalMaxCount-1))).map{(id:$0.id,url:directory.appendingPathComponent($0.localPath))}
+                let candidates=([item]+Array(peers.prefix(EncryptionQueueGrouping.maxCount-1))).map{(id:$0.id,url:directory.appendingPathComponent($0.localPath))}
                 let limit=saveInputLimit
                 let work=Task.detached(priority:.utility){try SaveWorkspace.prepareEncryptionBatch(candidates,in:folder,to:staged,limit:limit)}
                 encryptImages=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
@@ -2254,6 +2244,8 @@ struct Item: Codable, QueueSubmissionEntry {
             try FileManager.default.createDirectory(at:saveIOStagingRoot,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
             try await api.finishToFile(job:job,key:key,destination:result,onTransientHTTP:{[weak self] code in
                 await self?.noteQueueGateway(code)
+            },onJobLogs:{[weak self] messages,running in
+                await self?.recordHostedJobLogs(messages,for:id,running:running)
             },report:{[weak self] message in
                 await self?.reportQueueItem(id,message)
             })
@@ -2430,8 +2422,7 @@ struct Item: Codable, QueueSubmissionEntry {
                             do {try persist()} catch {items=previous;throw error}
                             reportQueueItem(id,"Failed")
                             if item.operation == .encrypt && ids.count>1 {
-                                experimentalBatchEncrypt=false
-                                recordLog("Queue","Experimental batch encryption disabled after confirmed server failure. Retry failed batch to requeue individual saves. No automatic resubmission.")
+                                recordLog("Queue","The server confirmed that the encryption batch failed. Retry individually to requeue these saves.")
                             }
                             recordLog("Queue","Worker confirmed job failure: "+failure.localizedDescription)
                         } else {
@@ -3669,38 +3660,22 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(model.queueDisplayGroups(model.operation)) {group in
                         let item=group.leader
                         let members=group.members
-                        if group.independentJobs && members.count>1 {
-                            encryptionBatchRow(group)
+                        if members.count>1 && model.operation != .decrypt {
+                            imageBatchRow(group)
                         } else if members.count>1 {
                             DisclosureGroup {
                                 ForEach(members){member in
                                     Text(member.filename).garlicFont(.subheadline).lineLimit(2)
                                 }
-                                if group.planned {
-                                    if members.allSatisfy({model.canRemoveQueueItem($0)}) {
-                                        Button(role:.destructive){queueRemovalIDs=Set(members.map(\.id))} label:{
-                                            Label("Delete batch",systemImage:"trash")
-                                        }.buttonStyle(.borderless)
-                                    }
-                                } else {queueRemoveButton(item)}
+                                queueRemoveButton(item)
                             } label:{
                                 VStack(alignment:.leading,spacing:5) {
-                                    let titles=Set(members.map{$0.filename.components(separatedBy:" / ").first ?? $0.filename})
-                                    if titles.count==1,let title=titles.first {Text(title).garlicFont(.headline)}
-                                    else if model.operation == .resign {Text("Resign batch").garlicFont(.headline)}
-                                    else {Text(item.filename.components(separatedBy:" / ").first ?? item.filename).garlicFont(.headline)}
-                                    if group.planned {Text("\(members.count) saves").garlicFont(.caption).foregroundStyle(.secondary)}
-                                    else {Text("\(members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)}
+                                    Text(item.filename.components(separatedBy:" / ").first ?? item.filename).garlicFont(.headline)
+                                    Text("\(members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)
                                     Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).garlicFont(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
                                 }
                                 .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-                                .contextMenu {
-                                    if group.planned {
-                                        if members.allSatisfy({model.canRemoveQueueItem($0)}) {
-                                            Button(role:.destructive){queueRemovalIDs=Set(members.map(\.id))} label:{Label("Delete batch",systemImage:"trash")}
-                                        }
-                                    } else {queueBatchMenu(item)}
-                                }
+                                .contextMenu {queueBatchMenu(item)}
                             }
                         } else {
                             VStack(alignment:.leading,spacing:5) {
@@ -3750,11 +3725,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
-    private func encryptionBatchRow(_ group:Model.QueueDisplayGroup)->some View {
+    private func imageBatchRow(_ group:Model.QueueDisplayGroup)->some View {
         DisclosureGroup {
             ForEach(group.members){member in
                 activityFileRow(member)
             }
+            queueRemoveButton(group.leader)
         } label:{
             VStack(alignment:.leading,spacing:5) {
                 let titles=Set(group.members.compactMap { member -> String? in
@@ -3763,27 +3739,27 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 })
                 if titles.count==1,let title=titles.first,group.members.allSatisfy({$0.filename.hasPrefix(title+" / ")}) {
                     Text(title).garlicFont(.headline)
-                } else {Text("Encrypt batch").garlicFont(.headline)}
-                Text(group.leader.job == nil ? "\(group.members.count) saves · 1 submission" : "\(group.members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(LocalizedStringKey(group.leader.operation == .resign ? "Resign batch" : "Encrypt batch")).garlicFont(.headline)
+                }
+                if group.leader.job != nil {
+                    Text("\(group.members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("\(group.members.count) saves").garlicFont(.caption).foregroundStyle(.secondary)
+                }
                 let done=group.members.filter{$0.phase=="done"}.count
                 ProgressView(value:Double(done),total:Double(group.members.count)).tint(.green)
                 Text("\(done) of \(group.members.count) completed").garlicFont(.caption).foregroundStyle(.secondary)
                 if group.members.contains(where:{$0.phase=="failed"}) {
                     Text("Failed").garlicFont(.caption).foregroundStyle(.red)
                 } else if group.members.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
-                    Text("Submission unconfirmed").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text(model.localized(model.busy ? "Submitting…" : "Submission unconfirmed")).garlicFont(.caption).foregroundStyle(.secondary)
                 } else if done<group.members.count {
                     Text(model.localized(privacyMode ? group.leader.phase.capitalized : model.queueMessage(group.leader))).garlicFont(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-            .contextMenu {
-                if group.members.allSatisfy({model.canRemoveQueueItem($0)}) {
-                    Button(role:.destructive){queueRemovalIDs=Set(group.members.map(\.id))} label:{
-                        Label("Delete batch",systemImage:"trash")
-                    }
-                }
-            }
+            .contextMenu {if group.leader.phase != "done" {queueBatchMenu(group.leader)}}
         }
     }
     @ViewBuilder private func queueBatchMenu(_ item:Item)->some View {
@@ -3850,9 +3826,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
                     queueClearButton
                     if model.operation != .decrypt && (model.currentBatch(model.operation).contains{$0.phase == "done" && model.resultURL($0) != nil} || !model.completedBatchExportStatus.isEmpty || model.completedBatchExport != nil) {completedImageExportControls}
-                    if model.operation == .encrypt && model.groupEncryptionDisplay {
-                        ForEach(model.encryptionDisplayGroups(model.currentBatch(.encrypt))) {group in
-                            if group.members.count>1 {encryptionBatchRow(group)}
+                    if model.operation != .decrypt {
+                        ForEach(model.imageBatchDisplayGroups(model.currentBatch(model.operation))) {group in
+                            if group.members.count>1 {imageBatchRow(group)}
                             else {activityFileRow(group.leader)}
                         }
                     } else {
