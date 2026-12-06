@@ -56,6 +56,6 @@ Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full rele
 
 - **GT-013** Shared the existing per-image upload limit and rejected oversized originals before transfer preparation. Five wire and size-boundary tests passed.
 
-Candidate verification: Linux Swift ran 160 tests, with 159 passing. `SkinImportTests.testDeflatedEBTManifest` also failed on the unmodified baseline. The seven IPA distribution tests, localization parity and syntax parsing for changed App files passed. The Apple-only SHA-256 regression, native compilation and exact-IPA hardware tests are pending.
+Candidate verification at 1.2.0: Linux Swift ran 167 tests, with 166 passing. `SkinImportTests.testDeflatedEBTManifest` also failed on the unmodified baseline. The seven IPA distribution tests, localization parity and syntax parsing for changed App files passed. The Apple-only SHA-256 regression, native compilation and exact-IPA hardware tests are pending.
 
-Resume at P0.6, the 900-second upload deadline.
+The candidate targets marketing version `1.2.0` and keeps bundle identifier `dev.garlictransfer.ios`, build floor 112, and the existing Actions build offset 88. Verify IPA distribution and the same-version build upgrade path on the exact candidate. Native iOS CI and physical iOS/PS5 validation remain release gates.

@@ -11,10 +11,10 @@ class DistributionTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.ipa = Path(tmp.name) / "GarlicTransfer-iOS-0.4.151.ipa"
+        self.ipa = Path(tmp.name) / "GarlicTransfer-iOS-1.2.0.ipa"
         self.info = {
             "CFBundleIdentifier": BUNDLE, "CFBundleExecutable": "GarlicTransferIOS",
-            "CFBundleShortVersionString": "0.4.151", "GarlicBuildVersion": "0.4.151",
+            "CFBundleShortVersionString": "1.2.0", "GarlicBuildVersion": "1.2.0",
             "CFBundleVersion": "275", "GarlicBuildNumber": "275", "MinimumOSVersion": "17.0",
             "NSLocalNetworkUsageDescription": "Connect to your PS5.",
         }
@@ -27,7 +27,7 @@ class DistributionTests(unittest.TestCase):
                 archive.writestr(key, value)
 
     def validate(self):
-        return validate(self.ipa, "0.4.151", "275")
+        return validate(self.ipa, "1.2.0", "275")
 
     def test_source_matches_ipa(self):
         self.write()
@@ -35,12 +35,12 @@ class DistributionTests(unittest.TestCase):
         app = source(self.ipa, info, privacy, ["test.entitlement"], "jxz4y/GarlicTransfer-iOS", "a"*40, "2026-12-05")["apps"][0]
         entry = app["versions"][0]
         self.assertEqual(app["bundleIdentifier"], BUNDLE)
-        self.assertEqual(entry["version"], "0.4.151")
+        self.assertEqual(entry["version"], "1.2.0")
         self.assertEqual(entry["buildVersion"], "275")
         self.assertEqual(entry["minOSVersion"], "17.0")
         self.assertEqual(entry["size"], self.ipa.stat().st_size)
         self.assertEqual(entry["sha256"], hashlib.sha256(self.ipa.read_bytes()).hexdigest())
-        self.assertEqual(entry["downloadURL"], "https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/v0.4.151/GarlicTransfer-iOS-0.4.151.ipa")
+        self.assertEqual(entry["downloadURL"], "https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/v1.2.0/GarlicTransfer-iOS-1.2.0.ipa")
         self.assertEqual(app["appPermissions"], {"entitlements": ["test.entitlement"], "privacy": {"NSLocalNetworkUsageDescription": "Connect to your PS5."}})
 
     def test_multiple_apps_rejected(self):
