@@ -13,25 +13,36 @@ enum SaveImportSnapshot {
         let folder=staging.appendingPathComponent("input",isDirectory:true)
         try fm.createDirectory(at:folder,withIntermediateDirectories:false)
         let target=folder.appendingPathComponent(name)
-        let coordinator=NSFileCoordinator(filePresenter:nil)
-        var coordinationError:NSError?
-        var copyError:Error?
-        coordinator.coordinate(readingItemAt:source,options:[],error:&coordinationError) { current in
-            do {
-                try Task.checkCancellation()
-                let values=try current.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
-                guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else {
-                    throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB.")
-                }
-                try fm.copyItem(at:current,to:target)
-                try fm.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:target.path)
-                guard try target.resourceValues(forKeys:[.fileSizeKey]).fileSize==size else {
-                    throw WorkerError.invalid("The selected file changed during import. Select it again.")
-                }
-            } catch {copyError=error}
+        func copyFresh(_ current:URL)throws {
+            try Task.checkCancellation()
+            let fresh=URL(fileURLWithPath:current.path)
+            let values=try fresh.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+            guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 else {
+                throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB.")
+            }
+            try fm.copyItem(at:fresh,to:target)
+            try fm.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:target.path)
+            guard try target.resourceValues(forKeys:[.fileSizeKey]).fileSize==size else {
+                throw WorkerError.invalid("The selected file changed during import. Select it again.")
+            }
         }
-        if let coordinationError {throw coordinationError}
-        if let copyError {throw copyError}
+        // Files picked as copies and app-owned Imports/Exports are already
+        // local. Do not ask a provider to resolve a temporary or stale URL.
+        let home=URL(fileURLWithPath:NSHomeDirectory(),isDirectory:true).resolvingSymlinksInPath().path
+        let resolvedParent=source.deletingLastPathComponent().resolvingSymlinksInPath().path
+        if resolvedParent==home || resolvedParent.hasPrefix(home+"/") {
+            try copyFresh(source)
+        } else {
+            // Preserve coordinated access for genuine external provider URLs.
+            let coordinator=NSFileCoordinator(filePresenter:nil)
+            var coordinationError:NSError?
+            var copyError:Error?
+            coordinator.coordinate(readingItemAt:source,options:[],error:&coordinationError) { current in
+                do {try copyFresh(current)} catch {copyError=error}
+            }
+            if let coordinationError {throw coordinationError}
+            if let copyError {throw copyError}
+        }
         guard fm.fileExists(atPath:target.path) else {throw WorkerError.invalid("The selected file is unavailable. Select it again in Files.")}
         return target
     }
