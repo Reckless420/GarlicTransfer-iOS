@@ -15,3 +15,7 @@ Test on disposable copies first: discover, verify reported firmware, decrypt, en
 ## Experimental original CoW reuse
 
 The candidate advertises `original_cow_reuse`. This explicit local-only path requires a linked original PS5 image and matching CoW geometry and protected source SFO. The new `original_cow_resize` capability permits existing game files to grow or shrink through native filesystem writes. It estimates available capacity after shrinking; if reporting is unavailable, native allocation and read-back checks still apply. It rejects system-file changes or different tree shape, writes the target account through the existing native metadata API, remounts for payload read-back and verifies geometry and protected metadata before returning a result. Originals remain untouched. The previous original-image experiment completed seven jobs on 5.50 with OFW load success reported by the tester. Variable-size edits still require hardware and in-game verification. It is not a replacement for generic encryption. Adding/removing paths and encryption without the original remain unsupported.
+
+## Upstream synchronization
+
+See [upstream worker maintenance](UPSTREAM_SYNC.md) for the read-only review workflow, compatibility gates and contribution plan. Upstream source changes are reviewed rather than automatically installed.

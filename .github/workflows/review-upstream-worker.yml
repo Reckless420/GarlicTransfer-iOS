@@ -1,0 +1,24 @@
+name: Review upstream Garlic worker
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Compare pinned upstream source
+        run: |
+          set -euo pipefail
+          python3 Scripts/ReviewUpstreamWorker.py | tee upstream-review.txt
+          {
+            echo '## Upstream worker source review'
+            echo 'Read-only comparison. No payload or app changes.'
+            echo '```text'
+            cat upstream-review.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
