@@ -166,7 +166,7 @@ enum NativeUpload {
             try Task.checkCancellation()
             guard let header=PairingWire.hexBytes(item.header),try UploadWire.validateRestoredRecord(header,entry:entry,path:item.path,size:item.size),
                   item.file==item.path.split(separator:"/").last.map(String.init),names.insert(item.file.lowercased()).inserted,
-                  item.size<=UInt64(WorkerClient.maxInput),item.size<=512*1024*1024-total,
+                  UploadWire.supportsImageSize(item.size),item.size<=512*1024*1024-total,
                   let user=UInt32(item.path.split(separator:"/")[2],radix:16),
                   item.path.split(separator:"/")[4]==Substring(package.title) else{throw WorkerError.invalid("Prepared upload file record mismatch")}
             if let uid,uid != user {throw WorkerError.invalid("Prepared upload mixes console users")}

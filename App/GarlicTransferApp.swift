@@ -474,6 +474,9 @@ struct Item: Codable, Identifiable {
         let originals=downloadedFiles.filter{ids.contains($0.id)}
         if !originals.isEmpty {
             if originals.count != ids.count {reasons.append("Transfer original and processed saves separately.")}
+            if originals.contains(where:{!UploadWire.supportsImageSize($0.size)}) {
+                reasons.append("Original save image must be nonempty and within the 80 MiB upload limit.")
+            }
             if Set(originals.map{downloadedURL($0).deletingLastPathComponent()}).count>1 {reasons.append("Select saves from the same original download session")}
             if let host=selectedConsole?.info.hostID.lowercased(),originals.contains(where:{$0.sourceHostID.map{$0.lowercased() != host} ?? false}) {
                 reasons.append("Original saves must be restored to their source PS5.")

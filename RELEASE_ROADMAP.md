@@ -10,7 +10,7 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 | P0.2 | Processed restore destination account (GT-010) | Fixed. Processed saves must select one target account. The original-catalogue route requires that account to match the destination user row. |
 | P0.3 | Encrypted restore image validation (GT-011) | Fixed. Both processed restore routes and disk extraction validate the PS5 image header. Raw and ZIP imports require the same encrypted image marker. |
 | P0.4 | Downloaded-original checksum before processing (GT-012) | Fixed. Both routes from a downloaded original to the worker queue verify the staged copy against its recorded SHA-256. Unchanged restore uses the same verifier. |
-| P0.5 | Size-limit mismatch (GT-013) | Confirmed. Original restore preparation accepts an image above the 80 MiB native upload preflight limit. Remote processing and ZIP validation also allow up to 128 MiB while processed restore allows 80 MiB per image. The 512 MiB cap is aggregate. Check and report the existing upload limit during preparation. |
+| P0.5 | Size-limit mismatch (GT-013) | Fixed. Original restore selection, preparation and native preflight enforce the same 80 MiB per-image limit. Processing can still produce larger results for export, and the 512 MiB upload cap remains aggregate. |
 | P0.6 | Upload deadline (B2) | Confirmed. `NativeUpload.run` gives setup, command and payload operations one 900-second deadline. Separate setup time from payload idle time and verify interruption handling on PS5. |
 | P1.1 | Download deadline (B1) | Confirmed. `NativeDownload.download` shares a 900-second deadline for the entire entry. Apply an idle limit to progressing payloads. |
 | P1.2 | Remote result size and timeouts (GT-002, B3) | Confirmed. `WorkerClient.finishToFile` stages unbounded downloads before parsing, and its session and `UpdateIPADownload` have a 180-second resource cap. Bound bytes during result transfer, then distinguish idle time from the resource cap. Preserve the accepted-job retry behavior. |
@@ -50,4 +50,8 @@ Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full rele
 
 - **GT-012** Reused streaming SHA-256 verification before committing original downloads to decrypt or resign. An unusable digest requires a fresh download. Four Linux disk I/O tests passed and App syntax parsed. The new CryptoKit regression for same-length corruption requires the Apple test runner.
 
-Resume at the first open blocker in the table.
+- **GT-013** Shared the existing per-image upload limit and rejected oversized originals before transfer preparation. Five wire and size-boundary tests passed.
+
+Candidate verification: Linux Swift ran 160 tests, with 159 passing. `SkinImportTests.testDeflatedEBTManifest` also failed on the unmodified baseline. The seven IPA distribution tests, localization parity and syntax parsing for changed App files passed. The Apple-only SHA-256 regression, native compilation and exact-IPA hardware tests are pending.
+
+Resume at P0.6, the 900-second upload deadline.
