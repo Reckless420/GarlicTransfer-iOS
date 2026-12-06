@@ -2,6 +2,11 @@ import XCTest
 @testable import GarlicCore
 
 final class TransferProgressDeadlineTests:XCTestCase {
+    func testNoProgressLeavesInitialIdleCutoffInPlace() {
+        let timer=TransferProgressDeadline(now:500,remaining:3600,idle:60)
+        XCTAssertEqual(timer.cutoff,560)
+    }
+
     func testProgressExtendsIdleCutoffButNeverOverallLimit() {
         var timer=TransferProgressDeadline(now:20,remaining:125,idle:60)
         XCTAssertEqual(timer.cutoff,80)

@@ -138,10 +138,10 @@ private final class DownloadChannel: @unchecked Sendable {
         let record=try PairingWire.sealRecord(plaintext:d,key:keys.receiveKey,noncePrefix:keys.receiveNonce,sequence:outgoing)
         try NativePairing.send(fd,data:record,deadline:deadline);outgoing+=1
     }
-    func receiveRecord(deadline:Date)throws->Data {
-        let header=try NativePairing.read(fd,count:24,deadline:deadline)
+    func receiveRecord(deadline:Date,idleTimeout:TimeInterval?=nil)throws->Data {
+        let header=try NativePairing.read(fd,count:24,deadline:deadline,idleTimeout:idleTimeout)
         let size=try PairingWire.recordSize(header,sequence:incoming)
-        let bytes=try NativePairing.read(fd,count:size+16,deadline:deadline)
+        let bytes=try NativePairing.read(fd,count:size+16,deadline:deadline,idleTimeout:idleTimeout)
         let d=try PairingWire.openRecord(header:header,encrypted:bytes,key:keys.sendKey,noncePrefix:keys.sendNonce,sequence:incoming)
         incoming+=1;return d
     }
@@ -339,13 +339,14 @@ enum NativeDownload {
         let sub=try channel.request(0xb2,body:DownloadWire.le32(2)+DownloadWire.le32(entry.id),deadline:deadline)
         let (result,_)=try channel.response(0xb2,sub:sub,limit:1024*1024,deadline:deadline)
         guard result==0 else {throw WorkerError.invalid("Download request rejected for \(entry.title)")}
+        let payloadEnd=Date().addingTimeInterval(3600)
         var files:[DownloadedFile]=[],total:UInt64=0,paths=Set<String>()
         let started=ProcessInfo.processInfo.systemUptime
         var lastReport=started
         let prefix=entry.path.hasSuffix("/") ? entry.path : entry.path+"/"
         while true {
             try Task.checkCancellation()
-            let header=try channel.receiveRecord(deadline:deadline)
+            let header=try channel.receiveRecord(deadline:payloadEnd,idleTimeout:60)
             let record=try DownloadWire.fileRecord(header,entry:entry.id)
             if record.final {
                 guard !files.isEmpty else {throw WorkerError.invalid("PS5 sent no files")}
@@ -362,7 +363,7 @@ enum NativeDownload {
                 defer{try? handle.close()}
                 while remaining>0 {
                     try Task.checkCancellation()
-                    let chunk=try channel.receiveRecord(deadline:deadline)
+                    let chunk=try channel.receiveRecord(deadline:payloadEnd,idleTimeout:60)
                     guard !chunk.isEmpty,UInt64(chunk.count)<=remaining else {throw WorkerError.invalid("Save file length mismatch")}
                     try handle.write(contentsOf:chunk);digest.update(data:chunk);remaining-=UInt64(chunk.count)
                     let now=ProcessInfo.processInfo.systemUptime
