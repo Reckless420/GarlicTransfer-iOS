@@ -1103,3 +1103,14 @@
 "Removes the saved pairing from your iPad. Downloaded saves, accounts and results are kept." = "移除你的 iPad保存的配对。已下载的存档、账户和结果将保留。";
 "PS5 pairing forgotten on your iPhone." = "你的 iPhone已忘记 PS5 配对。";
 "PS5 pairing forgotten on your iPad." = "你的 iPad已忘记 PS5 配对。";
+
+// ReRegion regional catalogue
+"Available destination regions" = "可用目标地区";
+"North America" = "北美";
+"Europe" = "欧洲";
+"Japan" = "日本";
+"Asia" = "亚洲";
+"Korea" = "韩国";
+"No regional variants found." = "未找到地区版本。";
+"Manual title entry" = "手动输入游戏 ID";
+"Catalogue regions are suggestions, not proof of save compatibility." = "目录中的地区仅供参考，不保证存档兼容性。";

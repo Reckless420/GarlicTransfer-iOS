@@ -1103,3 +1103,14 @@
 "Removes the saved pairing from your iPad. Downloaded saves, accounts and results are kept." = "Removes the saved pairing from your iPad. Downloaded saves, accounts and results are kept.";
 "PS5 pairing forgotten on your iPhone." = "PS5 pairing forgotten on your iPhone.";
 "PS5 pairing forgotten on your iPad." = "PS5 pairing forgotten on your iPad.";
+
+// ReRegion regional catalogue
+"Available destination regions" = "Available destination regions";
+"North America" = "North America";
+"Europe" = "Europe";
+"Japan" = "Japan";
+"Asia" = "Asia";
+"Korea" = "Korea";
+"No regional variants found." = "No regional variants found.";
+"Manual title entry" = "Manual title entry";
+"Catalogue regions are suggestions, not proof of save compatibility." = "Catalogue regions are suggestions, not proof of save compatibility.";

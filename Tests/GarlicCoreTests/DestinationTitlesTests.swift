@@ -2,6 +2,15 @@ import XCTest
 @testable import GarlicCore
 
 final class DestinationTitlesTests:XCTestCase {
+    func testRegionalCatalogue() {
+        let catalog=RegionCatalog(tsv:"PPSA01284\t10000176\tUS\tReturnal\nPPSA01285\t10000176\tEU\tReturnal\nPPSA01286\t10000176\tJP\tリターナル\nPPSA01287\t10000176\tAS\tReturnal\nPPSA11111\t22\tEU\tOther\nPPSA22222\t10000176\tXX\tInvalid\nPPSA33333\t10000176\tEU\tAmbiguous\nPPSA33333\t23\tEU\tAmbiguous")
+        XCTAssertEqual(catalog.entry(for:" ppsa01284 ")?.region,.us)
+        XCTAssertEqual(catalog.alternatives(for:"PPSA01284").map(\.id),["PPSA01285","PPSA01286","PPSA01287"])
+        XCTAssertEqual(catalog.alternatives(for:"PPSA01284").map(\.region),[.eu,.jp,.asia])
+        XCTAssertTrue(catalog.alternatives(for:"PPSA99999").isEmpty)
+        XCTAssertTrue(catalog.alternatives(for:"PPSA11111").isEmpty)
+        XCTAssertNil(catalog.entry(for:"PPSA33333"))
+    }
     func testValidUniqueTitleIDs() {
         XCTAssertEqual(DestinationTitles.normalized(["ppsa01284"," PPSA01284 ","CUSA12345","123","PPSA01285"]),["PPSA01284","PPSA01285"])
     }

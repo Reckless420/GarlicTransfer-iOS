@@ -1103,3 +1103,14 @@
 "Removes the saved pairing from your iPad. Downloaded saves, accounts and results are kept." = "Supprime l’appairage enregistré sur votre iPad. Les sauvegardes téléchargées, les comptes et les résultats sont conservés.";
 "PS5 pairing forgotten on your iPhone." = "Appairage PS5 oublié sur votre iPhone.";
 "PS5 pairing forgotten on your iPad." = "Appairage PS5 oublié sur votre iPad.";
+
+// ReRegion regional catalogue
+"Available destination regions" = "Régions de destination disponibles";
+"North America" = "Amérique du Nord";
+"Europe" = "Europe";
+"Japan" = "Japon";
+"Asia" = "Asie";
+"Korea" = "Corée";
+"No regional variants found." = "Aucune variante régionale trouvée.";
+"Manual title entry" = "Saisie manuelle de l’identifiant";
+"Catalogue regions are suggestions, not proof of save compatibility." = "Les régions du catalogue sont des suggestions et ne garantissent pas la compatibilité des sauvegardes.";

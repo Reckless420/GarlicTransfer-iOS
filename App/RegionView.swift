@@ -97,10 +97,44 @@ import GarlicCore
                     if sourceLoading {ProgressView()}
                     if let sourceInfo {
                         Text(GameTitles.name(sourceInfo.titleID)+" ("+sourceInfo.titleID+")").font(.caption).foregroundStyle(.secondary)
+                        if let entry=GameTitles.regions.entry(for:sourceInfo.titleID) {
+                            HStack(spacing:6) {
+                                Text(entry.region.flag).accessibilityHidden(true)
+                                Text(LocalizedStringKey(entry.region.label))
+                            }.garlicFont(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     if !sourceError.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : sourceError)).garlicFont(.caption).foregroundStyle(.orange)}
                 }
                 Section("Destination region") {
+                    if let info=sourceInfo,loadedSource==source,!sourceLoading {
+                        let variants=GameTitles.regions.alternatives(for:info.titleID)
+                        if variants.isEmpty {
+                            Text("No regional variants found.").garlicFont(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Available destination regions").garlicFont(.subheadline,weight:.semibold)
+                            ForEach(variants) { variant in
+                                Button {
+                                    title=variant.id
+                                } label:{
+                                    HStack(spacing:12) {
+                                        Text(variant.region.flag).font(.title2).accessibilityHidden(true)
+                                        VStack(alignment:.leading,spacing:4) {
+                                            Text(LocalizedStringKey(variant.region.label)).foregroundStyle(.primary)
+                                            Text(variant.name).garlicFont(.caption).foregroundStyle(.secondary)
+                                            Text(variant.id).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName:normalized==variant.id ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(normalized==variant.id ? Color.accentColor : Color.secondary)
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain).disabled(model.busy)
+                                    .accessibilityAddTraits(normalized==variant.id ? .isSelected : [])
+                            }
+                            Text("Catalogue regions are suggestions, not proof of save compatibility.").garlicFont(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("Manual title entry").garlicFont(.caption).foregroundStyle(.secondary)
                     DestinationTitleField(model:model,title:$title,sourceTitle:sourceInfo?.titleID,strictRelated:true)
                         .disabled(sourceInfo==nil || sourceLoading)
                     if !normalized.isEmpty,sourceInfo != nil {
