@@ -972,6 +972,7 @@
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "导入包含已解密存档的文件夹。每个存档使用独立的服务器任务加密，并在队列中分组。";
 "Import save folder" = "导入存档文件夹";
 "Encrypt batch" = "加密批次";
+"Decrypt batch" = "解密批次";
 "Discovered PS5s" = "已发现的 PS5";
 "Switch PS5" = "切换 PS5";
 "Re-Pair PS5" = "重新配对 PS5";

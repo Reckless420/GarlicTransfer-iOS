@@ -3740,7 +3740,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if titles.count==1,let title=titles.first,group.members.allSatisfy({$0.filename.hasPrefix(title+" / ")}) {
                     Text(title).garlicFont(.headline)
                 } else {
-                    Text(LocalizedStringKey(group.leader.operation == .resign ? "Resign batch" : "Encrypt batch")).garlicFont(.headline)
+                    Text(LocalizedStringKey(group.leader.operation == .decrypt ? "Decrypt batch" : (group.leader.operation == .resign ? "Resign batch" : "Encrypt batch"))).garlicFont(.headline)
                 }
                 if group.leader.job != nil {
                     Text("\(group.members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)
@@ -3826,15 +3826,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
                     queueClearButton
                     if model.operation != .decrypt && (model.currentBatch(model.operation).contains{$0.phase == "done" && model.resultURL($0) != nil} || !model.completedBatchExportStatus.isEmpty || model.completedBatchExport != nil) {completedImageExportControls}
-                    if model.operation != .decrypt {
-                        ForEach(model.imageBatchDisplayGroups(model.currentBatch(model.operation))) {group in
-                            if group.members.count>1 {imageBatchRow(group)}
-                            else {activityFileRow(group.leader)}
-                        }
-                    } else {
-                        ForEach(model.currentBatch(model.operation)) {item in
-                            activityFileRow(item)
-                        }
+                    ForEach(model.imageBatchDisplayGroups(model.currentBatch(model.operation))) {group in
+                        if group.members.count>1 {imageBatchRow(group)}
+                        else {activityFileRow(group.leader)}
                     }
                 }
             }

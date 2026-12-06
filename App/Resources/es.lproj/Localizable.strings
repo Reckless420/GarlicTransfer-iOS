@@ -972,6 +972,7 @@
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Importa una carpeta con partidas descifradas. Cada partida se cifra en un trabajo del servidor independiente, agrupado en la cola.";
 "Import save folder" = "Importar carpeta de partidas";
 "Encrypt batch" = "Lote de cifrado";
+"Decrypt batch" = "Lote de descifrado";
 "Discovered PS5s" = "PS5 detectadas";
 "Switch PS5" = "Cambiar de PS5";
 "Re-Pair PS5" = "Volver a emparejar PS5";
