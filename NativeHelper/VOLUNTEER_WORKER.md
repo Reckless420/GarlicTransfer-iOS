@@ -40,3 +40,11 @@ The upstream contribution page could not be read during implementation, so
 server registration/eligibility requirements still need confirmation. Native
 hardware tests and the official worker's firmware compatibility are not
 established by this integration.
+
+Volunteer Worker Logs are available from the contribution settings page. The
+app retains up to 500 redacted local entries across restarts, separately from
+personal worker/activity logs, with copy, share and clear controls. Download,
+size/digest/ELF validation, console preflight, transmission completion, port
+checks, errors and shutdown requests are recorded. Transmission completion
+is not a loader acknowledgement, startup confirmation or server acceptance;
+no job-status API is added and the official payload is unchanged.

@@ -235,17 +235,20 @@ final class LocalJBSession:@unchecked Sendable {
             } catch LocalConnectError.refused(_) {continue}
         }
     }
-    func prepareVolunteerPayload()async throws->Data {
+    func prepareVolunteerPayload(report:@Sendable (String) async -> Void = {_ in})async throws->Data {
         let (data,response)=try await URLSession.shared.data(from:VolunteerWorkerRelease.url)
         guard (response as? HTTPURLResponse)?.statusCode==200 else{throw WorkerError.invalid("Official worker download failed.")}
+        await report("Official worker downloaded.")
         let digest=SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
         guard VolunteerWorkerRelease.matchesPayload(size:data.count,digest:digest,hasELFMagic:data.starts(with:[0x7f,0x45,0x4c,0x46])) else{
             throw WorkerError.invalid("Official worker integrity check failed. Nothing was sent to the PS5.")
         }
+        await report("Payload size, SHA-256 and ELF header verified.")
         try await background{[self] in try synchronized{
             try verifyConsole()
             try requireVolunteerPortsFree()
         }}
+        await report("PS5 preflight checks passed.")
         return data
     }
     func deliverVolunteerPayload(_ bytes:Data)async throws {

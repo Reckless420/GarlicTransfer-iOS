@@ -1183,3 +1183,21 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "Confirmez l’arrêt du worker volontaire avant de sélectionner le traitement local ou Oracle.";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "Confirmez l’arrêt du worker volontaire avant d’utiliser le helper local personnel.";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "Arrêtez le worker volontaire avant de transférer des sauvegardes vers ou depuis cette PS5.";
+
+"Volunteer Worker Logs" = "Journaux du worker volontaire";
+"Volunteer worker" = "Worker volontaire";
+"Volunteer worker success" = "Worker volontaire : succès";
+"Volunteer worker warning" = "Worker volontaire : avertissement";
+"Volunteer worker error" = "Worker volontaire : erreur";
+"Official worker downloaded." = "Worker officiel téléchargé.";
+"Payload size, SHA-256 and ELF header verified." = "Taille, SHA-256 et en-tête ELF vérifiés.";
+"PS5 preflight checks passed." = "Vérifications préalables de la PS5 réussies.";
+"Payload transmission completed." = "Transmission du payload terminée.";
+"Launch not confirmed. Check the PS5 before retrying." = "Démarrage non confirmé. Vérifiez la PS5 avant de réessayer.";
+"Checking worker port…" = "Vérification du port du worker…";
+"Worker port reachable." = "Port du worker accessible.";
+"Sending emergency stop…" = "Envoi de l’arrêt d’urgence…";
+"Volunteer worker logs could not be saved or loaded." = "Impossible d’enregistrer ou de charger les journaux du worker volontaire.";
+"Copy Logs" = "Copier les journaux";
+"Export Logs" = "Exporter les journaux";
+"Clear Logs" = "Effacer les journaux";

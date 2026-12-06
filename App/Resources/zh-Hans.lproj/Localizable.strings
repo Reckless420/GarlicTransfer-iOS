@@ -1183,3 +1183,21 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "选择本地处理或 Oracle 前，请确认志愿节点已停止。";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "使用个人本地辅助程序前，请确认志愿节点已停止。";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "向该 PS5 传输存档或从中下载存档前，请停止志愿节点。";
+
+"Volunteer Worker Logs" = "志愿工作节点日志";
+"Volunteer worker" = "志愿工作节点";
+"Volunteer worker success" = "志愿工作节点：成功";
+"Volunteer worker warning" = "志愿工作节点：警告";
+"Volunteer worker error" = "志愿工作节点：错误";
+"Official worker downloaded." = "官方工作节点程序已下载。";
+"Payload size, SHA-256 and ELF header verified." = "已验证载荷大小、SHA-256 和 ELF 文件头。";
+"PS5 preflight checks passed." = "PS5 预检通过。";
+"Payload transmission completed." = "载荷传输已完成。";
+"Launch not confirmed. Check the PS5 before retrying." = "启动尚未确认。重试前请检查 PS5。";
+"Checking worker port…" = "正在检查工作节点端口…";
+"Worker port reachable." = "工作节点端口可访问。";
+"Sending emergency stop…" = "正在发送紧急停止命令…";
+"Volunteer worker logs could not be saved or loaded." = "无法保存或加载志愿工作节点日志。";
+"Copy Logs" = "复制日志";
+"Export Logs" = "导出日志";
+"Clear Logs" = "清除日志";

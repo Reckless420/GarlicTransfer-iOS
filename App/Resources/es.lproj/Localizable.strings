@@ -1183,3 +1183,21 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "Confirma la detención del worker voluntario antes de seleccionar procesamiento local u Oracle.";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "Confirma la detención del worker voluntario antes de usar el asistente local personal.";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "Detén el worker voluntario antes de transferir partidas desde o hacia esa PS5.";
+
+"Volunteer Worker Logs" = "Registros del worker voluntario";
+"Volunteer worker" = "Worker voluntario";
+"Volunteer worker success" = "Worker voluntario: éxito";
+"Volunteer worker warning" = "Worker voluntario: aviso";
+"Volunteer worker error" = "Worker voluntario: error";
+"Official worker downloaded." = "Worker oficial descargado.";
+"Payload size, SHA-256 and ELF header verified." = "Tamaño, SHA-256 y cabecera ELF verificados.";
+"PS5 preflight checks passed." = "Comprobaciones previas de PS5 superadas.";
+"Payload transmission completed." = "Transmisión del payload completada.";
+"Launch not confirmed. Check the PS5 before retrying." = "Inicio sin confirmar. Comprueba la PS5 antes de reintentar.";
+"Checking worker port…" = "Comprobando el puerto del worker…";
+"Worker port reachable." = "Puerto del worker accesible.";
+"Sending emergency stop…" = "Enviando detención de emergencia…";
+"Volunteer worker logs could not be saved or loaded." = "No se pudieron guardar o cargar los registros del worker voluntario.";
+"Copy Logs" = "Copiar registros";
+"Export Logs" = "Exportar registros";
+"Clear Logs" = "Borrar registros";

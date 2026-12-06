@@ -1183,3 +1183,21 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "Confirm the volunteer worker has stopped before selecting local processing or Oracle.";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "Confirm the volunteer worker has stopped before using the personal local helper.";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "Stop the volunteer worker before transferring saves to or from that PS5.";
+
+"Volunteer Worker Logs" = "Volunteer Worker Logs";
+"Volunteer worker" = "Volunteer worker";
+"Volunteer worker success" = "Volunteer worker success";
+"Volunteer worker warning" = "Volunteer worker warning";
+"Volunteer worker error" = "Volunteer worker error";
+"Official worker downloaded." = "Official worker downloaded.";
+"Payload size, SHA-256 and ELF header verified." = "Payload size, SHA-256 and ELF header verified.";
+"PS5 preflight checks passed." = "PS5 preflight checks passed.";
+"Payload transmission completed." = "Payload transmission completed.";
+"Launch not confirmed. Check the PS5 before retrying." = "Launch not confirmed. Check the PS5 before retrying.";
+"Checking worker port…" = "Checking worker port…";
+"Worker port reachable." = "Worker port reachable.";
+"Sending emergency stop…" = "Sending emergency stop…";
+"Volunteer worker logs could not be saved or loaded." = "Volunteer worker logs could not be saved or loaded.";
+"Copy Logs" = "Copy Logs";
+"Export Logs" = "Export Logs";
+"Clear Logs" = "Clear Logs";

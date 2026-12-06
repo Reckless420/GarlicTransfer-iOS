@@ -114,6 +114,24 @@ struct Item: Codable, Identifiable {
         return try? JSONDecoder().decode(VolunteerWorkerReceipt.self,from:data)
     }()
     @Published private(set) var volunteerStatus=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt")==nil ? "Not started from this app." : "Previous volunteer launch recorded. Check the console; worker status is not verified."
+    @Published private(set) var volunteerLogs:[ReportLine]=[]
+    @Published private(set) var volunteerLogStorageError=false
+    private var volunteerLogFile:URL {directory.appendingPathComponent("volunteer-worker-logs.json")}
+    private func persistVolunteerLogs() {
+        do {
+            try JSONEncoder().encode(volunteerLogs).write(to:volunteerLogFile,options:[.atomic,.completeFileProtection])
+            volunteerLogStorageError=false
+        } catch {volunteerLogStorageError=true}
+    }
+    func clearVolunteerLogs() {
+        let previous=volunteerLogs
+        volunteerLogs=[]
+        persistVolunteerLogs()
+        if volunteerLogStorageError {volunteerLogs=previous}
+    }
+    var volunteerLogReport:String {
+        "GarlicTransfer iOS "+AppBuild.display+"\n"+volunteerLogs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
+    }
     var volunteerMayBeRunning:Bool {volunteerReceipt != nil}
     private var volunteerTransferConflict:Bool {
         guard let receipt=volunteerReceipt,let console=selectedConsole else{return false}
@@ -139,20 +157,26 @@ struct Item: Codable, Identifiable {
             let session=LocalJBSession(configuration:confirmed)
             do {
                 volunteerStatus="Downloading and verifying official worker…"
-                let bytes=try await session.prepareVolunteerPayload()
+                recordLog("Volunteer worker",volunteerStatus)
+                let bytes=try await session.prepareVolunteerPayload(report:{[weak self] message in
+                    await MainActor.run {self?.recordLog("Volunteer worker success",message)}
+                })
                 try Task.checkCancellation()
                 guard localConfig==confirmed else{throw WorkerError.invalid("Selected JB PS5 changed.")}
                 // Persist before delivery: interrupted transmission is ambiguous.
                 var receipt=VolunteerWorkerReceipt(ip:confirmed.ip,hostID:confirmed.hostID)
                 saveVolunteerReceipt(receipt)
                 volunteerStatus="Sending official worker…"
+                recordLog("Volunteer worker",volunteerStatus)
                 try await session.deliverVolunteerPayload(bytes)
                 receipt.delivered=true;saveVolunteerReceipt(receipt)
                 volunteerStatus="Payload sent. Confirm startup on your PS5; server registration is not verified."
-                recordLog("Volunteer worker","Official Garlic worker payload sent after consent; server registration not verified.")
+                recordLog("Volunteer worker success","Payload transmission completed.")
+                recordLog("Volunteer worker warning",volunteerStatus)
             }catch{
                 volunteerStatus=error.localizedDescription
-                recordLog("Volunteer worker","Launch not confirmed. Check the PS5 before retrying.")
+                recordLog("Volunteer worker error",volunteerStatus)
+                recordLog("Volunteer worker warning","Launch not confirmed. Check the PS5 before retrying.")
                 throw error
             }
         }
@@ -162,26 +186,30 @@ struct Item: Codable, Identifiable {
               receipt.ip==config.ip,receipt.hostID==config.hostID.lowercased() else{return}
         launch(localHelperControl:true){[self] in
             do {
+                recordLog("Volunteer worker","Checking worker port…")
                 let reachable=try await LocalJBSession(configuration:config).volunteerKillPortReachable()
                 volunteerStatus=reachable ? "Kill-switch port reachable; worker identity and server status are not verified." : "Kill-switch port refused connection; confirm the worker is stopped on the console."
-            }catch{volunteerStatus=error.localizedDescription;throw error}
+                if reachable {recordLog("Volunteer worker success","Worker port reachable.")}
+                recordLog("Volunteer worker warning",volunteerStatus)
+            }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
         }
     }
     func stopVolunteer(confirmed:VolunteerWorkerReceipt) {
         guard canStopVolunteer,volunteerReceipt==confirmed,let config=localConfig else{return}
         launch(localHelperControl:true){[self] in
             do {
+                recordLog("Volunteer worker","Sending emergency stop…")
                 try await LocalJBSession(configuration:config).emergencyStopVolunteer()
                 volunteerStatus="Emergency stop sent. Confirm shutdown on the PS5 before clearing the session."
-                recordLog("Volunteer worker","Emergency stop requested after explicit confirmation; shutdown not acknowledged.")
-            }catch{volunteerStatus=error.localizedDescription;throw error}
+                recordLog("Volunteer worker warning",volunteerStatus)
+            }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
         }
     }
     func confirmVolunteerStopped(confirmed:VolunteerWorkerReceipt) {
         guard canInspectLocalWorker,volunteerReceipt==confirmed else{return}
         saveVolunteerReceipt(nil)
         volunteerStatus="Console shutdown confirmed by user."
-        recordLog("Volunteer worker","User confirmed the volunteer worker was stopped on the console.")
+        recordLog("Volunteer worker success",volunteerStatus)
     }
     private var backendSwitchIdle:Bool {!busy && !searching && !pairing && queueAvailable}
     private func isRestartableLocalItem(_ item:Item)->Bool {
@@ -1116,6 +1144,12 @@ struct Item: Codable, Identifiable {
         // Preserve useful diagnostics but do not store recognized personal names or addresses.
         safe=privateReport(safe,enabled:true)
         let line=ReportLine(date:Date(),category:category,message:safe)
+        if category=="Volunteer worker" || category.hasPrefix("Volunteer worker ") {
+            volunteerLogs.append(line)
+            if volunteerLogs.count>500 {volunteerLogs.removeFirst(volunteerLogs.count-500)}
+            persistVolunteerLogs()
+            return
+        }
         if category=="Upload" {
             if uploadLogs.last?.message==safe {return}
             uploadLogs.append(line)
@@ -1520,6 +1554,10 @@ struct Item: Codable, Identifiable {
             defaults.removeObject(forKey:"lastPS5IPv4")
         }
         consoleIP=defaults.string(forKey:"lastPS5IPv4") ?? ""
+        if FileManager.default.fileExists(atPath:volunteerLogFile.path) {
+            do {volunteerLogs=Array(try JSONDecoder().decode([ReportLine].self,from:Data(contentsOf:volunteerLogFile)).suffix(500))}
+            catch {volunteerLogStorageError=true}
+        }
         if let bytes=try? Data(contentsOf:uploadLogFile),let saved=try? JSONDecoder().decode([ReportLine].self,from:bytes) {
             uploadHistory=Array(saved.filter{$0.category=="Upload"}.suffix(500))
         }

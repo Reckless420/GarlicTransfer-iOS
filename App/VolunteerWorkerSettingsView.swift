@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import GarlicCore
 
 @MainActor struct VolunteerWorkerSettingsView:View {
@@ -40,6 +41,11 @@ import GarlicCore
                     if model.busy {ProgressView()}
                     Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.volunteerStatus)).garlicFont(.caption).foregroundStyle(.secondary)
                 }
+                Section {
+                    NavigationLink {VolunteerWorkerLogView(model:model)} label:{
+                        Label("Volunteer Worker Logs",systemImage:"terminal")
+                    }
+                }
                 Section("Before contributing") {
                     Text("Use a trusted private network. Verify the official worker configuration on your console: GarlicSaves server, default kill-switch port 8088, and compatible firmware. The loader uses port 9021. Do not expose these ports to the internet.")
                     Text("The upstream default worker connection uses HTTP. The kill switch is unauthenticated and immediately terminates the process; it may interrupt an active job. Prefer stopping on the console after work finishes. Do not assume closing this app stops the worker.")
@@ -63,6 +69,51 @@ import GarlicCore
             Button("Cancel",role:.cancel){clearTarget=nil}
         }message:{
             Text("Only confirm after checking that the volunteer worker has actually stopped on your PS5, or after rebooting the console without restarting the worker. This clears the local launch receipt and unlocks personal processing; it does not stop the worker.")
+        }
+    }
+}
+
+@MainActor private struct VolunteerWorkerLogView:View {
+    @Environment(\.garlicScreenPalette) private var palette
+    @AppStorage("privacyMode") private var privacyMode=false
+    @ObservedObject var model:Model
+    @State private var confirmClear=false
+    private var report:String {model.privateReport(model.volunteerLogReport,enabled:privacyMode)}
+    private func color(_ category:String)->Color {
+        switch category {
+        case "Volunteer worker success": return .green
+        case "Volunteer worker warning": return .orange
+        case "Volunteer worker error": return .red
+        default: return .primary
+        }
+    }
+    var body:some View {
+        List {
+            Section {
+                if model.volunteerLogs.isEmpty {Text("No log entries yet.").foregroundStyle(.secondary)}
+                ForEach(model.volunteerLogs.reversed()) {line in
+                    Text(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode))
+                        .font(.system(.caption,design:.monospaced))
+                        .foregroundStyle(color(line.category))
+                        .textSelection(.enabled)
+                }
+                if model.volunteerLogStorageError {Text("Volunteer worker logs could not be saved or loaded.").foregroundStyle(.orange)}
+            }.listRowBackground(palette.card)
+            Section {
+                Button {UIPasteboard.general.string=report} label:{Label("Copy Logs",systemImage:"doc.on.doc")}
+                    .disabled(model.volunteerLogs.isEmpty)
+                ShareLink(item:report){Label("Export Logs",systemImage:"square.and.arrow.up")}
+                    .disabled(model.volunteerLogs.isEmpty)
+                Button("Clear Logs",role:.destructive){confirmClear=true}
+                    .disabled(model.volunteerLogs.isEmpty && !model.volunteerLogStorageError)
+            } footer:{
+                Text("Review logs before sharing. Keys and common identifiers are redacted, error messages may contain other personal details.")
+            }.listRowBackground(palette.card)
+        }
+        .garlicListBackground(palette.background)
+        .navigationTitle("Volunteer Worker Logs")
+        .confirmationDialog("Clear diagnostic history?",isPresented:$confirmClear){
+            Button("Clear log",role:.destructive){model.clearVolunteerLogs()}
         }
     }
 }
