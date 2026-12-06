@@ -42,6 +42,8 @@ Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full rele
 
 ## Fix log
 
+- **Independent review, crash recovery** Single and batch results now become immutable generations before the atomic queue checkpoint adopts them. Startup removes abandoned generations only after reading the checkpoint. The interrupted-batch and checkpoint-write failure regression passed on Linux. Physical interruption testing remains open.
+
 - **GT-009** Validated single local and hosted results before commit using the existing disk ZIP and workspace readers. Thirteen `SaveOwnerTests` passed on Linux, including corrupt CRC, invalid images, incomplete workspaces and unlinked users. App syntax parsed. Native build, worker compatibility and hardware verification are pending.
 
 - **GT-010** Passed the processed account into the destination catalogue check and made it mandatory for processed restores. Ten `PSNAccountsTests` passed, including mismatched, missing and byte-order cases. Both changed App files parsed. Multi-console and multi-user restores still require hardware verification.

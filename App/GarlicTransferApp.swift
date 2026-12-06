@@ -1425,7 +1425,10 @@ struct Item: Codable, Identifiable {
         }
         do {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
-            if FileManager.default.fileExists(atPath:checkpoint.path) { items = try JSONDecoder().decode([Item].self,from:Data(contentsOf:checkpoint)) }
+            if FileManager.default.fileExists(atPath:checkpoint.path) {
+                items=try JSONDecoder().decode([Item].self,from:Data(contentsOf:checkpoint))
+                QueueResultCommit.removeUnreferenced(in:directory,ids:items.map(\.id),outputs:Set(items.compactMap(\.output)))
+            }
         } catch { status = "Cannot read queue: \(error.localizedDescription)"; queueAvailable = false }
         do {
             if FileManager.default.fileExists(atPath:accountsFile.path) {
@@ -1503,7 +1506,7 @@ struct Item: Codable, Identifiable {
         } catch { accountsError = error.localizedDescription }
     }
     private var queueAvailable = true
-    private func persist() throws { guard queueAvailable else { throw WorkerError.invalid("Queue could not be opened") }; try JSONEncoder().encode(items).write(to:checkpoint,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
+    private func persist(_ replacement:[Item]?=nil) throws { guard queueAvailable else { throw WorkerError.invalid("Queue could not be opened") }; try JSONEncoder().encode(replacement ?? items).write(to:checkpoint,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
     private func launch(localImport:Bool=false,localHelperControl:Bool=false,usesLocalHelper:Bool=false,_ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy=true;expiredWork=false
@@ -2085,20 +2088,15 @@ struct Item: Codable, Identifiable {
         }
         let owner=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         try Task.checkCancellation()
-        let outputURL=directory.appendingPathComponent("\(item.id.uuidString)/result-\(operation.rawValue).zip")
-        let fm=FileManager.default
-        if fm.fileExists(atPath:outputURL.path) {
-            _=try fm.replaceItemAt(outputURL,withItemAt:staged)
-        } else {
-            try fm.moveItem(at:staged,to:outputURL)
-        }
-        try await finalizeQueueItem(item.id,op:op,total:total,owner:owner)
+        let file=QueueResultCommit.ResultFile(id:item.id,source:staged,operation:operation)
+        try commitQueueResults([file],owners:owner.map{[item.id:$0]} ?? [:])
+        await reportCompletedResults([item.id],op:op,total:total)
     }
     private func completeImageBatch(_ leader:Item,staged:URL,total:Int)async throws {
         let members=remoteBatchMembers(leader),op=leader.operation
         guard op == .resign || op == .encrypt,
               members.count>1,members.allSatisfy({$0.operation == op && $0.phase=="known" && $0.account.lowercased()==leader.account.lowercased()}) else{throw WorkerError.invalid("Invalid accepted image batch.")}
-        let expected=try members.map { item -> (id:UUID,name:String,size:Int,output:URL) in
+        let expected=try members.map { item -> (id:UUID,name:String,size:Int) in
             let name:String,size:Int
             if op == .encrypt {
                 guard let image=item.remoteEncryptImage else{throw WorkerError.invalid("Accepted encryption batch metadata unavailable.")}
@@ -2109,7 +2107,7 @@ struct Item: Codable, Identifiable {
                 size=try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             }
             guard size>4096,BatchDecryptPolicy.safeName(name) else{throw WorkerError.invalid("Batch original unavailable.")}
-            return (item.id,name,size,directory.appendingPathComponent(item.id.uuidString+"/result-"+op.rawValue+".zip"))
+            return (item.id,name,size)
         }
         let folder=try makeSaveIOStaging()
         let fm=FileManager.default
@@ -2132,33 +2130,18 @@ struct Item: Codable, Identifiable {
         }
         try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         try Task.checkCancellation()
-        for entry in expected {
-            if fm.fileExists(atPath:entry.output.path) {try fm.removeItem(at:entry.output)}
-            try fm.moveItem(at:folder.appendingPathComponent(entry.id.uuidString+".zip"),to:entry.output)
-        }
-        let previous=items,ids=Set(members.map(\.id)),completed=Date()
-        for index in items.indices where ids.contains(items[index].id) {
-            items[index].phase="done";items[index].completedAt=completed
-            items[index].output=items[index].id.uuidString+"/result-"+op.rawValue+".zip"
-            items[index].remoteBatchID=nil
-        }
-        do {try persist()} catch {items=previous;throw error}
-        for member in members {reportQueueItem(member.id,"Completed")}
-        let done=currentBatch(op).filter{$0.phase=="done"}.count
-        workLease.progress(done:done,total:total,subtitle:op.rawValue.capitalized+" queue")
-        status="\(op.rawValue.capitalized): \(done) of \(total) completed"
-        if UIApplication.shared.isProtectedDataAvailable {
-            for item in items.filter({ids.contains($0.id)}) {await publishResult(item)}
-        }
+        let files=expected.map{QueueResultCommit.ResultFile(id:$0.id,source:folder.appendingPathComponent($0.id.uuidString+".zip"),operation:op)}
+        try commitQueueResults(files,owners:[:])
+        await reportCompletedResults(Set(members.map(\.id)),op:op,total:total)
         recordLog("Queue","Separated \(members.count) validated images from one \(op.rawValue) job.")
     }
     private func completeDecryptBatch(_ leader:Item,staged:URL,total:Int)async throws {
         let members=remoteBatchMembers(leader)
         guard members.count>1,members.allSatisfy({$0.operation == .decrypt && $0.phase=="known"}) else{throw WorkerError.invalid("Invalid accepted decrypt batch.")}
         let originals=Dictionary(downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
-        let expected=try members.map {item -> (id:UUID,name:String,title:String,output:URL) in
+        let expected=try members.map {item -> (id:UUID,name:String,title:String) in
             guard let source=item.sourceResultID,let original=originals[source] else{throw WorkerError.invalid("Batch original unavailable.")}
-            return (item.id,original.name,original.title,directory.appendingPathComponent(item.id.uuidString+"/result-decrypt.zip"))
+            return (item.id,original.name,original.title)
         }
         let folder=saveIOStagingRoot.appendingPathComponent("split-"+UUID().uuidString,isDirectory:true)
         let fm=FileManager.default
@@ -2192,51 +2175,40 @@ struct Item: Codable, Identifiable {
         }
         let owners=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         try Task.checkCancellation()
-        // Keep the combined job recoverable until every individual archive is
-        // safely written and the queue checkpoint commits the entire batch.
-        for entry in expected {
-            let output=folder.appendingPathComponent(entry.id.uuidString+".zip")
-            if fm.fileExists(atPath:entry.output.path) {try fm.removeItem(at:entry.output)}
-            try fm.moveItem(at:output,to:entry.output)
+        let files=expected.map{QueueResultCommit.ResultFile(id:$0.id,source:folder.appendingPathComponent($0.id.uuidString+".zip"),operation:.decrypt)}
+        try commitQueueResults(files,owners:owners)
+        await reportCompletedResults(Set(members.map(\.id)),op:.decrypt,total:total)
+        recordLog("Queue","Verified and separated \(members.count) results from one decrypt job.")
+    }
+    private func commitQueueResults(_ files:[QueueResultCommit.ResultFile],owners:[UUID:String])throws {
+        try QueueResultCommit.commit(files,in:directory){paths in
+            var next=items
+            let completed=Date()
+            for index in next.indices {
+                let id=next[index].id
+                guard let output=paths[id] else{continue}
+                next[index].output=output
+                next[index].phase="done"
+                next[index].completedAt=completed
+                next[index].remoteBatchID=nil
+                if next[index].operation == .decrypt {
+                    next[index].ownerID=owners[id]
+                    next[index].ownerError=owners[id]==nil ? "No linked account ID found in the decrypted save." : nil
+                    next[index].ownerChecked=true
+                }
+            }
+            try persist(next)
+            items=next
         }
-        let previous=items
-        let ids=Set(members.map(\.id))
-        for index in items.indices where ids.contains(items[index].id) {
-            items[index].phase="done"
-            items[index].completedAt=Date()
-            items[index].output=items[index].id.uuidString+"/result-decrypt.zip"
-            items[index].ownerID=owners[items[index].id]
-            items[index].ownerChecked=true;items[index].ownerError=nil
-            items[index].remoteBatchID=nil
-        }
-        do {try persist()} catch {items=previous;throw error}
-        for member in members {reportQueueItem(member.id,"Completed")}
-        let done=currentBatch(.decrypt).filter{$0.phase=="done"}.count
-        workLease.progress(done:done,total:total,subtitle:"Decrypt queue")
-        status="Decrypt: \(done) of \(total) completed"
+    }
+    private func reportCompletedResults(_ ids:Set<UUID>,op:GarlicCore.Operation,total:Int)async {
+        for id in ids {reportQueueItem(id,"Completed")}
+        let done=currentBatch(op).filter{$0.phase=="done"}.count
+        workLease.progress(done:done,total:total,subtitle:op.rawValue.capitalized+" queue")
+        status="\(op.rawValue.capitalized): \(done) of \(total) completed"
         if UIApplication.shared.isProtectedDataAvailable {
             for item in items.filter({ids.contains($0.id)}) {await publishResult(item)}
         }
-        recordLog("Queue","Verified and separated \(members.count) results from one decrypt job.")
-    }
-    private func finalizeQueueItem(_ id:UUID,op:GarlicCore.Operation,total:Int,owner:String?)async throws {
-        guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Accepted job unavailable.")}
-        let previous=items[i]
-        let relative="\(id.uuidString)/result-\(previous.operation.rawValue).zip"
-        var completed=previous
-        completed.output=relative;completed.phase="done";completed.completedAt=Date()
-        if completed.operation == .decrypt {
-            completed.ownerID=owner
-            completed.ownerError=owner==nil ? "No linked account ID found in the decrypted save." : nil
-            completed.ownerChecked=true
-        }
-        items[i]=completed
-        do {try persist()} catch {items[i]=previous;throw error}
-        reportQueueItem(id,"Completed")
-        let done=currentBatch(op).filter{$0.phase=="done"}.count
-        workLease.progress(done:done,total:total,subtitle:"\(op.rawValue.capitalized) queue")
-        status="\(op.rawValue.capitalized): \(done) of \(total) completed"
-        if UIApplication.shared.isProtectedDataAvailable {await publishResult(completed)}
     }
     private enum QueueEvent:Sendable {
         case submitted(UUID,Job)
