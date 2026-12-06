@@ -313,7 +313,7 @@ import GarlicCore
     private var originalIDs:Set<UUID> {Set(originals.map(\.id))}
     private var restoringOriginals:Bool {!selected.isDisjoint(with:originalIDs)}
     private var candidateIDs:Set<UUID> {Set(candidates.map(\.id)).union(originalIDs)}
-    @State private var confirmedOriginalAccount=false
+    @State private var confirmOriginalRestore=false
     @State private var ps5Error=""
     @State private var destinationTitle=""
     @State private var confirmExisting=false
@@ -321,19 +321,53 @@ import GarlicCore
     @State private var detectedTitles:[UUID:String]=[:]
     @State private var manualDestination=false
     @State private var confirmedOverride=false
-    private var knownTitles:Set<String> {Set(detectedTitles.values)}
+    private var selectedOriginals:[DownloadedFile] {originals.filter{selected.contains($0.id)}}
+    private var selectionInspected:Bool {restoringOriginals || inspectedSelection==selected}
+    private var selectionTitles:[UUID:String] {
+        if restoringOriginals {
+            return Dictionary(uniqueKeysWithValues:selectedOriginals.compactMap{file in
+                SaveGameGrouping.titleID(file.title).map{(file.id,$0)}
+            })
+        }
+        return inspectedSelection==selected ? detectedTitles : [:]
+    }
+    private var knownTitles:Set<String> {Set(selectionTitles.values)}
     private var automaticTitle:String? {
-        guard !selected.isEmpty,inspectedSelection==selected,detectedTitles.count==selected.count,knownTitles.count==1 else{return nil}
+        guard !selected.isEmpty,selectionInspected,selectionTitles.count==selected.count,knownTitles.count==1 else{return nil}
         return knownTitles.first
     }
-    private var normalizedDestination:String {destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
-    private var overrideMismatch:Bool {SaveOwner.validTitle(normalizedDestination) && knownTitles.contains(where:{$0 != normalizedDestination})}
-    private var readyDestination:Bool {
-        !selected.isEmpty && inspectedSelection==selected && knownTitles.count<=1 &&
-        SaveOwner.validTitle(normalizedDestination) && (!overrideMismatch || confirmedOverride) && (!restoringOriginals || (confirmedOriginalAccount && !overrideMismatch))
+    private var effectiveDestination:String {
+        if restoringOriginals || !manualDestination {return automaticTitle ?? ""}
+        return destinationTitle
     }
+    private var normalizedDestination:String {effectiveDestination.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
+    private var overrideMismatch:Bool {SaveOwner.validTitle(normalizedDestination) && knownTitles.contains(where:{$0 != normalizedDestination})}
+    private var readinessReasons:[String] {
+        var reasons=model.uploadBlockers(selected)
+        guard !selected.isEmpty else{return reasons}
+        if !selectionInspected {return reasons}
+        if knownTitles.count>1 {reasons.append("Select saves for one game at a time.")}
+        else if !SaveOwner.validTitle(normalizedDestination) {
+            reasons.append("Enter the destination PS5 title ID (PPSA followed by five digits) for imported or re-signed saves.")
+        } else if overrideMismatch && !confirmedOverride {
+            reasons.append("Confirm the manual destination title before transferring.")
+        }
+        if restoringOriginals {
+            if Set(selectedOriginals.map{$0.owner.lowercased()}).count>1 ||
+                Set(selectedOriginals.compactMap{$0.sourceAccountID?.lowercased()}).count>1 {
+                reasons.append("Original save account does not match the destination console user.")
+            }
+        } else {
+            let results=candidates.filter{selected.contains($0.id)}
+            if results.contains(where:{!AccountID.valid($0.account) || model.resultURL($0)==nil}) {
+                reasons.append("Missing encrypted result or target account.")
+            }
+        }
+        return reasons
+    }
+    private var readyDestination:Bool {selectionInspected && readinessReasons.isEmpty && (!restoringOriginals || !overrideMismatch)}
     private var editableDestination:Binding<String> {
-        Binding(get:{destinationTitle},set:{value in
+        Binding(get:{effectiveDestination},set:{value in
             manualDestination=true;confirmedOverride=false;destinationTitle=value
         })
     }
@@ -399,7 +433,7 @@ import GarlicCore
         groups(originals.map { file in
             let url=model.downloadedURL(file)
             let folderDate=(try? url.deletingLastPathComponent().resourceValues(forKeys:[.creationDateKey]))?.creationDate
-            return UploadChoice(entry:file,game:SaveGameGrouping.titleID(file.title) ?? "imported",session:downloadSession(file)+":"+file.owner.lowercased(),date:file.downloadedAt ?? folderDate ?? fileDate(url),name:file.name)
+            return UploadChoice(entry:file,game:SaveGameGrouping.titleID(file.title) ?? "imported",session:url.deletingLastPathComponent().path+":"+file.owner.lowercased(),date:file.downloadedAt ?? folderDate ?? fileDate(url),name:file.name)
         })
     }
     private func changeSelection(_ ids:Set<UUID>,select:Bool,original:Bool) {
@@ -439,9 +473,9 @@ import GarlicCore
         }
     }
 
-    private func sendSelected() {
-        guard readyDestination else{return}
-        model.startUpload(selected,destinationTitle:destinationTitle,allowTitleOverride:confirmedOverride,confirmOriginalAccount:confirmedOriginalAccount)
+    private func sendSelected(confirmOriginalAccount:Bool=false) {
+        guard readyDestination,(!restoringOriginals || confirmOriginalAccount) else{return}
+        model.startUpload(selected,destinationTitle:normalizedDestination,allowTitleOverride:confirmedOverride,confirmOriginalAccount:confirmOriginalAccount)
     }
 
     var body:some View {
@@ -483,14 +517,10 @@ import GarlicCore
                             }
                         }
                     }
-                    if restoringOriginals {
-                        Toggle("Confirm original PS5 account and console",isOn:$confirmedOriginalAccount).disabled(model.busy)
-                        Text("Original saves are restored unchanged. For a different account or region, resign or convert first.").garlicFont(.caption).foregroundStyle(.secondary)
-                    }
                 }
                 Section("Destination") {
                     DestinationTitleField(model:model,title:editableDestination).disabled(restoringOriginals || model.busy)
-                    if !selected.isEmpty && inspectedSelection != selected {
+                    if !selected.isEmpty && !selectionInspected {
                         ProgressView()
                     } else if knownTitles.count>1 {
                         Text("Select saves for one game at a time.").garlicFont(.caption).foregroundStyle(.orange)
@@ -513,21 +543,28 @@ import GarlicCore
                 Section("Transfer to PS5") {
                     LabeledContent("Transfer Oracle",value:model.useLocalTransferOracle ? "Local JB Worker" : "GarlicSaves")
                     if !model.uploading {
-                        if model.canStartUpload(selected) {
+                        if readyDestination {
                             Label("Ready to transfer",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
                         } else {
-                            ForEach(model.uploadBlockers(selected),id:\.self){reason in
+                            if !selectionInspected && !selected.isEmpty {
+                                ProgressView()
+                            }
+                            ForEach(readinessReasons,id:\.self){reason in
                                 Label(model.displayStatus(reason,privateMode:privacyMode),systemImage:"exclamationmark.circle").garlicFont(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                     Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.").garlicFont(.caption).foregroundStyle(.secondary)
+                    if restoringOriginals {
+                        Text("Original saves are restored unchanged. For a different account or region, resign or convert first.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                     Button("Start transfer to PS5"){
-                        if model.existingUploadTitles(selected,destinationTitle:destinationTitle).isEmpty {
+                        if restoringOriginals {confirmOriginalRestore=true}
+                        else if model.existingUploadTitles(selected,destinationTitle:normalizedDestination).isEmpty {
                             sendSelected()
                         } else {confirmExisting=true}
                     }
-                        .disabled(!model.canStartUpload(selected) || !readyDestination)
+                        .disabled(!readyDestination)
                     if !model.uploading {
                         Text(model.displayStatus(model.uploadStatus,privateMode:privacyMode)).garlicFont(.caption).textSelection(.enabled)
                         DisclosureGroup("Report PS5 error") {
@@ -544,6 +581,12 @@ import GarlicCore
                 Button("Cancel",role:.cancel){}
             } message:{
                 Text("The last PS5 save list includes this game for the target account. Data Transfer may skip it. Back up the existing save and remove it on the PS5 only if you intend to replace it. The list may be outdated.")
+            }
+            .confirmationDialog("Confirm original PS5 account and console",isPresented:$confirmOriginalRestore,titleVisibility:.visible) {
+                Button("Send anyway"){sendSelected(confirmOriginalAccount:true)}
+                Button("Cancel",role:.cancel){}
+            } message:{
+                Text("Original saves are restored unchanged. For a different account or region, resign or convert first.") + Text("\n\n") + Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.")
             }
             .navigationTitle("Upload Saves")
             .toolbar{ToolbarItem(placement:.cancellationAction){Button("Close"){dismiss()}.disabled(model.uploading)}}
@@ -567,16 +610,15 @@ import GarlicCore
         .onDisappear {model.setUploadReviewActive(false)}
         .onChange(of:candidateIDs) {_,ids in selected.formIntersection(ids)}
         .onChange(of:selected) {_,_ in
-            manualDestination=false;confirmedOverride=false;confirmedOriginalAccount=false;destinationTitle=""
+            manualDestination=false;confirmedOverride=false;destinationTitle=""
         }
         .task(id:selected) {
             let selection=selected
             detectedTitles=[:];inspectedSelection=[]
-            guard !selection.isEmpty else{return}
+            guard !selection.isEmpty,!restoringOriginals else{return}
             let titles=await model.detectedUploadTitles(selection)
             guard !Task.isCancelled,selected==selection else{return}
             detectedTitles=titles;inspectedSelection=selection
-            if !manualDestination {destinationTitle=automaticTitle ?? ""}
         }
     }
 }
