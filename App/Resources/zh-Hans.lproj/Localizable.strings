@@ -1154,3 +1154,9 @@
 "Preview public update" = "预览公开更新";
 "Publishing is locked during candidate preview testing." = "候选版本预览测试期间已锁定发布。";
 "Simulate multiple builds" = "模拟多个构建";
+"Preparing public IPA…" = "正在准备公开 IPA…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "已请求准备。CI 通过后下载并测试 IPA。不会发布任何内容。";
+"Prepare public IPA" = "准备公开 IPA";
+"Prepare a public IPA?" = "准备公开 IPA？";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "构建选定的版本和构建号并演练发布。不会修改发行版、标签或 README。";
+"Choose preview or prepare. Live publishing is locked." = "请选择预览或准备。正式发布已锁定。";

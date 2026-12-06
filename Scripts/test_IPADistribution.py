@@ -43,6 +43,17 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(entry["downloadURL"], "https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/v0.4.23/GarlicTransfer-iOS-0.4.23.ipa")
         self.assertEqual(app["appPermissions"], {"entitlements": ["test.entitlement"], "privacy": {"NSLocalNetworkUsageDescription": "Connect to your PS5."}})
 
+    def test_build_specific_filename(self):
+        self.ipa = self.ipa.with_name("GarlicTransfer-iOS-0.4.23-b275.ipa")
+        self.write()
+        info, privacy = self.validate()
+        entry = source(self.ipa, info, privacy, [], "jxz4y/GarlicTransfer-iOS", "a"*40)["apps"][0]["versions"][0]
+        self.assertTrue(entry["downloadURL"].endswith("/GarlicTransfer-iOS-0.4.23-b275.ipa"))
+        bad = self.ipa.with_name("GarlicTransfer-iOS-0.4.23-b276.ipa")
+        self.ipa.rename(bad)
+        with self.assertRaisesRegex(ValueError, "filename"):
+            validate(bad, "0.4.23", "275")
+
     def test_multiple_apps_rejected(self):
         self.write([("Payload/Other.app/Info.plist", b"extra")])
         with self.assertRaisesRegex(ValueError, "one top-level app"):

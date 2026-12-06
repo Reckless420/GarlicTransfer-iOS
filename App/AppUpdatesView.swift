@@ -198,20 +198,20 @@ private enum UpdateTokenStore {
             self.permissionTask=nil
         }
     }
-    func publish(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool) {
-        guard !busy,developerAccessGranted,canPublish else{return}
+    func publish(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false) {
+        guard !busy,developerAccessGranted,canPublish,preview != prepare else{return}
         guard let token=UpdateTokenStore.load(),!token.isEmpty else{resetPublishingAccess();return}
         guard permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{resetPublishingAccess();refreshPublishingAccess();return}
         // The real dispatch is itself an authenticated Actions write request.
         // Never trust a cached permission to bypass GitHub authorization.
-        publishing=true;publishMessage=preview ? "Requesting publishing preview…" : "Requesting public release build…"
+        publishing=true;publishMessage=preview ? "Requesting publishing preview…" : "Preparing public IPA…"
         Task { [weak self] in
             guard let self else{return}
             defer{self.publishing=false}
             do {
-                try await ActionsUpdateCheck.dispatchPublicRelease(type,draft:draft,preview:preview,token:token)
+                try await ActionsUpdateCheck.dispatchPublicRelease(type,draft:draft,preview:preview,prepare:prepare,token:token)
                 self.rememberPublishingAccess(.allowed,fingerprint:Data(SHA256.hash(data:Data(token.utf8))))
-                self.publishMessage=preview ? "Preview requested. Open GitHub Actions for the proposed release and README changes." : "Release build requested. Check GitHub Actions for progress. Publication requires a successful build and tests."
+                self.publishMessage=preview ? "Preview requested. Open GitHub Actions for the proposed release and README changes." : "Preparation requested. Download and test the IPA after CI passes. Nothing will be published."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
                 self.resetPublishingAccess()
@@ -611,7 +611,17 @@ private enum UpdateTokenStore {
                         if monitor.publishing {Spacer();ProgressView()}
                     }
                 }.disabled(monitor.busy || publishingDraft == nil)
-                Button {confirmPublish=true} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
+                Button {confirmPublish=true} label:{Label("Prepare public IPA",systemImage:"shippingbox")}
+                    .disabled(monitor.busy || publishingDraft == nil || (releaseType == .stable && previewMultipleBuilds))
+                    .confirmationDialog("Prepare a public IPA?",isPresented:$confirmPublish,titleVisibility:.visible) {
+                        Button("Prepare public IPA") {
+                            if let draft=publishingDraft {monitor.publish(releaseType,draft:draft,preview:false,prepare:true)}
+                        }
+                        Button("Cancel",role:.cancel){}
+                    } message:{
+                        Text("Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.")
+                    }
+                Button {} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
                     .disabled(true)
                 Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).garlicFont(.caption).foregroundStyle(.secondary)}

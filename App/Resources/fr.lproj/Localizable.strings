@@ -1154,3 +1154,9 @@
 "Preview public update" = "Prévisualiser la mise à jour publique";
 "Publishing is locked during candidate preview testing." = "La publication est verrouillée pendant les tests d’aperçu.";
 "Simulate multiple builds" = "Simuler plusieurs builds";
+"Preparing public IPA…" = "Préparation de l’IPA publique…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "Préparation demandée. Téléchargez et testez l’IPA après la réussite de CI. Rien ne sera publié.";
+"Prepare public IPA" = "Préparer l’IPA publique";
+"Prepare a public IPA?" = "Préparer une IPA publique ?";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Compile la version et le numéro de build sélectionnés et simule la publication. Aucune version, étiquette ni README ne sera modifié.";
+"Choose preview or prepare. Live publishing is locked." = "Choisissez l’aperçu ou la préparation. La publication est verrouillée.";

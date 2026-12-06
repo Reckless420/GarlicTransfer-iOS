@@ -164,3 +164,7 @@ Development push builds: retain at least the three newest successful IPA/ZIP pai
 
 
 Publishing preview supports an optional three-build simulation for an unused stable tag. Synthetic historical entries are explicitly identified; the real release, tag, README and assets are never written. Initial release headings use a plain hyphen; the parser also accepts older em-dash headings.
+
+### Prepared IPA and publication rehearsal
+
+Candidate-only preparation accepts explicit marketing/build metadata, verifies the embedded Info.plist, produces a build-specific IPA and stable sideload metadata, and runs an isolated release transaction rehearsal against synthetic previous assets. No live public release, tag, asset or README writes are performed. A prepared IPA must pass native CI and exact-device testing. Live GitHub promotion of that exact artifact (including non-atomic source replacement and interruption recovery) remains locked until separately reviewed and approved. Manual preparation runs are excluded from development artifact cleanup and ordinary updater artifact selection.

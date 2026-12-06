@@ -321,6 +321,7 @@ jobs:
                   details.append({"name": "Error details", "value": "Job information unavailable. Open the Actions run for the full log.", "inline": False})
               is_preview = any(j.get("name") == "publishing-preview" and j.get("conclusion") != "skipped" for j in jobs)
               publishing_job = any(j.get("name") == "ipa-release" and j.get("conclusion") != "skipped" for j in jobs)
+              prepared_job = next((j for j in jobs if j.get("name") == "publishing-rehearsal" and j.get("conclusion") != "skipped"), None)
               build_ok = any(j.get("name") == "build" and j.get("conclusion") == "success" for j in jobs)
               if status == "success" or build_ok:
                   artifacts = gh(f"{base}/artifacts?per_page=100") or {}
@@ -378,12 +379,31 @@ jobs:
               # the exact commit's offset and run number. Only show it as
               # an actual build number if packaging succeeded.
               packaged = any(s.get("name") == "Ad-hoc sign and package IPA" and s.get("conclusion") == "success" for j in jobs for s in j.get("steps", []))
+              prepared_name = None
+              if prepared_job and branch == "release/public-candidate":
+                  title, color = ("✅ Prepared IPA ready", 0x23A559) if status == "success" and prepared_job.get("conclusion") == "success" else ("❌ Publishing rehearsal failed", 0xED4245)
+                  distribution = "Test IPA only - nothing published"
+                  expected_version, build_number = None, None
+                  if status == "success" and packaged:
+                      candidates = set()
+                      for a in artifacts.get("artifacts", []):
+                          match = re.fullmatch(r"GarlicTransfer-iOS-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-b([1-9][0-9]{2,8})(?:\.ipa)?", a.get("name", ""))
+                          if match and int(match.group(2)) >= 108:
+                              candidates.add(match.groups())
+                      if len(candidates) == 1:
+                          expected_version, build_number = next(iter(candidates))
+                          version = expected_version
+                          prepared_name = f"GarlicTransfer-iOS-{version}-b{build_number}"
+                      for a in artifacts.get("artifacts", []):
+                          if a.get("name") == "publishing-rehearsal" and a.get("expired") is False and isinstance(a.get("id"), int) and a["id"] > 0:
+                              links.append(f'[Rehearsal results](https://github.com/{repo}/actions/runs/{rid}/artifacts/{a["id"]})')
+                              break
               if packaged and version == "Unavailable" and expected_version:
                   version = expected_version
               # Actions updates are available in-app only from main. Candidate
               # builds need a manual download. Keep the raw IPA artifact link
               # inside the embed, not in message content or as an attachment.
-              if status == "success" and build_ok and packaged and distribution == "Development" and branch != "main" and expected_version and version == expected_version:
+              if status == "success" and build_ok and packaged and (distribution == "Development" or prepared_name is not None) and branch != "main" and expected_version and version == expected_version:
                   def valid_ipa_artifact(artifact, name):
                       return (
                           artifact.get("name") == name
@@ -395,7 +415,7 @@ jobs:
                           and re.fullmatch(r"sha256:[0-9a-f]{64}", str(artifact.get("digest", "")).lower())
                       )
 
-                  name = f"GarlicTransfer-iOS-{expected_version}"
+                  name = prepared_name or f"GarlicTransfer-iOS-{expected_version}"
                   available = artifacts.get("artifacts", [])
                   for suffix, label in ((".ipa", "Download IPA"), ("", "Download IPA archive")):
                       matches = [a for a in available if valid_ipa_artifact(a, name + suffix)]

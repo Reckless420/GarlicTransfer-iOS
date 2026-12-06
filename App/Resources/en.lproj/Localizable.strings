@@ -1154,3 +1154,9 @@
 "Preview public update" = "Preview public update";
 "Publishing is locked during candidate preview testing." = "Publishing is locked during candidate preview testing.";
 "Simulate multiple builds" = "Simulate multiple builds";
+"Preparing public IPA…" = "Preparing public IPA…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "Preparation requested. Download and test the IPA after CI passes. Nothing will be published.";
+"Prepare public IPA" = "Prepare public IPA";
+"Prepare a public IPA?" = "Prepare a public IPA?";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.";
+"Choose preview or prepare. Live publishing is locked." = "Choose preview or prepare. Live publishing is locked.";

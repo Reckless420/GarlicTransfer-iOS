@@ -220,10 +220,11 @@ public struct PublicPublishingDraft:Sendable {
         guard !previewMultipleBuilds || n>=110 else{return nil}
         self.version=parsed;self.notes=notes;self.updateREADME=updateREADME;self.previewMultipleBuilds=previewMultipleBuilds
     }
-    public func inputs(type:PublicReleaseType,preview:Bool)->[String:String] {
+    public func inputs(type:PublicReleaseType,preview:Bool,prepare:Bool=false)->[String:String] {
         ["release_type":type.rawValue,"marketing_version":version.version,"build_number":String(version.build),
          "release_notes":notes,"update_readme":String(updateREADME),"preview_only":String(preview),
-         "preview_multiple_builds":String(preview && previewMultipleBuilds && type == .stable)]
+         "preview_multiple_builds":String(preview && previewMultipleBuilds && type == .stable),
+         "prepare_public_build":String(prepare && !preview)]
     }
 }
 
@@ -337,11 +338,12 @@ public enum ActionsUpdateCheck {
         default:throw WorkerError.invalid("Could not verify publishing access.")
         }
     }
-    public static func publicReleaseRequest(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,token:String)throws->URLRequest {
-        try dispatchRequest(workflow:"ios.yml",inputs:draft.inputs(type:type,preview:preview),token:token,ref:preview ? "release/public-candidate" : "main")
+    public static func publicReleaseRequest(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false,token:String)throws->URLRequest {
+        guard preview != prepare else {throw WorkerError.invalid("Choose preview or prepare. Live publishing is locked.")}
+        return try dispatchRequest(workflow:"ios.yml",inputs:draft.inputs(type:type,preview:preview,prepare:prepare),token:token,ref:"release/public-candidate")
     }
-    public static func dispatchPublicRelease(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,token:String)async throws {
-        let req=try publicReleaseRequest(type,draft:draft,preview:preview,token:token)
+    public static func dispatchPublicRelease(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false,token:String)async throws {
+        let req=try publicReleaseRequest(type,draft:draft,preview:preview,prepare:prepare,token:token)
         let s=session()
         defer{s.invalidateAndCancel()}
         let (_,response)=try await s.data(for:req)
