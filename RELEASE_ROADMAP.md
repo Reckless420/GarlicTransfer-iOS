@@ -45,8 +45,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 355.
-- [x] Candidate 0.4.23 build 355 compiles with Xcode 26.3.
+- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 356.
+- [x] Candidate 0.4.23 build 356 compiles with the Xcode 26 toolchain.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -102,3 +102,7 @@ Verified against the supplied official GarlicSaves API documentation snapshot.
 | Submission rate limits | Save and PPR share the origin's persisted cooldown after an explicit 429 from job creation. A 429 can safely defer the request. Cooldown scope on the server is unspecified, so the client avoids either route during that cooldown while accepted-job polling continues. Tests verify PPR-to-save coordination. |
 | Bounded JSON | Cap authorization, creation, upload acknowledgements, account and PPR results at 64 KiB, and job status/log envelopes at 1 MiB. Cancel before retaining oversized response bytes, including chunked delivery with no length header. Preserve the separate ZIP result cap. |
 | Polling and statistics | Back off unchanged queued saves from 2 to 10 seconds, reset when queue state changes, and keep the existing 1-second PPR polling. Respect GET cooldowns. Save/PPR submissions per minute reflect arrival rate, while `stats.spm` reflects throughput. The contract supplies no category-specific backlog or capacity guarantees for tuning; keep the existing queue/worker congestion policy and public dashboard behavior. |
+
+[Native iOS CI run 47678025826](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47678025826) passed on `6941908`. All 181 macOS Swift core tests passed, including nine GarlicSaves contract regressions. All 179 Linux Swift core tests, seven IPA distribution tests and localization parity passed. CI compiled the device app and validated [0.4.23 build 356](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47678025826/artifacts/15999607331). The IPA SHA-256 is `40b4e145a9c5034f6feb79110bc3ec7f5026ab303e5fe6837c30a7fca8d70777`. The release job was skipped.
+
+For exact-IPA sign-off, use disposable saves and a test GarlicSaves account. Let a code expire, revoke a key with a job already accepted, then authorize the same account and verify that the exact job remains accessible with its job token. Try a different account with bound work still present and confirm the app keeps the previous bindings and local originals. Interrupt an upload and a creation response separately and verify neither action causes a second submission. Live recent-job correlation and identical-chunk replay still require an explicit upstream contract. The earlier physical PS5 and iOS checks remain open.

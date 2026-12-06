@@ -20,7 +20,7 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 
 ## Binary release gate
 
-- [x] Successful Swift core tests and native iOS build on clean candidate source `8bbcb18`. See [build 355](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47675860958).
+- [x] Successful Swift core tests and native iOS build on clean candidate source `6941908`. See [build 356](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47678025826).
 - [ ] Test clean installation, data-preserving upgrades, pairing, downloads, decrypt, encrypt, resign, supported uploads, destination selection, group deletion, interrupted queue recovery and actual supporter status using disposable backups.
 - [ ] Verify that transferred saves work in-game. Local JB Worker, ReRegion and LiveContainer remain experimental or require additional testing.
 - [ ] Verify anonymous public update checks, IPA checksum validation and signer handoffs.
