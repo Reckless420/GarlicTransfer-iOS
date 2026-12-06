@@ -16,7 +16,7 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 | P1.2 | Remote result size and timeouts (GT-002, B3) | Implemented. Worker downloads cancel when the advertised or received size exceeds 128 MiB and verify the completed size again. Worker requests and IPA transfers retain idle timeouts with a longer resource bound. Ten worker tests passed. Live throttled transport checks remain open. |
 | P1.3 | Credential redaction (GT-001) | Implemented. Diagnostic sinks redact full authorization values, worker and job headers, and known secrets. Worker errors are sanitized before display and truncation. Thirteen privacy and worker tests passed. |
 | P1.4 | Public IPA metadata (GT-005) | Implemented. Public and Actions IPAs now share bundle, version, build, arm64 executable and CRC validation. Twenty IPA, disk and save-owner tests passed. Actual signer installation remains a device gate. |
-| P1.5 | Retry delay (GT-007) | Partially resolved. Known-job retries check the polling deadline and submission cooldown avoids long sleeps. `RetryPolicy.delay` still accepts unbounded numeric and date values, and other callers consume them differently. Bound wait or surface cooldown without retrying a submission early. |
+| P1.5 | Retry delay (GT-007) | Implemented. Active waits stop at 120 seconds or the operation deadline. Known-job GET cooldowns remain enforced during the worker client lifetime. Confirmed submission cooldowns continue to persist, and unknown submissions are never retried automatically. Twenty worker and queue tests passed. |
 
 ## Hardware checks and follow-up findings
 

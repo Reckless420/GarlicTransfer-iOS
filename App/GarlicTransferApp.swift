@@ -1885,7 +1885,7 @@ struct Item: Codable, Identifiable {
         guard seconds>0 else{return}
         // Longer server cooldowns remain recorded; don't keep an app task
         // alive indefinitely or retry before the server's requested time.
-        guard seconds<=120 else{throw WorkerError.invalid("GarlicSaves rate limit, resume after the server cooldown.")}
+        guard seconds<=RetryPolicy.maxActiveWait else{throw WorkerError.invalid("GarlicSaves rate limit, resume after the server cooldown.")}
         status="GarlicSaves rate limit, waiting \(Int(seconds.rounded(.up))) seconds…"
         try await Task.sleep(for:.seconds(seconds))
         try Task.checkCancellation()

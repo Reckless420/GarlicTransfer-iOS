@@ -77,13 +77,46 @@ public enum RetryPolicy {
     public static func recoverable(_ status: Int) -> Bool { [408,429,500,502,503,504,520,521,522,523,524].contains(status) }
     public static func delay(attempt: Int, retryAfter: String?, now: Date = Date()) -> TimeInterval {
         if let raw = retryAfter {
-            if let seconds = Double(raw), seconds.isFinite, seconds >= 0 { return max(1, seconds) }
+            let value=raw.trimmingCharacters(in:.whitespaces)
+            if !value.isEmpty,value.utf8.allSatisfy({(48...57).contains($0)}) {
+                let seconds=Double(value) ?? .infinity
+                return max(1,seconds.isFinite ? seconds : .greatestFiniteMagnitude)
+            }
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(secondsFromGMT: 0); f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
             if let date = f.date(from: raw) { return max(1, date.timeIntervalSince(now)) }
         }
         return min(30, pow(2, Double(max(0, min(attempt, 8)))))
     }
 }
+struct WorkerRetryDeferred:LocalizedError {
+    var errorDescription:String? {"GarlicSaves requested a longer cooldown. Wait before resuming. Accepted jobs are preserved."}
+}
+
+extension RetryPolicy {
+    public static let maxActiveWait:TimeInterval=120
+
+    static func activeWait(until eligible:Date,deadline:Date,now:Date=Date())throws->TimeInterval {
+        let seconds=max(0,eligible.timeIntervalSince(now))
+        guard seconds<=maxActiveWait,eligible<deadline else{throw WorkerRetryDeferred()}
+        return seconds
+    }
+}
+
+private actor WorkerRetryCooldowns {
+    private var dates:[URL:Date]=[:]
+
+    func deferUntil(_ date:Date,for url:URL?) {
+        dates=dates.filter{$0.value>Date()}
+        if let url {dates[url]=max(dates[url] ?? .distantPast,date)}
+    }
+
+    func eligible(for url:URL?) -> Date {
+        guard let url,let date=dates[url] else{return .distantPast}
+        if date<=Date() {dates[url]=nil}
+        return date
+    }
+}
+
 public enum AccountID {
     /// Limit typed or pasted text without changing byte order or filtering
     /// invalid hexadecimal characters. Existing validation still applies.
@@ -136,6 +169,7 @@ private final class WorkerSessionDelegate: NSObject, URLSessionDownloadDelegate,
 }
 public final class WorkerClient: @unchecked Sendable {
     private let session: URLSession
+    private let cooldowns=WorkerRetryCooldowns()
     private let origin:URL
     private let localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?
     // The original single-request and local-worker safety ceiling.
@@ -211,7 +245,9 @@ public final class WorkerClient: @unchecked Sendable {
         let deadline = Date().addingTimeInterval(TimeInterval(max(1, min(600, code.expires_in ?? 600))))
         let interval = TimeInterval(max(3, code.interval ?? 3)); var wait = interval
         while Date().addingTimeInterval(wait) < deadline {
-            try await Task.sleep(for: .seconds(wait)); try Task.checkCancellation()
+            let eligible=Date().addingTimeInterval(wait)
+            let delay=try RetryPolicy.activeWait(until:eligible,deadline:deadline)
+            try await Task.sleep(for:.seconds(delay));try Task.checkCancellation()
             let (data,http) = try await raw(jsonPost("api/v1/device/token", fields: ["device_code": code.device_code]))
             if http.statusCode == 202 { wait = interval; continue }
             if RetryPolicy.recoverable(http.statusCode) { wait = max(interval, RetryPolicy.delay(attempt: 2, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))); continue }
@@ -371,23 +407,41 @@ public final class WorkerClient: @unchecked Sendable {
         guard Self.validJob(job.job_id) else { throw WorkerError.invalid("Invalid job ID") }
         return request("api/v1/jobs/\(job.job_id)\(result ? "/result" : "")", key: key, token: job.job_token)
     }
+    private func waitForRetry(_ request:URLRequest,deadline:Date) async throws {
+        let delay=try RetryPolicy.activeWait(until:await cooldowns.eligible(for:request.url),deadline:deadline)
+        if delay>0 {try await Task.sleep(for:.seconds(delay))}
+        try Task.checkCancellation()
+    }
+
+    private func waitAfterFailure(_ request:URLRequest,attempt:Int,retryAfter:String?,deadline:Date,message:String,report:@Sendable (String)async->Void)async throws {
+        let now=Date()
+        let eligible=now.addingTimeInterval(RetryPolicy.delay(attempt:attempt,retryAfter:retryAfter,now:now))
+        if retryAfter != nil {await cooldowns.deferUntil(eligible,for:request.url)}
+        let delay=try RetryPolicy.activeWait(until:eligible,deadline:deadline,now:now)
+        await report("\(message) — retrying known job in \(Int(delay.rounded(.up))) seconds")
+        try await Task.sleep(for:.seconds(delay))
+    }
+
     private func retryGet(_ req: URLRequest, deadline: Date, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
         for attempt in 0...5 {
             try Task.checkCancellation(); guard Date() < deadline else { throw WorkerError.expired }
+            try await waitForRetry(req,deadline:deadline)
             var retryAfter: String? = nil; var message = "Network connection lost"
             do {
                 let (data,http) = try await raw(req)
                 if (200..<300).contains(http.statusCode) { return data }
-                if RetryPolicy.recoverable(http.statusCode) {await onTransientHTTP(http.statusCode)}
+                if RetryPolicy.recoverable(http.statusCode) {
+                    await onTransientHTTP(http.statusCode)
+                    if attempt==5,let header=http.value(forHTTPHeaderField:"Retry-After") {
+                        await cooldowns.deferUntil(Date().addingTimeInterval(RetryPolicy.delay(attempt:attempt,retryAfter:header)),for:req.url)
+                    }
+                }
                 if !RetryPolicy.recoverable(http.statusCode) || attempt == 5 { try check(data,http,known:[req.value(forHTTPHeaderField:"X-Worker-Key"),req.value(forHTTPHeaderField:"X-Job-Token")].compactMap{$0}) }
                 retryAfter = http.value(forHTTPHeaderField: "Retry-After"); message = "HTTP \(http.statusCode)"
             } catch let e as WorkerError { throw e } catch let e as URLError {
                 guard !Task.isCancelled, [.timedOut,.networkConnectionLost,.notConnectedToInternet,.cannotConnectToHost,.cannotFindHost,.dnsLookupFailed].contains(e.code), attempt < 5 else { throw e }
             }
-            let delay = RetryPolicy.delay(attempt: attempt, retryAfter: retryAfter)
-            guard Date().addingTimeInterval(delay) < deadline else { throw WorkerError.expired }
-            await report("\(message) — retrying known job in \(Int(delay.rounded(.up))) seconds")
-            try await Task.sleep(for: .seconds(delay))
+            try await waitAfterFailure(req,attempt:attempt,retryAfter:retryAfter,deadline:deadline,message:message,report:report)
         }
         throw WorkerError.expired
     }
@@ -415,6 +469,7 @@ public final class WorkerClient: @unchecked Sendable {
                 for attempt in 0...5 {
                     try Task.checkCancellation()
                     guard Date()<deadline else{throw WorkerError.expired}
+                    try await waitForRetry(req,deadline:deadline)
                     var retryAfter:String?,message="Network connection lost"
                     do {
                         let (temporary,response)=try await session.download(for:req)
@@ -435,7 +490,12 @@ public final class WorkerClient: @unchecked Sendable {
                             #endif
                             return
                         }
-                        if RetryPolicy.recoverable(http.statusCode) {await onTransientHTTP(http.statusCode)}
+                        if RetryPolicy.recoverable(http.statusCode) {
+                            await onTransientHTTP(http.statusCode)
+                            if attempt==5,let header=http.value(forHTTPHeaderField:"Retry-After") {
+                                await cooldowns.deferUntil(Date().addingTimeInterval(RetryPolicy.delay(attempt:attempt,retryAfter:header)),for:req.url)
+                            }
+                        }
                         if !RetryPolicy.recoverable(http.statusCode) || attempt==5 {try check(try DiskSaveIO.prefix(temporary,count:65536),http,known:[key,job.job_token ?? ""])}
                         retryAfter=http.value(forHTTPHeaderField:"Retry-After");message="HTTP \(http.statusCode)"
                     } catch let e as WorkerError {throw e}
@@ -445,10 +505,7 @@ public final class WorkerClient: @unchecked Sendable {
                         }
                         guard !Task.isCancelled,[.timedOut,.networkConnectionLost,.notConnectedToInternet,.cannotConnectToHost,.cannotFindHost,.dnsLookupFailed].contains(e.code),attempt<5 else{throw e}
                     }
-                    let delay=RetryPolicy.delay(attempt:attempt,retryAfter:retryAfter)
-                    guard Date().addingTimeInterval(delay)<deadline else{throw WorkerError.expired}
-                    await report("\(message) — retrying known job in \(Int(delay.rounded(.up))) seconds")
-                    try await Task.sleep(for:.seconds(delay))
+                    try await waitAfterFailure(req,attempt:attempt,retryAfter:retryAfter,deadline:deadline,message:message,report:report)
                 }
                 throw WorkerError.expired
             }
