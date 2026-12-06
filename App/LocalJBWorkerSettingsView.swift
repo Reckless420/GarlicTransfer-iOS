@@ -203,7 +203,7 @@ import GarlicCore
                 if LocalJBSession.experimentalAvailable {
                     Toggle("Experimental helper v1.7.5",isOn:$experimentalHelper).disabled(blocked)
                     Toggle("Experimental original CoW reuse",isOn:$reuseOriginalCow).disabled(blocked || !experimentalHelper)
-                    Text("For local encryption tests only. Requires a linked original encrypted save and matching workspace. Only same-size game-file edits are supported. Keep backups; hardware validation is pending.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text("For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups.").garlicFont(.caption).foregroundStyle(.secondary)
                     Text("Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
 
