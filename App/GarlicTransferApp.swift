@@ -113,7 +113,7 @@ struct Item: Codable, Identifiable {
         guard let data=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt") else{return nil}
         return try? JSONDecoder().decode(VolunteerWorkerReceipt.self,from:data)
     }()
-    @Published private(set) var volunteerStatus="Not started from this app."
+    @Published private(set) var volunteerStatus=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt")==nil ? "Not started from this app." : "Previous volunteer launch recorded. Check the console; worker status is not verified."
     var volunteerMayBeRunning:Bool {volunteerReceipt != nil}
     private var volunteerTransferConflict:Bool {
         guard let receipt=volunteerReceipt,let console=selectedConsole else{return false}
@@ -121,7 +121,7 @@ struct Item: Codable, Identifiable {
     }
     var canStartVolunteer:Bool {
         canInspectLocalWorker && !uploadReviewActive && queueAvailable && !volunteerMayBeRunning &&
-        !useLocalWorker && !useLocalTransferOracle && localConfig != nil
+        !useLocalWorker && !useLocalTransferOracle && localConfig?.loaderPort==VolunteerWorkerRelease.loaderPort
     }
     var canStopVolunteer:Bool {
         guard canInspectLocalWorker,let receipt=volunteerReceipt,let config=localConfig else{return false}

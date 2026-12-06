@@ -58,3 +58,7 @@ Long-term goal: a maintained upstream save engine and compatible local mode,
 with GarlicTransfer iOS responsible for UI, queue, local library and transport
 integration. No upstream maintainer acceptance or new compatibility is
 implied by this plan.
+
+## Official volunteer worker integration
+
+The iOS contribution screen downloads the unmodified PS5 release asset from upstream on explicit consent. It uses a separately reviewed version, size and SHA-256 pin in `Sources/GarlicCore/VolunteerWorker.swift`, not the personal helper manifest. Update that pin after reviewing official releases and retest; do not rebuild or substitute the hosted worker. See [volunteer worker controls](VOLUNTEER_WORKER.md).

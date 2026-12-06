@@ -34,6 +34,7 @@ import GarlicCore
                     } else {
                         Button("Start volunteer worker"){startTarget=model.localConfig;askStart=startTarget != nil}.disabled(!model.canStartVolunteer)
                         if model.localConfig==nil {Text("Configure your own JB PS5 in Oracle settings first.")}
+                        else if model.localConfig?.loaderPort != VolunteerWorkerRelease.loaderPort {Text("Set the payload listener port to 9021 in JB worker settings.")}
                         if model.useLocalWorker || model.useLocalTransferOracle {Text("Select remote save processing and remote transfer Oracle first. Stop the personal local helper before starting.")}
                     }
                     if model.busy {ProgressView()}
@@ -49,7 +50,7 @@ import GarlicCore
             Button("I consent — start worker"){if let startTarget{model.startVolunteer(confirmed:startTarget)};startTarget=nil}
             Button("Cancel",role:.cancel){startTarget=nil}
         }message:{
-            Text("Confirm this is your own jailbroken PS5, its worker configuration points to GarlicSaves, the personal helper is stopped, and you consent to processing other users' jobs using your console, network, storage and electricity. This sends the verified upstream ELF to port 9021. The worker may keep running after you close the app.")
+            Text("Confirm this is your own jailbroken PS5, its worker configuration points to GarlicSaves, the personal helper and any existing volunteer worker are stopped, and you consent to processing other users' jobs using your console, network, storage and electricity. This sends the verified upstream ELF to port 9021. The worker may keep running after you close the app.")
         }
         .confirmationDialog("Emergency stop volunteer worker?",isPresented:$askStop,titleVisibility:.visible) {
             Button("Send emergency stop",role:.destructive){if let stopTarget{model.stopVolunteer(confirmed:stopTarget)};stopTarget=nil}
