@@ -211,16 +211,19 @@ public struct PublicPublishingDraft:Sendable {
     public let version:AppBuildVersion
     public let notes:String
     public let updateREADME:Bool
-    public init?(version:String,build:String,notes:String,updateREADME:Bool) {
+    public let previewMultipleBuilds:Bool
+    public init?(version:String,build:String,notes:String,updateREADME:Bool,previewMultipleBuilds:Bool=false) {
         guard let n=Int(build),n>=108,n<=999999999,build==String(n),
               let parsed=AppBuildVersion(version:version,build:n),parsed.version==version,
               version.utf8.count<=29,notes.utf8.count<=4000,
               !notes.contains("<!--"),!notes.contains("-->") else{return nil}
-        self.version=parsed;self.notes=notes;self.updateREADME=updateREADME
+        guard !previewMultipleBuilds || n>=110 else{return nil}
+        self.version=parsed;self.notes=notes;self.updateREADME=updateREADME;self.previewMultipleBuilds=previewMultipleBuilds
     }
     public func inputs(type:PublicReleaseType,preview:Bool)->[String:String] {
         ["release_type":type.rawValue,"marketing_version":version.version,"build_number":String(version.build),
-         "release_notes":notes,"update_readme":String(updateREADME),"preview_only":String(preview)]
+         "release_notes":notes,"update_readme":String(updateREADME),"preview_only":String(preview),
+         "preview_multiple_builds":String(preview && previewMultipleBuilds && type == .stable)]
     }
 }
 

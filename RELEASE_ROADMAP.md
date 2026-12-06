@@ -161,3 +161,6 @@ The candidate introduces validated custom marketing/build inputs, optional notes
 ### Approved artifact retention
 
 Development push builds: retain at least the three newest successful IPA/ZIP pairs per branch; automatically prune older matching artifacts only after successful builds. Manual dispatches, previews, helper artifacts, public releases, and workflow records are excluded. Historical artifact links can expire or be pruned. Public publishing (not yet enabled): retain the full per-build changelog, but replace only the previous IPA/checksum assets within the same version tag after the new IPA, checksum and sideload sources have been uploaded and verified. Never delete assets from other version tags. Live cleanup and publication validation remain pending.
+
+
+Publishing preview supports an optional three-build simulation for an unused stable tag. Synthetic historical entries are explicitly identified; the real release, tag, README and assets are never written. Initial release headings use a plain hyphen; the parser also accepts older em-dash headings.

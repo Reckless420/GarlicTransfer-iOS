@@ -1153,3 +1153,4 @@
 "Enter a valid version and build number; notes must be under 4000 bytes." = "Enter a valid version and build number; notes must be under 4000 bytes.";
 "Preview public update" = "Preview public update";
 "Publishing is locked during candidate preview testing." = "Publishing is locked during candidate preview testing.";
+"Simulate multiple builds" = "Simulate multiple builds";

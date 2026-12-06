@@ -428,8 +428,9 @@ private enum UpdateTokenStore {
     @State private var publishBuild=String((AppBuild.installed?.build ?? 112)+1)
     @State private var releaseNotes=""
     @State private var updateREADME=true
+    @State private var previewMultipleBuilds=false
     private var publishingDraft:PublicPublishingDraft? {
-        PublicPublishingDraft(version:publishVersion,build:publishBuild,notes:releaseNotes,updateREADME:updateREADME)
+        PublicPublishingDraft(version:publishVersion,build:publishBuild,notes:releaseNotes,updateREADME:updateREADME,previewMultipleBuilds:previewMultipleBuilds && releaseType == .stable)
     }
     @State private var useLiveContainer=false
     @State private var handoffFile:URL?
@@ -584,6 +585,9 @@ private enum UpdateTokenStore {
                 Text("Release notes (optional)").garlicFont(.caption).foregroundStyle(.secondary)
                 TextEditor(text:$releaseNotes).frame(minHeight:80)
                 Toggle("Automatically update README changelog",isOn:$updateREADME).disabled(monitor.busy)
+                if releaseType == .stable {
+                    Toggle("Simulate multiple builds",isOn:$previewMultipleBuilds).disabled(monitor.busy)
+                }
                 if publishingDraft == nil {
                     Text("Enter a valid version and build number; notes must be under 4000 bytes.").garlicFont(.caption).foregroundStyle(.orange)
                 }

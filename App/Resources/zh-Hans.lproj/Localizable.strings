@@ -1153,3 +1153,4 @@
 "Enter a valid version and build number; notes must be under 4000 bytes." = "请输入有效的版本和构建号；说明必须少于 4000 字节。";
 "Preview public update" = "预览公开更新";
 "Publishing is locked during candidate preview testing." = "候选版本预览测试期间已锁定发布。";
+"Simulate multiple builds" = "模拟多个构建";

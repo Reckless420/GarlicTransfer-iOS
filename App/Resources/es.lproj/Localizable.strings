@@ -1153,3 +1153,4 @@
 "Enter a valid version and build number; notes must be under 4000 bytes." = "Introduce una versión y un número de compilación válidos; las notas deben tener menos de 4000 bytes.";
 "Preview public update" = "Previsualizar actualización pública";
 "Publishing is locked during candidate preview testing." = "La publicación está bloqueada durante las pruebas de vista previa.";
+"Simulate multiple builds" = "Simular varias compilaciones";

@@ -23,6 +23,10 @@ on:
         description: Update README Release History
         type: boolean
         default: true
+      preview_multiple_builds:
+        description: Simulate three builds in a read-only stable release preview
+        type: boolean
+        default: false
       preview_only:
         description: Read-only publishing preview (no build or publication)
         type: boolean
@@ -68,6 +72,7 @@ jobs:
           PUBLISH_BUILD: ${{ inputs.build_number }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
           UPDATE_README: ${{ inputs.update_readme }}
+          PREVIEW_MULTIPLE_BUILDS: ${{ inputs.preview_multiple_builds }}
         run: python3 Scripts/PublishingPreview.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
