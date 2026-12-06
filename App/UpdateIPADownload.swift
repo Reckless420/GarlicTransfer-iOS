@@ -89,11 +89,11 @@ enum UpdateIPADownload {
         let children=try fm.contentsOfDirectory(at:versionFolder,includingPropertiesForKeys:nil,options:[.skipsHiddenFiles])
         let hasBuildFolders=children.contains{$0.lastPathComponent.hasPrefix("Build ") || $0.lastPathComponent.hasPrefix("Previous build")}
         if fm.fileExists(atPath:direct.path) {
-            let info=try direct.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+            let info=try direct.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
             guard info.isRegularFile==true,info.isSymbolicLink != true else{throw WorkerError.invalid("Existing update is not a regular IPA file.")}
             let markerInfo=try? marker.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
             let oldBuild:Int? = (markerInfo?.isRegularFile==true && markerInfo?.isSymbolicLink != true && (markerInfo?.fileSize ?? 100)>0 && (markerInfo?.fileSize ?? 100)<32) ? (try? String(contentsOf:marker,encoding:.utf8)).flatMap{Int($0)} : nil
-            if oldBuild==build.version.build,let existing=try? Data(contentsOf:direct,options:.mappedIfSafe),existing==ipa {return direct}
+            if oldBuild==build.version.build,info.fileSize==ipa.count,let existing=try? Data(contentsOf:direct,options:.mappedIfSafe),existing==ipa {return direct}
             let previous=try reserveFolder(oldBuild.flatMap{$0>0 ? "Build \($0)" : nil} ?? "Previous build")
             do {
                 try fm.moveItem(at:direct,to:previous.appendingPathComponent(filename))
@@ -106,7 +106,11 @@ enum UpdateIPADownload {
             // Write the marker first so a successfully saved plain IPA always
             // has its original build number available for a later migration.
             try Data(String(build.version.build).utf8).write(to:marker,options:[.atomic,.completeFileProtection])
-            try ipa.write(to:direct,options:[.completeFileProtection,.withoutOverwriting])
+            let staged=versionFolder.appendingPathComponent(".download-"+UUID().uuidString)
+            defer{try? fm.removeItem(at:staged)}
+            try ipa.write(to:staged,options:[.atomic,.completeFileProtection])
+            try Task.checkCancellation()
+            try fm.moveItem(at:staged,to:direct)
             return direct
         }
         let directory=try reserveFolder("Build \(build.version.build)")
