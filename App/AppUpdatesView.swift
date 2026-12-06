@@ -134,6 +134,17 @@ private enum UpdateTokenStore {
         await task.value
     }
     @Published private(set) var tokenMessage=""
+    private var tokenConfirmationTask:Task<Void,Never>?
+    private func showTokenSavedConfirmation() {
+        tokenConfirmationTask?.cancel()
+        tokenMessage="GitHub token saved."
+        tokenConfirmationTask=Task { [weak self] in
+            do {try await Task.sleep(for:.seconds(3))} catch {return}
+            guard let self,!Task.isCancelled,self.tokenMessage=="GitHub token saved." else{return}
+            self.tokenMessage=""
+            self.tokenConfirmationTask=nil
+        }
+    }
     @Published private(set) var canPublish=false
     @Published private(set) var publishing=false
     @Published private(set) var publishMessage=""
@@ -217,12 +228,13 @@ private enum UpdateTokenStore {
     }
     func saveToken(_ input:String)->Bool {
         guard !busy,developerUpdatesEnabled else{return false}
+        tokenConfirmationTask?.cancel();tokenConfirmationTask=nil
         let value=input.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !value.isEmpty,value.utf8.count<=512,value.utf8.allSatisfy({(33...126).contains($0)}) else{tokenMessage="Enter a valid GitHub token.";return false}
         do {
             try UpdateTokenStore.save(value)
             resetReadAccess()
-            hasLegacyToken=true;tokenMessage="GitHub token saved."
+            hasLegacyToken=true;showTokenSavedConfirmation()
             try? UpdateTokenStore.remove(publishing:true)
             publishMessage=""
             prefersActions=true
@@ -547,8 +559,8 @@ private enum UpdateTokenStore {
                 } else {
                     Text("An authorized GitHub token is required to unlock developer tools.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
-                if monitor.hasLegacyToken {
-                    Label(LocalizedStringKey(monitor.developerAccessGranted ? "GitHub access verified" : "GitHub token saved"),systemImage:monitor.developerAccessGranted ? "checkmark.circle.fill" : "lock").foregroundStyle(monitor.developerAccessGranted ? Color.green : Color.secondary)
+                if monitor.developerAccessGranted {
+                    Label("GitHub access verified",systemImage:"checkmark.circle.fill").foregroundStyle(Color.green)
                 }
                 SecureField(monitor.hasLegacyToken ? "Replace GitHub token" : "GitHub token",text:$tokenInput)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(monitor.busy)
