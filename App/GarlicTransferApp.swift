@@ -1444,6 +1444,7 @@ struct Item: Codable, Identifiable {
         }
         // Staging never contains the sole copy of a queued save or accepted job.
         try? FileManager.default.removeItem(at:saveIOStagingRoot)
+        try? FileManager.default.removeItem(at:directory.appendingPathComponent("UploadStaging",isDirectory:true))
         restoreDownloadedFiles()
         let defaults=UserDefaults.standard
         if let cached=defaults.string(forKey:"lastPS5HostID"),ConsoleInfo.isTransferSource(hostID:cached) {
