@@ -268,11 +268,11 @@ public enum SaveOwner {
             let name=String(last)
             if parts.first=="__MACOSX" || name==".DS_Store" {continue}
             guard name.utf8.count<=255,!name.utf8.contains(where:{$0<32 || $0==127}),
-                  entry.size>=0x808,entry.size<=limit,result.count<512 else {
+                  entry.size>=ps5EncryptedImageHeaderSize,entry.size<=limit,result.count<512 else {
                 throw WorkerError.invalid("Encrypted ZIP contains an unsupported file or an image over \(limit / (1024 * 1024)) MiB: "+name)
             }
             let bytes=try entryBytes(b,entry,offset:offset,limit:limit)
-            guard hasEncryptedImageMarker(bytes) else{
+            guard isPS5EncryptedImageHeader(bytes) else{
                 throw WorkerError.invalid("Not an encrypted PS5 save image: "+name+". Decrypted saves belong under Encrypt.")
             }
             guard names.insert(name.lowercased()).inserted else{throw WorkerError.invalid("ZIP has duplicate save image names: "+name)}
@@ -314,11 +314,14 @@ public enum SaveOwner {
         }
         return bytes
     }
-    private static func hasEncryptedImageMarker(_ bytes:Data)->Bool {
-        bytes.count>=0x808 && bytes.dropFirst(0x800).prefix(8).elementsEqual("pfsSKKey".utf8)
+    public static let ps5EncryptedImageHeaderSize=0x860
+    public static func isPS5EncryptedImageHeader(_ bytes:Data)->Bool {
+        // Upstream treats 0x01 as PS4 and reads the full 96-byte embedded key for PS5.
+        bytes.count>=ps5EncryptedImageHeaderSize && bytes.first != 1 &&
+            bytes.dropFirst(0x800).prefix(8).elementsEqual("pfsSKKey".utf8)
     }
     private static func validateProcessedImage(_ bytes:Data)throws {
-        guard bytes.first==2,hasEncryptedImageMarker(bytes) else {
+        guard isPS5EncryptedImageHeader(bytes) else {
             throw WorkerError.invalid("Invalid returned PS5 image.")
         }
     }
@@ -583,7 +586,7 @@ extension SaveOwner {
         let zip=source.pathExtension.lowercased()=="zip" || header==Data([80,75,3,4])
         if !zip {
             guard operation != .encrypt,size<=limit else{throw WorkerError.invalid("Save exceeds the selected worker input limit or is not a decrypted ZIP.")}
-            guard try hasEncryptedImageMarker(DiskSaveIO.prefix(source,count:0x808)) else {
+            guard try isPS5EncryptedImageHeader(DiskSaveIO.prefix(source,count:ps5EncryptedImageHeaderSize)) else {
                 throw WorkerError.invalid("Expected a raw encrypted PS5 save image.")
             }
             return [(source.lastPathComponent,source)]
@@ -608,9 +611,9 @@ extension SaveOwner {
                 let name=String(last)
                 if parts.first=="__MACOSX" || name==".DS_Store" {continue}
                 let url=extracted.appendingPathComponent(entry.name)
-                let header=try DiskSaveIO.prefix(url,count:0x808)
-                guard entry.size>=0x808,entry.size<=limit,result.count<512,
-                      hasEncryptedImageMarker(header),
+                let header=try DiskSaveIO.prefix(url,count:ps5EncryptedImageHeaderSize)
+                guard entry.size>=ps5EncryptedImageHeaderSize,entry.size<=limit,result.count<512,
+                      isPS5EncryptedImageHeader(header),
                       names.insert(name.lowercased()).inserted else{throw WorkerError.invalid("Invalid, duplicate or oversized encrypted save: "+name)}
                 result.append((name,url))
             }
@@ -665,7 +668,7 @@ extension SaveOwner {
               entry.size>0,entry.size<=limit else{throw WorkerError.invalid("Expected exactly one encrypted image within the supported size limit.")}
         try extractArchive(at:source,to:directory)
         let image=directory.appendingPathComponent(entry.name)
-        try validateProcessedImage(DiskSaveIO.prefix(image,count:0x808))
+        try validateProcessedImage(DiskSaveIO.prefix(image,count:ps5EncryptedImageHeaderSize))
         return (entry.name,image)
     }
     /// Verify a worker result before it becomes a completed queue item.

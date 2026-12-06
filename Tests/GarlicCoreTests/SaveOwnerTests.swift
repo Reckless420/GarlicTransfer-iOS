@@ -92,6 +92,12 @@ final class SaveOwnerTests:XCTestCase {
         bytes[0]=2
         bytes.replaceSubrange(0x800..<0x808,with:"pfsSKKey".utf8)
         XCTAssertEqual(try SaveOwner.encryptedRestoreImage(zip([("save.bin",bytes)]),limit:8192).bytes,bytes)
+        bytes[0]=0
+        XCTAssertEqual(try SaveOwner.encryptedRestoreImage(zip([("save.bin",bytes)]),limit:8192).bytes,bytes)
+        bytes[0]=1
+        XCTAssertThrowsError(try SaveOwner.encryptedRestoreImage(zip([("save.bin",bytes)]),limit:8192))
+        bytes[0]=2
+        XCTAssertThrowsError(try SaveOwner.encryptedRestoreImage(zip([("save.bin",Data(bytes.prefix(0x808)))]),limit:8192))
         bytes[0x807]=0
         let invalid=zip([("save.bin",bytes)])
         XCTAssertThrowsError(try SaveOwner.encryptedRestoreImage(invalid,limit:8192))
@@ -138,7 +144,7 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertNoThrow(try validate(archive))
         archive[30+"save.bin".utf8.count+100] ^= 1
         XCTAssertThrowsError(try validate(archive))
-        image[0]=0
+        image[0]=1
         XCTAssertThrowsError(try validate(zip([("save.bin",image)])))
         XCTAssertThrowsError(try validate(zip([("save.bin",Data([2]))])))
     }

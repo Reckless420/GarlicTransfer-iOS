@@ -1729,10 +1729,9 @@ struct Item: Codable, Identifiable {
                     } else {prepared=("workspace.zip",staged)}
                 } else if let original {
                     let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-                    let header=try DiskSaveIO.prefix(url,count:0x808)
+                    let header=try DiskSaveIO.prefix(url,count:SaveOwner.ps5EncryptedImageHeaderSize)
                     guard size>4096,size<=inputLimit,UInt64(size)==original.size,
-                          BatchDecryptPolicy.safeName(original.name),header.count==0x808,
-                          header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{throw WorkerError.invalid("Invalid or oversized original PS5 image.")}
+                          BatchDecryptPolicy.safeName(original.name),SaveOwner.isPS5EncryptedImageHeader(header) else{throw WorkerError.invalid("Invalid or oversized original PS5 image.")}
                     prepared=(original.name,url)
                 } else {
                     let work=Task.detached(priority:.utility){try SaveOwner.extractEncryptedResult(at:url,to:staging,limit:inputLimit)}
@@ -1914,8 +1913,7 @@ struct Item: Codable, Identifiable {
                   AccountID.valid(entry.account) else{return nil}
             let url=directory.appendingPathComponent(entry.localPath)
             guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
-                  let header=try? DiskSaveIO.prefix(url,count:0x808),header.count==0x808,
-                  header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{return nil}
+                  let header=try? DiskSaveIO.prefix(url,count:SaveOwner.ps5EncryptedImageHeaderSize),SaveOwner.isPS5EncryptedImageHeader(header) else{return nil}
             return .init(id:entry.id,group:entry.account.lowercased(),name:url.lastPathComponent,size:size)
         }
     }
@@ -2122,9 +2120,9 @@ struct Item: Codable, Identifiable {
                 try Task.checkCancellation()
                 let file=extracted.appendingPathComponent(entry.name)
                 let values=try file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
-                let header=try DiskSaveIO.prefix(file,count:0x808)
+                let header=try DiskSaveIO.prefix(file,count:SaveOwner.ps5EncryptedImageHeaderSize)
                 guard values.isRegularFile==true,values.isSymbolicLink != true,values.fileSize==entry.size,
-                      header.count==0x808,header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{throw WorkerError.invalid("Invalid returned PS5 image. Accepted job retained.")}
+                      SaveOwner.isPS5EncryptedImageHeader(header) else{throw WorkerError.invalid("Invalid returned PS5 image. Accepted job retained.")}
                 try DiskSaveIO.storedZIP([(name:entry.name,url:file)],to:folder.appendingPathComponent(entry.id.uuidString+".zip"),limit:WorkerClient.maxRemoteInput)
             }
         }

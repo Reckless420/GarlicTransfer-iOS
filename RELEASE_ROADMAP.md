@@ -44,6 +44,8 @@ Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full rele
 
 - **Independent review, crash recovery** Single and batch results now become immutable generations before the atomic queue checkpoint adopts them. Startup removes abandoned generations only after reading the checkpoint. The interrupted-batch and checkpoint-write failure regression passed on Linux. Physical interruption testing remains open.
 
+- **Independent review, upstream image format** GarlicTransfer source at `65fe5f8` classifies byte 1 as PS4. The PS5 mount path requires the complete 96-byte key at offset `0x800`. General PS5 validation now matches those rules. The experimental CoW path retains its version-2 geometry check. Twenty-four targeted tests passed. Physical save validation remains open.
+
 - **GT-009** Validated single local and hosted results before commit using the existing disk ZIP and workspace readers. Thirteen `SaveOwnerTests` passed on Linux, including corrupt CRC, invalid images, incomplete workspaces and unlinked users. App syntax parsed. Native build, worker compatibility and hardware verification are pending.
 
 - **GT-010** Passed the processed account into the destination catalogue check and made it mandatory for processed restores. Ten `PSNAccountsTests` passed, including mismatched, missing and byte-order cases. Both changed App files parsed. Multi-console and multi-user restores still require hardware verification.

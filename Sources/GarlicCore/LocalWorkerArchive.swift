@@ -86,7 +86,7 @@ public enum LocalWorkerArchive {
             }
             return try SaveOwner.storedZIP(entries,limit:limit)
         }
-        guard data.count>=0x808,data[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{throw WorkerError.invalid("Expected a raw encrypted PS5 save image.")}
+        guard SaveOwner.isPS5EncryptedImageHeader(data) else{throw WorkerError.invalid("Expected a raw encrypted PS5 save image.")}
         return try SaveOwner.storedZIP([.init(name:file.lastPathComponent,bytes:data)],limit:limit+1024)
     }
 }
