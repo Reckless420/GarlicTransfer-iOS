@@ -59,6 +59,7 @@ public struct WorkerSubmissionRateLimit:LocalizedError,Sendable {
     public init(header:String?,now:Date=Date()) {
         retryAfter=RetryPolicy.delay(attempt:0,retryAfter:header ?? "60",now:now)
     }
+    init(retryAfter:TimeInterval) {self.retryAfter=retryAfter}
     public var errorDescription:String? {
         "GarlicSaves job rate limit reached. Wait before resuming. Accepted jobs are preserved."
     }

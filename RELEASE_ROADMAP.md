@@ -88,3 +88,17 @@ Follow-up native CI [47675860958](https://github.com/jxz4y/GarlicTransfer-iOS/ac
 5. Check resident memory and remaining disk space during 80 MiB image and 128 MiB result processing, plus the largest supported multi-image transfer. Exercise disk-full cleanup and the experimental helper separately.
 
 S1 key ownership and verification enforcement, S3 authenticated helper protocol, P5 Ethernet support, and the remaining rights and maintainer approvals in the public checklist remain open.
+
+## GarlicSaves API contract follow-up
+
+Verified against the supplied official GarlicSaves API documentation snapshot.
+
+| Finding | Disposition and regression evidence |
+| --- | --- |
+| Device authorization | Handle 202 and 429 as polling responses, and 400, 403, 404 and 410 as terminal. Use the supplied interval with a three-second minimum, the original code expiry, and a cancellable hard deadline per poll. Request one code per explicit action, with a local 20-per-hour cap per origin during the app process. Persist server request cooldowns, and let the service enforce its per-IP limit. Tests cover statuses, expiry, cancellation and rate limits. |
+| Revoked credential recovery | Settings can start fresh authorization. Keep the old credential and all queue data until the same account is proven. For a different installation, verify access to every known exact job with its job token before saving replacement credentials. An unidentified job prevents changing installations. Manual credentials without a recorded identity require resolving bound work first. Tests exercise identity and installation rejection. |
+| Recent jobs | The contract guarantees an account-scoped recent list of 50 jobs, but gives no response schema, client correlation ID, or exact request-to-job matching rule. Keep dashboard investigation and the existing locally persisted unconfirmed state. No automatic matching or repeat submission. A mocked malformed PPR creation response verifies one POST only. |
+| Chunk retry | The contract describes indexed chunks but provides no guarantee that replaying identical bytes is idempotent, including after a lost reply. Retain 10 MiB chunks and one request per chunk, finalization and creation. Interrupted staging does not create a job. A mocked transport interruption checks one chunk attempt and no subsequent request. |
+| Submission rate limits | Save and PPR share the origin's persisted cooldown after an explicit 429 from job creation. A 429 can safely defer the request. Cooldown scope on the server is unspecified, so the client avoids either route during that cooldown while accepted-job polling continues. Tests verify PPR-to-save coordination. |
+| Bounded JSON | Cap authorization, creation, upload acknowledgements, account and PPR results at 64 KiB, and job status/log envelopes at 1 MiB. Cancel before retaining oversized response bytes, including chunked delivery with no length header. Preserve the separate ZIP result cap. |
+| Polling and statistics | Back off unchanged queued saves from 2 to 10 seconds, reset when queue state changes, and keep the existing 1-second PPR polling. Respect GET cooldowns. Save/PPR submissions per minute reflect arrival rate, while `stats.spm` reflects throughput. The contract supplies no category-specific backlog or capacity guarantees for tuning; keep the existing queue/worker congestion policy and public dashboard behavior. |

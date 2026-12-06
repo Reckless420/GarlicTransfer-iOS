@@ -33,6 +33,8 @@ public struct DeviceCode: Decodable, Sendable {
     public let verification_uri: URL
     public let expires_in: Int?
     public let interval: Int?
+    var receivedAt=Date()
+    private enum CodingKeys:String,CodingKey {case device_code,user_code,verification_uri,expires_in,interval}
 }
 public struct Credentials: Codable, Sendable {
     public let worker_key: String
@@ -160,7 +162,61 @@ public struct ConsoleInfo: Equatable, Sendable {
         return ConsoleInfo(name:name,hostID:id,firmware:fields["system-version"] ?? "unknown")
     }
 }
-private final class WorkerSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+private final class WorkerSessionDelegate: NSObject, URLSessionDownloadDelegate, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock=NSLock()
+    private var replies:[Int:WorkerJSONReply]=[:]
+
+    func receive(_ request:URLRequest,file:URL?,session:URLSession,limit:Int)async throws->(Data,HTTPURLResponse) {
+        let cancellation=WorkerRequestCancellation()
+        do {
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    let task:URLSessionDataTask
+                    if let file {task=session.uploadTask(with:request,fromFile:file)}
+                    else {task=session.dataTask(with:request)}
+                    lock.withLock {replies[task.taskIdentifier]=WorkerJSONReply(limit:limit,completion:continuation)}
+                    cancellation.start(task)
+                }
+            } onCancel: {cancellation.cancel()}
+        } catch {
+            try Task.checkCancellation()
+            throw error
+        }
+    }
+
+    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping @Sendable(URLSession.ResponseDisposition)->Void) {
+        let allowed=lock.withLock {
+            guard let reply=replies[dataTask.taskIdentifier],let http=response as? HTTPURLResponse else{return false}
+            reply.response=http
+            if !WorkerJSONReply.fits(received:0,incoming:0,expected:http.expectedContentLength,limit:reply.limit) {
+                reply.failure=WorkerError.invalid("GarlicSaves JSON response exceeds the size limit.")
+                return false
+            }
+            return true
+        }
+        completionHandler(allowed ? .allow : .cancel)
+    }
+
+    func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data) {
+        let allowed=lock.withLock {
+            guard let reply=replies[dataTask.taskIdentifier],reply.failure==nil else{return false}
+            guard WorkerJSONReply.fits(received:reply.bytes.count,incoming:data.count,expected:-1,limit:reply.limit) else {
+                reply.failure=WorkerError.invalid("GarlicSaves JSON response exceeds the size limit.")
+                return false
+            }
+            reply.bytes.append(data)
+            return true
+        }
+        if !allowed {dataTask.cancel()}
+    }
+
+    func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?) {
+        guard let reply=lock.withLock({replies.removeValue(forKey:task.taskIdentifier)}) else{return}
+        if let error=reply.failure ?? error {reply.completion.resume(throwing:error)}
+        else if let http=reply.response {reply.completion.resume(returning:(reply.bytes,http))}
+        else {reply.completion.resume(throwing:WorkerError.invalid("Missing HTTP response"))}
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
     func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL) {}
     func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didWriteData bytesWritten:Int64,totalBytesWritten:Int64,totalBytesExpectedToWrite:Int64) {
@@ -169,6 +225,7 @@ private final class WorkerSessionDelegate: NSObject, URLSessionDownloadDelegate,
 }
 public final class WorkerClient: @unchecked Sendable {
     private let session: URLSession
+    private let delegate=WorkerSessionDelegate()
     private let cooldowns=WorkerRetryCooldowns()
     private let origin:URL
     private let localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?
@@ -176,16 +233,20 @@ public final class WorkerClient: @unchecked Sendable {
     public static let maxInput = 80 * 1024 * 1024
     // Bound archive processing to the existing validated ZIP parser ceiling.
     public static let maxRemoteInput = 128 * 1024 * 1024
+    static let jobStatusLimit=1024*1024
     public static let chunkSize = 10 * 1024 * 1024
     static func resultFitsLimit(written:Int64,expected:Int64)->Bool {
         written<=Int64(maxRemoteInput) && expected<=Int64(maxRemoteInput)
     }
-    public init(origin:URL=OnlineNetworkSettings.defaultOrigin,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil) {
+    public convenience init(origin:URL=OnlineNetworkSettings.defaultOrigin,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil) {
+        self.init(origin:origin,proxy:proxy,localDeriver:localDeriver,configuration:.ephemeral)
+    }
+    init(origin:URL,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil,configuration config:URLSessionConfiguration) {
         self.origin=origin;self.localDeriver=localDeriver
-        let config = URLSessionConfiguration.ephemeral; config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 1800; config.httpCookieStorage = nil; config.urlCache = nil
+        config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 1800; config.httpCookieStorage = nil; config.urlCache = nil
         config.urlCredentialStorage=nil
         OnlineNetworkSettings.apply(proxy,to:config)
-        session = URLSession(configuration: config, delegate: WorkerSessionDelegate(), delegateQueue: nil)
+        session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
     }
     deinit {session.invalidateAndCancel()}
     public func testConnection()async throws {
@@ -204,9 +265,8 @@ public final class WorkerClient: @unchecked Sendable {
     private func jsonPost(_ path: String, fields: [String:String]) throws -> URLRequest {
         var req = request(path, method: "POST"); req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.httpBody = try JSONSerialization.data(withJSONObject: fields); return req
     }
-    private func raw(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else { throw WorkerError.invalid("Missing HTTP response") }; return (data, http)
+    private func raw(_ req:URLRequest,limit:Int=65536,file:URL?=nil)async throws->(Data,HTTPURLResponse) {
+        try await delegate.receive(req,file:file,session:session,limit:limit)
     }
     private func check(_ data: Data, _ http: HTTPURLResponse, known:[String]=[]) throws {
         guard (200..<300).contains(http.statusCode) else {
@@ -237,25 +297,75 @@ public final class WorkerClient: @unchecked Sendable {
         return result
     }
     public func authorize() async throws -> DeviceCode {
-        let (data,http) = try await raw(jsonPost("api/v1/device/code", fields: ["name":"GarlicTransfer iOS"]))
-        try check(data,http); let code = try JSONDecoder().decode(DeviceCode.self, from: data)
-        guard OnlineNetworkSettings.sameOrigin(code.verification_uri,origin), code.verification_uri.user==nil,code.verification_uri.password==nil, !code.device_code.isEmpty, !code.user_code.isEmpty else { throw WorkerError.invalid("Invalid authorization link or code") }; return code
-    }
-    public func waitForAuthorization(_ code: DeviceCode) async throws -> Credentials {
-        let deadline = Date().addingTimeInterval(TimeInterval(max(1, min(600, code.expires_in ?? 600))))
-        let interval = TimeInterval(max(3, code.interval ?? 3)); var wait = interval
-        while Date().addingTimeInterval(wait) < deadline {
-            let eligible=Date().addingTimeInterval(wait)
-            let delay=try RetryPolicy.activeWait(until:eligible,deadline:deadline)
-            try await Task.sleep(for:.seconds(delay));try Task.checkCancellation()
-            let (data,http) = try await raw(jsonPost("api/v1/device/token", fields: ["device_code": code.device_code]))
-            if http.statusCode == 202 { wait = interval; continue }
-            if RetryPolicy.recoverable(http.statusCode) { wait = max(interval, RetryPolicy.delay(attempt: 2, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))); continue }
-            try check(data,http,known:[code.device_code,code.user_code]); let result = try JSONDecoder().decode(Credentials.self, from: data)
-            guard !result.worker_key.isEmpty, !result.installation_id.isEmpty else { throw WorkerError.invalid("Missing authorization credentials") }; return result
+        try Task.checkCancellation()
+        try await WorkerAPILimits.shared.reserveDeviceCode(origin:origin)
+        let requested=Date()
+        let (data,http)=try await raw(jsonPost("api/v1/device/code",fields:["name":"GarlicTransfer iOS"]))
+        if http.statusCode==429 {
+            await WorkerAPILimits.shared.throttleDeviceCode(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))
+            throw DeviceAuthorizationError.requestLimit
         }
-        throw WorkerError.expired
+        if http.statusCode != 200 && http.statusCode != 201 {
+            _=try WorkerAuthorizationPolicy.poll(status:http.statusCode,interval:3,retryAfter:nil)
+            throw DeviceAuthorizationError.unexpectedStatus(http.statusCode)
+        }
+        var code=try JSONDecoder().decode(DeviceCode.self,from:data)
+        code.receivedAt=requested
+        guard OnlineNetworkSettings.sameOrigin(code.verification_uri,origin),code.verification_uri.user==nil,
+              code.verification_uri.password==nil,!code.device_code.isEmpty,code.device_code.utf8.count<=4096,
+              !code.user_code.isEmpty,code.user_code.utf8.count<=512 else{throw WorkerError.invalid("Invalid authorization link or code")}
+        return code
     }
+
+    public func waitForAuthorization(_ code:DeviceCode)async throws->Credentials {
+        let deadline=code.receivedAt.addingTimeInterval(TimeInterval(min(600,code.expires_in ?? 600)))
+        let interval=TimeInterval(max(3,code.interval ?? 3))
+        var wait=interval
+        while true {
+            try Task.checkCancellation()
+            let next=try WorkerAuthorizationPolicy.nextPoll(now:Date(),wait:wait,deadline:deadline)
+            try await Task.sleep(for:.seconds(max(0,next.timeIntervalSinceNow)))
+            try Task.checkCancellation()
+            let remaining=deadline.timeIntervalSinceNow
+            guard remaining>0 else{throw DeviceAuthorizationError.expiredCode}
+            var request=try jsonPost("api/v1/device/token",fields:["device_code":code.device_code])
+            request.timeoutInterval=min(remaining,15)
+            let pollRequest=request
+            let (data,http)=try await withThrowingTaskGroup(of:(Data,HTTPURLResponse).self) {group in
+                group.addTask {try await self.raw(pollRequest)}
+                group.addTask {
+                    try await Task.sleep(for:.seconds(remaining))
+                    throw DeviceAuthorizationError.expiredCode
+                }
+                defer{group.cancelAll()}
+                guard let result=try await group.next() else{throw CancellationError()}
+                return result
+            }
+            guard Date()<deadline else{throw DeviceAuthorizationError.expiredCode}
+            switch try WorkerAuthorizationPolicy.poll(status:http.statusCode,interval:interval,retryAfter:http.value(forHTTPHeaderField:"Retry-After")) {
+            case .wait(let delay):wait=delay
+            case .authorized:
+                let credentials=try JSONDecoder().decode(Credentials.self,from:data)
+                guard !credentials.worker_key.isEmpty,credentials.worker_key.utf8.count<=4096,
+                      credentials.worker_key.utf8.allSatisfy({(33...126).contains($0)}),
+                      !credentials.installation_id.isEmpty,credentials.installation_id.utf8.count<=512 else {
+                    throw WorkerError.invalid("Missing or invalid authorization credentials")
+                }
+                try Task.checkCancellation()
+                return credentials
+            }
+        }
+    }
+
+    public func verifyAccess(to job:Job,key:String)async throws {
+        var request=try jobRequest(job,key:key)
+        request.timeoutInterval=15
+        let (data,http)=try await raw(request,limit:Self.jobStatusLimit)
+        try check(data,http,known:[key,job.job_token ?? ""])
+        let state=try JSONDecoder().decode(JobStatus.self,from:data)
+        guard ["queued","running","done","failed"].contains(state.status) else{throw WorkerError.invalid("Could not verify access to an accepted job.")}
+    }
+
     public static func multipart(operation: Operation, account: String, filename: String, input: Data, boundary: String) throws -> Data {
         guard !input.isEmpty, input.count <= maxInput else { throw WorkerError.invalid("Select one nonempty input up to 80 MiB. Use the chunked submission path for larger remote inputs.") }
         if operation != .decrypt && !AccountID.valid(account) { throw WorkerError.invalid("Enter exactly 16 hexadecimal Account ID characters.") }
@@ -267,6 +377,7 @@ public final class WorkerClient: @unchecked Sendable {
         add("--\(boundary)\r\nContent-Disposition: form-data; name=\"files\"; filename=\"\(safeName)\"\r\nContent-Type: application/octet-stream\r\n\r\n"); body.append(input); add("\r\n--\(boundary)--\r\n"); return body
     }
     public func submit(operation: Operation, account: String, file: URL, key: String) async throws -> Job {
+        try await WorkerAPILimits.shared.checkSubmission(origin:origin)
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0,size <= Self.maxRemoteInput else {throw WorkerError.invalid("Input exceeds the remote save size limit.")}
         guard operation == .decrypt || AccountID.valid(account) else {throw WorkerError.invalid("Enter exactly 16 hexadecimal Account ID characters.")}
@@ -282,7 +393,7 @@ public final class WorkerClient: @unchecked Sendable {
                 let uploadID=try await stageChunks(file:file,size:size,key:key)
                 req.httpBody=try Self.chunkedJobBody(operation:operation,account:account,uploadID:uploadID,boundary:boundary)
             } catch {
-                if Task.isCancelled {throw CancellationError()}
+                if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
                 throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
             }
         } else {
@@ -292,23 +403,21 @@ public final class WorkerClient: @unchecked Sendable {
                 try Self.writeMultipart(operation:operation,account:account,file:file,size:size,boundary:boundary,to:staged)
                 multipartFile=staged
             } catch {
-                if Task.isCancelled {throw CancellationError()}
+                if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
                 throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
             }
         }
         // Never automatically repeat a POST whose outcome is unknown.
         let data: Data, http: HTTPURLResponse
+        try await WorkerAPILimits.shared.checkSubmission(origin:origin)
+        if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
         do {
-            if let multipartFile {
-                let (response,rawResponse)=try await session.upload(for:req,fromFile:multipartFile)
-                guard let status=rawResponse as? HTTPURLResponse else{throw WorkerError.invalid("Missing HTTP response")}
-                data=response;http=status
-            } else {(data,http)=try await raw(req)}
+            (data,http)=try await raw(req,file:multipartFile)
         } catch {
             if Task.isCancelled { throw CancellationError() }
             throw WorkerError.submissionUnconfirmed("transport error \((error as NSError).code)")
         }
-        if http.statusCode == 429 {throw WorkerSubmissionRateLimit(header:http.value(forHTTPHeaderField:"Retry-After"))}
+        if http.statusCode == 429 {throw await WorkerAPILimits.shared.throttleSubmission(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))}
         if http.statusCode >= 500 || http.statusCode == 408 { throw WorkerError.submissionUnconfirmed("HTTP \(http.statusCode)") }
         try check(data,http,known:[key])
         return try Self.decodeCreatedJob(data,status:http.statusCode)
@@ -422,13 +531,13 @@ public final class WorkerClient: @unchecked Sendable {
         try await Task.sleep(for:.seconds(delay))
     }
 
-    private func retryGet(_ req: URLRequest, deadline: Date, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
+    private func retryGet(_ req: URLRequest, deadline: Date, limit:Int=WorkerClient.jobStatusLimit, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
         for attempt in 0...5 {
             try Task.checkCancellation(); guard Date() < deadline else { throw WorkerError.expired }
             try await waitForRetry(req,deadline:deadline)
             var retryAfter: String? = nil; var message = "Network connection lost"
             do {
-                let (data,http) = try await raw(req)
+                let (data,http) = try await raw(req,limit:limit)
                 if (200..<300).contains(http.statusCode) { return data }
                 if RetryPolicy.recoverable(http.statusCode) {
                     await onTransientHTTP(http.statusCode)
@@ -459,6 +568,7 @@ public final class WorkerClient: @unchecked Sendable {
     /// download never changes the persisted accepted job identifier.
     public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},report:@escaping @Sendable (String) async -> Void)async throws {
         let deadline=Date().addingTimeInterval(30*60)
+        var schedule=WorkerSavePoll()
         while Date()<deadline {
             let data=try await retryGet(jobRequest(job,key:key),deadline:deadline,onTransientHTTP:onTransientHTTP,report:report)
             let status=try JSONDecoder().decode(JobStatus.self,from:data)
@@ -511,7 +621,9 @@ public final class WorkerClient: @unchecked Sendable {
             }
             guard ["queued","running"].contains(status.status) else{throw WorkerError.invalid("Unexpected worker status: \(status.status)")}
             await report(status.progressLabel)
-            try await Task.sleep(for:.seconds(2))
+            let delay=schedule.delay(status:status)
+            guard Date().addingTimeInterval(delay)<deadline else{throw WorkerError.expired}
+            try await Task.sleep(for:.seconds(delay))
         }
         throw WorkerError.expired
     }
@@ -535,11 +647,17 @@ public final class WorkerClient: @unchecked Sendable {
         req.setValue("multipart/form-data; boundary=\(boundary)",forHTTPHeaderField:"Content-Type")
         req.httpBody=body
         let data:Data,http:HTTPURLResponse
+        try await WorkerAPILimits.shared.checkSubmission(origin:origin)
+        try Task.checkCancellation()
         await report("Submitting pairing derivation…")
+        try await WorkerAPILimits.shared.checkSubmission(origin:origin)
+        try Task.checkCancellation()
+        guard Date()<deadline else{throw WorkerError.expired}
         do { (data,http)=try await raw(req) } catch {
             if Task.isCancelled { throw CancellationError() }
             throw WorkerError.submissionUnconfirmed("pairing transport error \((error as NSError).code)")
         }
+        if http.statusCode==429 {throw await WorkerAPILimits.shared.throttleSubmission(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))}
         if http.statusCode>=500 || http.statusCode==408 { throw WorkerError.submissionUnconfirmed("pairing HTTP \(http.statusCode)") }
         try check(data,http,known:[key])
         let job=try Self.decodeCreatedJob(data,status:http.statusCode)
@@ -551,7 +669,7 @@ public final class WorkerClient: @unchecked Sendable {
             if state.status=="failed" { throw WorkerError.invalid("Pairing key derivation failed.") }
             if state.status=="done" {
                 await report("Pairing job complete. Receiving session keys…")
-                let output=try await retryGet(jobRequest(job,key:key,result:true),deadline:deadline,report:report)
+                let output=try await retryGet(jobRequest(job,key:key,result:true),deadline:deadline,limit:65536,report:report)
                 guard let dict=try JSONSerialization.jsonObject(with:output) as? [String:Any] else { throw WorkerError.invalid("Invalid pairing key response") }
                 func field(_ name:String,_ length:Int) throws -> Data {
                     guard let hex=dict[name] as? String,hex.utf8.count==length*2,

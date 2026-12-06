@@ -1603,16 +1603,28 @@ struct Item: Codable, Identifiable {
     }
     func authorize() {
         launch { [self] in
-            // A local queue has no hosted job tokens. Permit obtaining remote
-            // authorization for transfers without requiring its deletion.
-            let remoteBound=items.contains{item in
+            guard queueAvailable else{throw WorkerError.invalid("Open the existing queue before changing authorization.")}
+            let previous=credentials
+            let bound=items.filter{item in
                 item.phase != "done" && (item.job != nil || item.remoteBatchID != nil || item.remoteEncryptImage != nil || item.phase=="submitting" || item.phase=="known" || item.phase=="failed")
             }
-            guard !remoteBound && (useLocalWorker || !items.contains(where:{$0.phase != "done"})) else {throw WorkerError.invalid("Finish the existing queue before changing authorization.")}
-            status = "Requesting authorization"; authorization = try await api.authorize()
-            guard let authorization else { return }; status = "Approve the displayed code in Safari"
-            let c = try await api.waitForAuthorization(authorization); try Keychain.save(c,origin:workerOrigin)
-            invalidateAccountStatus();credentials=c;self.authorization=nil;status="Authorized"
+            defer{authorization=nil}
+            status="Requesting authorization"
+            let code=try await api.authorize()
+            authorization=code
+            status="Approve the displayed code in Safari"
+            let replacement=try await api.waitForAuthorization(code)
+            if try WorkerReauthorization.requiresJobVerification(previous:previous,replacement:replacement,hasBoundWork:!bound.isEmpty,hasUnidentifiedWork:bound.contains(where:{$0.job==nil})) {
+                var verified=Set<String>()
+                for item in bound {
+                    if let job=item.job,verified.insert(job.job_id).inserted {
+                        try await api.verifyAccess(to:job,key:replacement.worker_key)
+                    }
+                }
+            }
+            try Task.checkCancellation()
+            try Keychain.save(replacement,origin:workerOrigin)
+            invalidateAccountStatus();credentials=replacement;authorization=nil;status="Authorized"
             await refreshAccountStatus(force:true)
         }
     }
@@ -4108,17 +4120,13 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Group {
             Section("GarlicSaves") {
                 Label(LocalizedStringKey(model.credentials == nil ? "Not authorized" : (model.credentials?.installation_id.isEmpty == true ? "Server key configured" : "Authorized")),systemImage:model.credentials == nil ? "exclamationmark.circle" : "checkmark.shield")
-                if model.credentials == nil || model.credentials?.installation_id.isEmpty == true {
-                    Button("Authorize this installation") { model.authorize() }.disabled(model.busy)
-                }
+                Button(model.credentials==nil ? "Authorize this installation" : "Reauthorize GarlicSaves") {model.authorize()}.disabled(model.busy)
                 if let code = model.authorization {
                     Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code: \(code.user_code)")).textSelection(.enabled)
                     Link("Open approval page",destination:code.verification_uri)
                 }
-                if model.credentials == nil || model.authorization != nil {
-                    Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
-                    if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
-                }
+                Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                if model.authorization != nil && model.busy {Button("Pause",role:.cancel){model.cancel()}}
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
                 Button {showGarlicSavesStats=true} label:{
                     settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
