@@ -157,3 +157,7 @@ Screen recording follow-up: active resign batches displayed the internal phase â
 ## Public publishing preview
 
 The candidate introduces validated custom marketing/build inputs, optional notes and README history preference, a read-only Actions preview, and public updater support for build-specific IPA/checksum pairs under one semantic version tag. Live publishing is deliberately locked in the app pending preview validation and explicit approval; custom version/build dispatches fail closed outside preview. No public release or main merge is authorized. Preview uses the selected candidate source and current main README. Actual append-only release publication, source refresh and README writes remain a separate release gate.
+
+### Approved artifact retention
+
+Development push builds: retain at least the three newest successful IPA/ZIP pairs per branch; automatically prune older matching artifacts only after successful builds. Manual dispatches, previews, helper artifacts, public releases, and workflow records are excluded. Historical artifact links can expire or be pruned. Public publishing (not yet enabled): retain the full per-build changelog, but replace only the previous IPA/checksum assets within the same version tag after the new IPA, checksum and sideload sources have been uploaded and verified. Never delete assets from other version tags. Live cleanup and publication validation remain pending.
