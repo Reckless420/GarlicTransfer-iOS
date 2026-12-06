@@ -339,7 +339,8 @@ jobs:
             echo 'The ZIP remains available for older clients. New clients can hand the raw IPA to a signing app.'
           } >> "$GITHUB_STEP_SUMMARY"
   publishing-rehearsal:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/public-candidate' && inputs.prepare_public_build && !inputs.preview_only
+    # The optional native-helper dependency can be skipped; require an actual successful package instead.
+    if: ${{ always() && !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/public-candidate' && inputs.prepare_public_build && !inputs.preview_only }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
