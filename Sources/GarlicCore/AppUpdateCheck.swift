@@ -46,6 +46,11 @@ public struct AvailableAppBuild:Sendable {
     public var isActionsArtifact:Bool = false
     public var rawIPAArtifactID:Int64? = nil
     public var supportsDirectSigner:Bool {!isActionsArtifact || rawIPAArtifactID != nil}
+    /// Actions build numbers increase independently of marketing version.
+    /// Public releases retain semantic version ordering.
+    public func isNewer(than installed:AppBuildVersion)->Bool {
+        isActionsArtifact ? version.build > installed.build : version > installed
+    }
     public var page:URL {
         if isActionsArtifact {return URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\(runID)")!}
         return URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/tag/\(tag)")!
@@ -56,9 +61,12 @@ public enum InstalledReleaseStatus:Equatable,Sendable {
     case unknown, newerUnpublished, outdated, prerelease, devBuild, current
     public static func resolve(installed:AppBuildVersion?,latest:AvailableAppBuild?)->Self {
         guard let installed,let latest else{return .unknown}
-        if installed<latest.version {return .outdated}
+        if latest.isNewer(than:installed) {return .outdated}
+        if latest.isActionsArtifact {
+            if latest.version.build < installed.build {return .newerUnpublished}
+            return latest.version == installed ? .devBuild : .unknown
+        }
         if latest.version<installed {return .newerUnpublished}
-        if latest.isActionsArtifact {return .devBuild}
         return latest.isPrerelease ? .prerelease : .current
     }
 }

@@ -1141,3 +1141,6 @@
 "The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "The server confirmed that the encryption batch failed. Retry individually to requeue these saves.";
 "Locating PS5…" = "Locating PS5…";
 "Waiting for PS5 to continue…" = "Waiting for PS5 to continue…";
+"Experimental original CoW reuse" = "Experimental original CoW reuse";
+"For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups.";
+"Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper.";

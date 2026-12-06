@@ -1141,3 +1141,6 @@
 "The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "服务器确认批量加密失败。请逐个重试以将这些存档重新加入队列。";
 "Locating PS5…" = "正在查找 PS5…";
 "Waiting for PS5 to continue…" = "正在等待 PS5 继续…";
+"Experimental original CoW reuse" = "实验性原始 CoW 重用";
+"For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "仅用于本地加密测试。需要关联的原始存档和对应的工作区。现有游戏文件可在可用容量内增大或缩小。不支持添加或删除文件或修改系统文件。请保留备份。";
+"Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "当前本地辅助程序不支持可变大小的 CoW 重用。请停止旧辅助程序并启动新的实验性辅助程序。";

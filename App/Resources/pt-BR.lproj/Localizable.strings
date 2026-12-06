@@ -1141,3 +1141,6 @@
 "The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "O servidor confirmou que a criptografia em lote falhou. Tente novamente um por um para recolocar estes saves na fila.";
 "Locating PS5…" = "Localizando o PS5…";
 "Waiting for PS5 to continue…" = "Aguardando o PS5 continuar…";
+"Experimental original CoW reuse" = "Reutilização experimental de CoW original";
+"For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "Apenas para testes de criptografia local. Requer o original vinculado e o workspace correspondente. Arquivos de jogo existentes podem aumentar ou diminuir dentro do espaço disponível. Não é possível adicionar ou remover arquivos nem alterar arquivos do sistema. Mantenha backups.";
+"Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "O helper local não oferece suporte à reutilização CoW com tamanho variável. Pare o helper antigo e inicie o novo helper experimental.";

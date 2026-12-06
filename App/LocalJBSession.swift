@@ -58,7 +58,7 @@ final class LocalJBSession:@unchecked Sendable {
         let manifest=try JSONDecoder().decode(ExperimentalManifest.self,from:Data(contentsOf:manifestURL))
         let bytes=try Data(contentsOf:url)
         let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
-        guard manifest.version=="v1.7.5-local-ios2",bytes.count==manifest.bytes,(4096...2*1024*1024).contains(bytes.count),bytes.starts(with:[0x7f,0x45,0x4c,0x46]),hash==manifest.sha256 else{throw WorkerError.invalid("Experimental helper integrity check failed.")}
+        guard manifest.version=="v1.7.5-local-ios3",bytes.count==manifest.bytes,(4096...2*1024*1024).contains(bytes.count),bytes.starts(with:[0x7f,0x45,0x4c,0x46]),hash==manifest.sha256 else{throw WorkerError.invalid("Experimental helper integrity check failed.")}
         return bytes
     }
     private static func reportedFirmware(_ hello:[String:Any])->String? {
@@ -307,8 +307,11 @@ final class LocalJBSession:@unchecked Sendable {
             let deadline=Date().addingTimeInterval(3600)
             let (fd,hello)=try openWorker(deadline:deadline)
             defer{Darwin.close(fd)}
-            if originalInput != nil,!(hello["capabilities"] as? [String] ?? []).contains("original_cow_reuse"){
-                throw WorkerError.invalid("Running local helper lacks original CoW reuse. Stop the old helper and start the new experimental helper.")
+            if originalInput != nil {
+                let capabilities=Set(hello["capabilities"] as? [String] ?? [])
+                guard capabilities.contains("original_cow_reuse"),capabilities.contains("original_cow_resize") else {
+                    throw WorkerError.invalid("Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper.")
+                }
             }
             if targetTitle != nil,!(hello["capabilities"] as? [String] ?? []).contains("target_title_id"){throw WorkerError.invalid("The local helper does not support target title IDs.")}
             let id=UUID().uuidString.lowercased()

@@ -2294,7 +2294,7 @@ struct Item: Codable, QueueSubmissionEntry {
                         throw WorkerError.invalid("Original CoW reuse requires Encrypt queued from a completed decrypt with its original encrypted input retained.")
                     }
                     reuseOriginal=directory.appendingPathComponent(source.localPath)
-                    recordLog("Local worker","Experimental original CoW reuse selected. Original image retained; only same-size game-file edits are supported.")
+                    recordLog("Local worker","Experimental original CoW reuse selected. Original image retained; existing game files may grow or shrink within available capacity.")
                 }
                 let staging=try makeSaveIOStaging()
                 defer{try? FileManager.default.removeItem(at:staging)}

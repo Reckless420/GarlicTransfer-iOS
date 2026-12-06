@@ -277,7 +277,7 @@ private enum UpdateTokenStore {
     }
     var updateAvailable:Bool {
         guard let latest,let installed=AppBuild.installed else{return false}
-        return installed<latest.version
+        return latest.isNewer(than:installed)
     }
     func checkOnStartup() {
         guard !startupAttempted else{return}
