@@ -45,8 +45,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 357.
-- [x] Candidate 0.4.23 build 357 compiles with Xcode 26.3.
+- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 361.
+- [x] Candidate 0.4.23 build 361 compiles with Xcode 26.3.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -129,3 +129,5 @@ Live verification remains open. On the exact IPA, revoke a key with outstanding 
 | Upload warnings repeated on the screen and at confirmation | Show the skip and backup warning in transfer confirmation. Original restores additionally retain the unchanged-save warning. The existing catalogue warning and destination/account guards still apply. Update the affected strings in all five locales. |
 
 Exact-IPA follow-up remains open. Use disposable saves to verify a resign batch appears as one expandable row before and after completion. Watch decrypt, encrypt and resign progress in Activity, then pause and resume with Privacy Mode enabled. Test eligible encryption with developer access off, incompatible saves falling back individually, and the original and processed transfer confirmations without submitting a restore to the wrong account. Existing live revocation, checkpoint-recovery, in-game verification and approval gates still apply.
+
+[Native iOS CI run 47684510238](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47684510238) passed on `7565aaa`. All 193 macOS and 190 Linux Swift core tests passed, including four new regressions. All seven IPA distribution tests and localization parity passed. Xcode 26.3 built the app, and CI validated [0.4.23 build 361](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47684510238/artifacts/16003140060) for `dev.garlictransfer.ios`. The IPA SHA-256 is `3b8650efe5472c5717bf8dcb6d3d8125266983d59735b01a2fb7bdb1e0bc29ad`. The release job was skipped.
