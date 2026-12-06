@@ -1148,7 +1148,7 @@
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "Le helper local ne prend pas en charge la réutilisation CoW avec changement de taille. Arrêtez l’ancien helper et démarrez le nouveau helper expérimental.";
 "Requesting publishing preview…" = "Demande d’aperçu de publication…";
 "Preview requested. Open GitHub Actions for the proposed release and README changes." = "Aperçu demandé. Ouvrez GitHub Actions pour voir la version et les modifications du README.";
-"Release notes (optional)" = "Notes de version (facultatif)";
+"Release notes" = "Notes de version";
 "Automatically update README changelog" = "Mettre à jour automatiquement le journal du README";
 "Enter a valid version and build number; notes must be under 4000 bytes." = "Saisissez une version et un numéro de build valides ; les notes doivent faire moins de 4000 octets.";
 "Preview public update" = "Prévisualiser la mise à jour publique";

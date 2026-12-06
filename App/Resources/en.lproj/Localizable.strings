@@ -1148,7 +1148,7 @@
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper.";
 "Requesting publishing preview…" = "Requesting publishing preview…";
 "Preview requested. Open GitHub Actions for the proposed release and README changes." = "Preview requested. Open GitHub Actions for the proposed release and README changes.";
-"Release notes (optional)" = "Release notes (optional)";
+"Release notes" = "Release notes";
 "Automatically update README changelog" = "Automatically update README changelog";
 "Enter a valid version and build number; notes must be under 4000 bytes." = "Enter a valid version and build number; notes must be under 4000 bytes.";
 "Preview public update" = "Preview public update";

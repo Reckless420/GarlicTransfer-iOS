@@ -640,7 +640,7 @@ private enum UpdateTokenStore {
                 }.disabled(monitor.busy)
                 TextField("Version",text:$publishVersion).keyboardType(.decimalPad).autocorrectionDisabled().disabled(monitor.busy)
                 TextField("Build number",text:$publishBuild).keyboardType(.numberPad).disabled(monitor.busy)
-                Text("Release notes (optional)").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("Release notes").garlicFont(.caption).foregroundStyle(.secondary)
                 Button {
                     if releaseNotes.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {generateNotes()}
                     else {confirmRegenerateNotes=true}
