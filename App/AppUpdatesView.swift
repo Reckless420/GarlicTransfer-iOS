@@ -437,7 +437,7 @@ private enum UpdateTokenStore {
     @State private var releaseType:PublicReleaseType = .stable
     @State private var confirmPublish=false
     @State private var publishVersion=AppBuild.installed?.version ?? "0.4.23"
-    @State private var publishBuild=String((AppBuild.installed?.build ?? 112)+1)
+    @State private var publishBuild=String(AppBuild.installed?.build ?? 112)
     @State private var releaseNotes=""
     @State private var updateREADME=true
     @State private var previewMultipleBuilds=false
