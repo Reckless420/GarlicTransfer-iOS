@@ -653,7 +653,7 @@ extension SaveOwner {
         let (entries,offset)=try handoffEntries(bytes)
         let metadata=entries.filter{!$0.directory && $0.name.split(separator:"/").suffix(2).map(String.init)==["sce_sys","param.sfo"]}
         guard metadata.count==1,let entry=metadata.first else{throw invalid()}
-        let sfo=try entryBytes(bytes,entry,offset:offset,limit:32768)
+        let sfo=try entryBytes(Array(bytes),entry,offset:offset,limit:32768)
         return try patchRegionSFO(sfo,target:"PPSA00000").1
     }
     public static func fromZIP(at url:URL)throws->String? {
