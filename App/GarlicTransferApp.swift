@@ -3176,7 +3176,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         tab = .saves
     }
     @State private var saveGameSearch=""
-    @AppStorage("downloadGameCovers") private var downloadGameCovers=true
+    @AppStorage("downloadGameCovers") private var downloadGameCovers=false
     @AppStorage("expandedSaveGameGroups") private var expandedSaveGameGroups=""
     private var expandedGameKeys:Set<String> {Set(expandedSaveGameGroups.split(separator:"|").map(String.init))}
     private func setExpandedGameKeys(_ keys:Set<String>) {expandedSaveGameGroups=keys.sorted().joined(separator:"|")}

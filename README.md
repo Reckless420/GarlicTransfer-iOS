@@ -173,7 +173,7 @@ The proposed upstream integration would place the iOS client alongside the deskt
 - Local JB Worker, ReRegion and LiveContainer remain experimental or require further testing.
 - Hardware testing of the latest build, signing-app installation and the public update flow remain necessary.
 - iOS background execution is subject to system limits.
-- Game cover thumbnails are enabled by default, with a Settings opt-out. Only cover URLs are bundled, not artwork files.
+- Game cover thumbnails are off by default and can be enabled in Appearance settings. Only cover URLs are bundled, not artwork files.
 - Local save deletion preserves separate copies in Files and does not delete PS5 saves or cancel hosted jobs.
 
 See [PRIVACY.md](PRIVACY.md) for data handling and [SECURITY.md](SECURITY.md) for vulnerability reporting. Please redact account identifiers, console metadata, IP addresses and credentials from issue reports.
