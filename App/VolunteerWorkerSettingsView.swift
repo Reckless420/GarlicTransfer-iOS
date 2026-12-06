@@ -1,0 +1,67 @@
+import SwiftUI
+import GarlicCore
+
+@MainActor struct VolunteerWorkerSettingsView:View {
+    @Environment(\.garlicScreenPalette) private var palette
+    @AppStorage("privacyMode") private var privacyMode=false
+    @ObservedObject var model:Model
+    @State private var startTarget:LocalJBConfiguration?
+    @State private var stopTarget:VolunteerWorkerReceipt?
+    @State private var clearTarget:VolunteerWorkerReceipt?
+    @State private var askStart=false
+    @State private var askStop=false
+    @State private var askClear=false
+    var body:some View {
+        List {
+            Group {
+                Section("Contribute as a Worker") {
+                    Text("Volunteer your own jailbroken PS5 to process GarlicSaves community jobs. This is separate from personal local processing.")
+                    LabeledContent("Official payload",value:VolunteerWorkerRelease.version)
+                    Link("Official worker source",destination:URL(string:"https://github.com/earthonion/garlic-worker")!)
+                    Link("GarlicSaves contribution guide",destination:URL(string:"https://garlicsaves.com/contribute")!)
+                    Text("The worker runs on the PS5, not this device. It can continue when this app is closed. It uses the console's existing worker configuration, or upstream defaults. No personal API key is sent.")
+                        .garlicFont(.caption).foregroundStyle(.secondary)
+                }
+                Section("Worker controls") {
+                    LabeledContent("Selected console",value:privacyMode ? model.localized("Hidden in Privacy mode") : (model.volunteerReceipt?.ip ?? model.localConfig?.ip ?? model.localized("Not configured")))
+                    if model.volunteerMayBeRunning {
+                        Label("Volunteer session pending shutdown confirmation",systemImage:"exclamationmark.circle").foregroundStyle(.orange)
+                        Button("Check worker port"){model.checkVolunteer()}.disabled(!model.canInspectLocalWorker)
+                        Button("Emergency stop worker",role:.destructive){stopTarget=model.volunteerReceipt;askStop=true}.disabled(!model.canStopVolunteer)
+                        Button("Confirm worker stopped"){clearTarget=model.volunteerReceipt;askClear=true}.disabled(!model.canInspectLocalWorker)
+                        Text("Personal local operations and transfers to this PS5 are blocked until you confirm the worker has stopped. A reachable port does not verify server connection, worker identity, or active jobs.")
+                            .garlicFont(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Button("Start volunteer worker"){startTarget=model.localConfig;askStart=startTarget != nil}.disabled(!model.canStartVolunteer)
+                        if model.localConfig==nil {Text("Configure your own JB PS5 in Oracle settings first.")}
+                        if model.useLocalWorker || model.useLocalTransferOracle {Text("Select remote save processing and remote transfer Oracle first. Stop the personal local helper before starting.")}
+                    }
+                    if model.busy {ProgressView()}
+                    Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.volunteerStatus)).garlicFont(.caption).foregroundStyle(.secondary)
+                }
+                Section("Before contributing") {
+                    Text("Use a trusted private network. Verify the official worker configuration on your console: GarlicSaves server, default kill-switch port 8088, and compatible firmware. The loader uses port 9021. Do not expose these ports to the internet.")
+                    Text("The upstream default worker connection uses HTTP. The kill switch is unauthenticated and immediately terminates the process; it may interrupt an active job. Prefer stopping on the console after work finishes. Do not assume closing this app stops the worker.")
+                }
+            }.listRowBackground(palette.card)
+        }.garlicListBackground(palette.background).navigationTitle("Contribute as a Worker")
+        .confirmationDialog("Start the official volunteer worker?",isPresented:$askStart,titleVisibility:.visible) {
+            Button("I consent — start worker"){if let startTarget{model.startVolunteer(confirmed:startTarget)};startTarget=nil}
+            Button("Cancel",role:.cancel){startTarget=nil}
+        }message:{
+            Text("Confirm this is your own jailbroken PS5, its worker configuration points to GarlicSaves, the personal helper is stopped, and you consent to processing other users' jobs using your console, network, storage and electricity. This sends the verified upstream ELF to port 9021. The worker may keep running after you close the app.")
+        }
+        .confirmationDialog("Emergency stop volunteer worker?",isPresented:$askStop,titleVisibility:.visible) {
+            Button("Send emergency stop",role:.destructive){if let stopTarget{model.stopVolunteer(confirmed:stopTarget)};stopTarget=nil}
+            Button("Cancel",role:.cancel){stopTarget=nil}
+        }message:{
+            Text("Confirm the official worker is still running on your selected PS5 and no other service uses port 8088. This sends the upstream unauthenticated kill command, which can interrupt active jobs. There is no shutdown acknowledgement. Stop normally on the console if possible.")
+        }
+        .confirmationDialog("Confirm the worker has stopped?",isPresented:$askClear,titleVisibility:.visible) {
+            Button("I verified it stopped"){if let clearTarget{model.confirmVolunteerStopped(confirmed:clearTarget)};clearTarget=nil}
+            Button("Cancel",role:.cancel){clearTarget=nil}
+        }message:{
+            Text("Only confirm after checking that the volunteer worker has actually stopped on your PS5, or after rebooting the console without restarting the worker. This clears the local launch receipt and unlocks personal processing; it does not stop the worker.")
+        }
+    }
+}
