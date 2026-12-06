@@ -645,6 +645,17 @@ extension SaveOwner {
         try extractArchive(at:source,to:directory)
         return (entry.name,directory.appendingPathComponent(entry.name))
     }
+    /// Inspect the actual TITLE_ID in a single decrypted ZIP, not its filename.
+    public static func archiveTitle(at url:URL)throws->String {
+        let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+        guard size>0,size<=128*1024*1024 else{throw invalid()}
+        let bytes=try Data(contentsOf:url,options:.alwaysMapped)
+        let (entries,offset)=try handoffEntries(bytes)
+        let metadata=entries.filter{!$0.directory && $0.name.split(separator:"/").suffix(2).map(String.init)==["sce_sys","param.sfo"]}
+        guard metadata.count==1,let entry=metadata.first else{throw invalid()}
+        let sfo=try entryBytes(bytes,entry,offset:offset,limit:32768)
+        return try patchRegionSFO(sfo,target:"PPSA00000").1
+    }
     public static func fromZIP(at url:URL)throws->String? {
         let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard size>0,size<=128*1024*1024 else{throw invalid()}

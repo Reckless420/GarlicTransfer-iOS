@@ -501,6 +501,41 @@ struct Item: Codable, Identifiable {
             recordLog("Upload","[Command] Automatic source power confirmation after 1 second.")
         }
     }
+    /// Inspect retained encryption inputs first. A re-region input already
+    /// contains the destination SFO. Encrypted-only imports have no readable
+    /// SFO here; original download ancestry is the only safe local fallback.
+    func detectedUploadTitles(_ ids:Set<UUID>) async ->[UUID:String] {
+        let jobs=Dictionary(items.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let originals=Dictionary(downloadedFiles.map{($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
+        let dir=directory
+        let sources=ids.compactMap { id -> (UUID,[URL],String?)? in
+            guard let item=jobs[id],item.phase=="done",item.operation != .decrypt else{return nil}
+            var cursor:UUID?=id,seen=Set<UUID>(),archives:[URL]=[]
+            while let current=cursor,seen.insert(current).inserted,let job=jobs[current] {
+                if job.operation == .encrypt {
+                    archives.append(dir.appendingPathComponent(job.localPath))
+                    break
+                }
+                if job.operation == .decrypt {
+                    if let output=job.output {archives.append(dir.appendingPathComponent(output))}
+                    break
+                }
+                cursor=job.sourceResultID
+            }
+            let fallback=SaveGameGrouping.resolve(id,target:{jobs[$0]?.targetTitleID},parent:{jobs[$0]?.sourceResultID},original:{originals[$0]})
+            return (id,archives,fallback)
+        }
+        let work=Task.detached(priority:.utility){() -> [UUID:String] in
+            var titles:[UUID:String]=[:]
+            for (id,archives,fallback) in sources {
+                if Task.isCancelled {break}
+                let found=archives.lazy.compactMap{try? SaveOwner.archiveTitle(at:$0)}.first
+                if let title=found ?? fallback,SaveOwner.validTitle(title){titles[id]=title}
+            }
+            return titles
+        }
+        return await withTaskCancellationHandler(operation:{await work.value},onCancel:{work.cancel()})
+    }
     func existingUploadTitles(_ ids:Set<UUID>,destinationTitle:String)->[String] {
         guard let host=selectedConsole?.info.hostID,
               let folder=try? ConsoleUploadContext.folder(root:downloadsRoot,host:host) else{return []}
@@ -517,7 +552,7 @@ struct Item: Codable, Identifiable {
             return title
         })).sorted()
     }
-    func startUpload(_ ids:Set<UUID>,destinationTitle:String="") {
+    func startUpload(_ ids:Set<UUID>,destinationTitle:String="",allowTitleOverride:Bool=false) {
         guard canStartUpload(ids),let console=selectedConsole,let approval=ConsoleApprovalStore.load(console.info.hostID),let key=transferKey else{return}
         lastUploadSelection=ids
         resetUploadDisplay()
@@ -527,7 +562,7 @@ struct Item: Codable, Identifiable {
             defer{uploading=false;uploadNeedsPower=false;uploadPowerConfirmed=false}
             var transferStarted=false
             do {
-                let package=try await prepareUploadLibrary(ids,destinationTitle:destinationTitle)
+                let package=try await prepareUploadLibrary(ids,destinationTitle:destinationTitle,allowTitleOverride:allowTitleOverride)
                 defer{try? FileManager.default.removeItem(at:package.root)}
                 try Task.checkCancellation()
                 recordLog("Upload","Prepared \(package.count) images, \(package.bytes) bytes, catalogue integrity check passed.")
@@ -567,14 +602,23 @@ struct Item: Codable, Identifiable {
             }
         }
     }
-    private func prepareUploadLibrary(_ ids:Set<UUID>,destinationTitle:String) async throws ->PreparedUpload {
+    private func prepareUploadLibrary(_ ids:Set<UUID>,destinationTitle:String,allowTitleOverride:Bool) async throws ->PreparedUpload {
         let selected=items.filter{ids.contains($0.id)}
         guard !selected.isEmpty,selected.count==ids.count,selected.allSatisfy({$0.phase=="done" && $0.operation != .decrypt}) else{throw WorkerError.invalid("Select completed encrypted results")}
         guard let console=selectedConsole else{throw WorkerError.invalid("Locate the paired PS5 first")}
         recordLog("Upload","Checking saved metadata for the selected transfer PS5…")
         let context=try ConsoleUploadContext.load(root:downloadsRoot,host:console.info.hostID,deviceName:DeviceCopy.name)
         recordLog("Upload","Saved PS5 catalogue loaded.")
-        let title=destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+        let explicit=destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+        let detected=await detectedUploadTitles(ids)
+        try Task.checkCancellation()
+        let known=Set(detected.values)
+        guard known.count<=1 else{throw WorkerError.invalid("Select saves for one game at a time.")}
+        let automatic=detected.count==ids.count ? known.first : nil
+        let title=explicit.isEmpty ? (automatic ?? "") : explicit
+        guard SaveOwner.validTitle(title) else{throw WorkerError.invalid("Enter the destination PS5 title ID (PPSA followed by five digits) for imported or re-signed saves.")}
+        guard !known.contains(where:{$0 != title}) || allowTitleOverride else{throw WorkerError.invalid("Confirm the manual destination title before transferring.")}
+        if known.contains(where:{$0 != title}) {recordLog("Upload","Manual destination title override: "+title)}
         let root=directory.appendingPathComponent("UploadStaging",isDirectory:true)
         var inputs:[UploadPreparationInput]=[]
         var external:[ExternalUploadInput]=[]
@@ -595,14 +639,12 @@ struct Item: Codable, Identifiable {
         }
         uploadStatus="Preparing transfer catalogue and images…"
         recordLog("Upload",uploadStatus)
-        let useOriginal=title.isEmpty && inputs.count==selected.count && inputs.first.map{first in inputs.allSatisfy{$0.originalManifest==first.originalManifest && $0.original.owner==first.original.owner && $0.original.title==first.original.title}}==true
+        let useOriginal=inputs.count==selected.count && inputs.first.map{first in first.original.title==title && inputs.allSatisfy{$0.originalManifest==first.originalManifest && $0.original.owner==first.original.owner && $0.original.title==first.original.title}}==true
         if useOriginal {
             let originals=inputs
             let work=Task.detached(priority:.utility){try UploadLibrary.prepare(originals,root:root,context:context)}
             return try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         }
-        guard SaveOwner.validTitle(title) else{throw WorkerError.invalid("Enter the destination PS5 title ID (PPSA followed by five digits) for imported or re-signed saves.")}
-        guard selected.allSatisfy({$0.targetTitleID==nil || $0.targetTitleID==title}) else{throw WorkerError.invalid("The selected re-region result has a different destination title.")}
         let results=external
         let work=Task.detached(priority:.utility){try UploadLibrary.prepareExternal(results,title:title,root:root,context:context)}
         return try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})

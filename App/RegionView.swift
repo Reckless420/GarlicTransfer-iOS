@@ -294,6 +294,30 @@ import GarlicCore
     @State private var ps5Error=""
     @State private var destinationTitle=""
     @State private var confirmExisting=false
+    @State private var inspectedSelection:Set<UUID>=[]
+    @State private var detectedTitles:[UUID:String]=[:]
+    @State private var manualDestination=false
+    @State private var confirmedOverride=false
+    private var knownTitles:Set<String> {Set(detectedTitles.values)}
+    private var automaticTitle:String? {
+        guard !selected.isEmpty,inspectedSelection==selected,detectedTitles.count==selected.count,knownTitles.count==1 else{return nil}
+        return knownTitles.first
+    }
+    private var normalizedDestination:String {destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
+    private var overrideMismatch:Bool {SaveOwner.validTitle(normalizedDestination) && knownTitles.contains(where:{$0 != normalizedDestination})}
+    private var readyDestination:Bool {
+        !selected.isEmpty && inspectedSelection==selected && knownTitles.count<=1 &&
+        SaveOwner.validTitle(normalizedDestination) && (!overrideMismatch || confirmedOverride)
+    }
+    private var editableDestination:Binding<String> {
+        Binding(get:{destinationTitle},set:{value in
+            manualDestination=true;confirmedOverride=false;destinationTitle=value
+        })
+    }
+    private func sendSelected() {
+        guard readyDestination else{return}
+        model.startUpload(selected,destinationTitle:destinationTitle,allowTitleOverride:confirmedOverride)
+    }
 
     var body:some View {
         NavigationStack {
@@ -315,13 +339,32 @@ import GarlicCore
                     ForEach(candidates) {item in
                         VStack(alignment:.leading,spacing:5) {
                             Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
-                            if let region=item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
+                            if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
                             if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
                         }
                     }
                 }
                 Section("Destination") {
-                    DestinationTitleField(model:model,title:$destinationTitle)
+                    DestinationTitleField(model:model,title:editableDestination)
+                    if !selected.isEmpty && inspectedSelection != selected {
+                        ProgressView()
+                    } else if knownTitles.count>1 {
+                        Text("Select saves for one game at a time.").garlicFont(.caption).foregroundStyle(.orange)
+                    } else if let automaticTitle {
+                        if !manualDestination {
+                            Label("Automatically detected",systemImage:"checkmark.circle.fill").garlicFont(.caption).foregroundStyle(.green)
+                        } else {
+                            Button("Use detected title ID") {
+                                destinationTitle=automaticTitle;manualDestination=false;confirmedOverride=false
+                            }.disabled(model.busy)
+                        }
+                    } else if !selected.isEmpty {
+                        Text("Some save title IDs could not be detected. Enter the destination manually.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                    if overrideMismatch {
+                        Text("The destination differs from the detected title. This changes the transfer location, not the save metadata.").garlicFont(.caption).foregroundStyle(.orange)
+                        Toggle("Confirm manual destination",isOn:$confirmedOverride).disabled(model.busy)
+                    }
                 }
                 Section("Transfer to PS5") {
                     LabeledContent("Transfer Oracle",value:model.useLocalTransferOracle ? "Local JB Worker" : "GarlicSaves")
@@ -337,10 +380,10 @@ import GarlicCore
                     Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.").garlicFont(.caption).foregroundStyle(.secondary)
                     Button("Start transfer to PS5"){
                         if model.existingUploadTitles(selected,destinationTitle:destinationTitle).isEmpty {
-                            model.startUpload(selected,destinationTitle:destinationTitle)
+                            sendSelected()
                         } else {confirmExisting=true}
                     }
-                        .disabled(!model.canStartUpload(selected) || (!destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !SaveOwner.validTitle(destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased())))
+                        .disabled(!model.canStartUpload(selected) || !readyDestination)
                     if !model.uploading {
                         Text(model.displayStatus(model.uploadStatus,privateMode:privacyMode)).garlicFont(.caption).textSelection(.enabled)
                         DisclosureGroup("Report PS5 error") {
@@ -353,7 +396,7 @@ import GarlicCore
                 }.listRowBackground(palette.card)
             }.garlicListBackground(palette.background)
             .confirmationDialog("Existing saves detected",isPresented:$confirmExisting,titleVisibility:.visible) {
-                Button("Send anyway"){model.startUpload(selected,destinationTitle:destinationTitle)}
+                Button("Send anyway"){sendSelected()}
                 Button("Cancel",role:.cancel){}
             } message:{
                 Text("The last PS5 save list includes this game for the target account. Data Transfer may skip it. Back up the existing save and remove it on the PS5 only if you intend to replace it. The list may be outdated.")
@@ -379,6 +422,18 @@ import GarlicCore
         }
         .onDisappear {model.setUploadReviewActive(false)}
         .onChange(of:candidateIDs) {_,ids in selected.formIntersection(ids)}
+        .onChange(of:selected) {_,_ in
+            manualDestination=false;confirmedOverride=false;destinationTitle=""
+        }
+        .task(id:selected) {
+            let selection=selected
+            detectedTitles=[:];inspectedSelection=[]
+            guard !selection.isEmpty else{return}
+            let titles=await model.detectedUploadTitles(selection)
+            guard !Task.isCancelled,selected==selection else{return}
+            detectedTitles=titles;inspectedSelection=selection
+            if !manualDestination {destinationTitle=automaticTitle ?? ""}
+        }
     }
 }
 

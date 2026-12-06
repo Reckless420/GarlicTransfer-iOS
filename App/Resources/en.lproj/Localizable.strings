@@ -1114,3 +1114,12 @@
 "No regional variants found." = "No regional variants found.";
 "Manual title entry" = "Manual title entry";
 "Catalogue regions are suggestions, not proof of save compatibility." = "Catalogue regions are suggestions, not proof of save compatibility.";
+
+// Upload destination detection
+"Select saves for one game at a time." = "Select saves for one game at a time.";
+"Automatically detected" = "Automatically detected";
+"Use detected title ID" = "Use detected title ID";
+"Some save title IDs could not be detected. Enter the destination manually." = "Some save title IDs could not be detected. Enter the destination manually.";
+"The destination differs from the detected title. This changes the transfer location, not the save metadata." = "The destination differs from the detected title. This changes the transfer location, not the save metadata.";
+"Confirm manual destination" = "Confirm manual destination";
+"Confirm the manual destination title before transferring." = "Confirm the manual destination title before transferring.";

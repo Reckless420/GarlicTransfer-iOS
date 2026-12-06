@@ -1114,3 +1114,12 @@
 "No regional variants found." = "Nenhuma variante regional encontrada.";
 "Manual title entry" = "Inserção manual do ID";
 "Catalogue regions are suggestions, not proof of save compatibility." = "As regiões do catálogo são sugestões, não garantem a compatibilidade dos saves.";
+
+// Upload destination detection
+"Select saves for one game at a time." = "Selecione saves de um jogo por vez.";
+"Automatically detected" = "Detectado automaticamente";
+"Use detected title ID" = "Usar o ID detectado";
+"Some save title IDs could not be detected. Enter the destination manually." = "Alguns IDs de jogo não foram detectados. Insira o destino manualmente.";
+"The destination differs from the detected title. This changes the transfer location, not the save metadata." = "O destino é diferente do título detectado. Isso altera o local da transferência, não os metadados do save.";
+"Confirm manual destination" = "Confirmar destino manual";
+"Confirm the manual destination title before transferring." = "Confirme o ID de destino manual antes de transferir.";

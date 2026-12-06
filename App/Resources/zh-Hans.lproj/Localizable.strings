@@ -1114,3 +1114,12 @@
 "No regional variants found." = "未找到地区版本。";
 "Manual title entry" = "手动输入游戏 ID";
 "Catalogue regions are suggestions, not proof of save compatibility." = "目录中的地区仅供参考，不保证存档兼容性。";
+
+// Upload destination detection
+"Select saves for one game at a time." = "每次请选择同一游戏的存档。";
+"Automatically detected" = "已自动检测";
+"Use detected title ID" = "使用检测到的游戏 ID";
+"Some save title IDs could not be detected. Enter the destination manually." = "部分存档的游戏 ID 无法检测。请手动输入目标。";
+"The destination differs from the detected title. This changes the transfer location, not the save metadata." = "目标与检测到的游戏不同。这会更改传输位置，而不会更改存档元数据。";
+"Confirm manual destination" = "确认手动目标";
+"Confirm the manual destination title before transferring." = "传输前请确认手动输入的目标游戏 ID。";

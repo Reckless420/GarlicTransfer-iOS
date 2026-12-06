@@ -98,6 +98,18 @@ final class SaveOwnerTests:XCTestCase {
         b.append(contentsOf:title.utf8);b.append(0)
         return b
     }
+    func testArchiveTitleUsesMetadataNotFilename()throws {
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer{try? FileManager.default.removeItem(at:folder)}
+        let file=folder.appendingPathComponent("PPSA99999.zip")
+        try zip([("slot/sce_sys/param.sfo",encryptionBatchSFO("PPSA01284"))]).write(to:file)
+        XCTAssertEqual(try SaveOwner.archiveTitle(at:file),"PPSA01284")
+        try zip([("a/sce_sys/param.sfo",encryptionBatchSFO("PPSA01284")),("b/sce_sys/param.sfo",encryptionBatchSFO("PPSA01285"))]).write(to:file)
+        XCTAssertThrowsError(try SaveOwner.archiveTitle(at:file))
+        try zip([("sdimg_slot",Data([1,2,3]))]).write(to:file)
+        XCTAssertThrowsError(try SaveOwner.archiveTitle(at:file))
+    }
     func testEncryptionBatchPreservesNamedRootsAndRejectsIncompatiblePeers()throws {
         let fm=FileManager.default
         let folder=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
