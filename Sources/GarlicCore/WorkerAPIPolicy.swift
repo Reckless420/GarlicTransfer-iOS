@@ -92,16 +92,14 @@ struct WorkerSavePoll {
 }
 
 public enum WorkerReauthorization {
-    /// Accepted work can move to a replacement installation only after the
-    /// same account is proven to retain access to each exact accepted job.
+    /// Installation identity is not proof that a replacement key can read a job.
     public static func requiresJobVerification(previous:Credentials?,replacement:Credentials,hasBoundWork:Bool,hasUnidentifiedWork:Bool)throws->Bool {
         guard hasBoundWork else{return false}
         guard let previous,let account=previous.username,!account.isEmpty,account==replacement.username,
               !previous.installation_id.isEmpty,!replacement.installation_id.isEmpty else {
             throw WorkerError.invalid("Use the original GarlicSaves account to protect the current queue.")
         }
-        if previous.installation_id==replacement.installation_id {return false}
-        guard !hasUnidentifiedWork else {
+        guard previous.installation_id==replacement.installation_id || !hasUnidentifiedWork else {
             throw WorkerError.invalid("An unconfirmed job belongs to the original installation. Check the GarlicSaves dashboard before switching credentials.")
         }
         return true

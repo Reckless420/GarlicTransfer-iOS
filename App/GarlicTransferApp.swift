@@ -23,7 +23,7 @@ private enum Keychain {
         else if status != errSecSuccess { throw WorkerError.invalid("Cannot save worker credentials in Keychain") }
     }
 }
-struct Item: Codable, Identifiable {
+struct Item: Codable, QueueSubmissionEntry {
     let id: UUID
     let filename: String
     let localPath: String
@@ -1421,6 +1421,8 @@ struct Item: Codable, Identifiable {
         if UIApplication.shared.isProtectedDataAvailable {for file in files {await publishDownload(file)}}
     }
     private var checkpoint: URL { directory.appendingPathComponent("queue.json") }
+    private var acceptanceReceipt:URL {directory.appendingPathComponent("queue-acceptance.json")}
+    private var acceptanceNeedsCheckpoint=false
     private var accountsFile: URL { directory.appendingPathComponent("psn-accounts.json") }
     init() {
         if UserDefaults.standard.object(forKey:"useLocalTransferOracle")==nil {
@@ -1430,6 +1432,13 @@ struct Item: Codable, Identifiable {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
             if FileManager.default.fileExists(atPath:checkpoint.path) {
                 items=try JSONDecoder().decode([Item].self,from:Data(contentsOf:checkpoint))
+                if FileManager.default.fileExists(atPath:acceptanceReceipt.path) {
+                    let receipt=try JSONDecoder().decode(QueueSubmissionCheckpoint.Acceptance.self,from:Data(contentsOf:acceptanceReceipt))
+                    if let recovered=try receipt.applying(to:items) {
+                        items=recovered
+                        acceptanceNeedsCheckpoint=true
+                    }
+                }
                 QueueResultCommit.removeUnreferenced(in:directory,ids:items.map(\.id),outputs:Set(items.compactMap(\.output)))
             }
         } catch { status = "Cannot read queue: \(error.localizedDescription)"; queueAvailable = false }
@@ -1511,6 +1520,15 @@ struct Item: Codable, Identifiable {
     }
     private var queueAvailable = true
     private func persist(_ replacement:[Item]?=nil) throws { guard queueAvailable else { throw WorkerError.invalid("Queue could not be opened") }; try JSONEncoder().encode(replacement ?? items).write(to:checkpoint,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication]) }
+    private func flushAcceptedJobCheckpoint()throws {
+        if acceptanceNeedsCheckpoint {
+            try persist()
+            acceptanceNeedsCheckpoint=false
+        }
+        // Remove a stale receipt before reusing any queue IDs for a new POST.
+        do {try FileManager.default.removeItem(at:acceptanceReceipt)}
+        catch let error as CocoaError where [.fileNoSuchFile,.fileReadNoSuchFile].contains(error.code) {}
+    }
     private func launch(localImport:Bool=false,localHelperControl:Bool=false,usesLocalHelper:Bool=false,_ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
         busy=true;expiredWork=false
@@ -1614,14 +1632,8 @@ struct Item: Codable, Identifiable {
             authorization=code
             status="Approve the displayed code in Safari"
             let replacement=try await api.waitForAuthorization(code)
-            if try WorkerReauthorization.requiresJobVerification(previous:previous,replacement:replacement,hasBoundWork:!bound.isEmpty,hasUnidentifiedWork:bound.contains(where:{$0.job==nil})) {
-                var verified=Set<String>()
-                for item in bound {
-                    if let job=item.job,verified.insert(job.job_id).inserted {
-                        try await api.verifyAccess(to:job,key:replacement.worker_key)
-                    }
-                }
-            }
+            try await api.verifyReplacement(replacement,previous:previous,jobs:bound.compactMap(\.job),
+                                            hasBoundWork:!bound.isEmpty,hasUnidentifiedWork:bound.contains(where:{$0.job==nil}))
             try Task.checkCancellation()
             try Keychain.save(replacement,origin:workerOrigin)
             invalidateAccountStatus();credentials=replacement;authorization=nil;status="Authorized"
@@ -2038,29 +2050,23 @@ struct Item: Codable, Identifiable {
         try Task.checkCancellation()
         // Commit ALL members before the POST. A lost response cannot cause
         // the remaining members to be silently submitted again.
-        let before=items
-        for index in items.indices where ids.contains(items[index].id) {
-            items[index].phase="submitting"
-            items[index].remoteBatchID=members.count>1 ? id : nil
-            items[index].remoteEncryptImage=encryptImages[items[index].id]
+        var staged=items
+        for index in staged.indices where ids.contains(staged[index].id) {
+            staged[index].phase="submitting"
+            staged[index].remoteBatchID=members.count>1 ? id : nil
+            staged[index].remoteEncryptImage=encryptImages[staged[index].id]
         }
-        do {try persist()} catch {items=before;throw error}
+        try persist(staged)
+        items=staged
         reportQueueItem(id,members.count>1 ? "Submitting batch of \(members.count) saves…" : "Submitting…")
         func resetSubmission()throws {
-            for index in items.indices where ids.contains(items[index].id) {
-                items[index].phase="pending";items[index].remoteBatchID=nil;items[index].remoteEncryptImage=nil
-            }
-            try persist()
+            items=try QueueSubmissionCheckpoint.reset(items,ids:ids,clearBatch:{
+                $0.remoteBatchID=nil;$0.remoteEncryptImage=nil
+            },write:{try persist($0)})
         }
+        let job:Job
         do {
-            let job=try await api.submit(operation:item.operation,account:item.account,file:file,key:key)
-            for index in items.indices where ids.contains(items[index].id) {
-                items[index].job=job;items[index].phase="known"
-            }
-            try persist()
-            reportQueueItem(id,"Accepted")
-            if members.count>1 {recordLog("Queue","Accepted one \(item.operation.rawValue) job for \(members.count) saves.")}
-            return job
+            job=try await api.submit(operation:item.operation,account:item.account,file:file,key:key)
         } catch let error as WorkerSubmissionRateLimit {
             submissionRetryDate=Date().addingTimeInterval(error.retryAfter)
             try resetSubmission()
@@ -2074,6 +2080,18 @@ struct Item: Codable, Identifiable {
             }
             throw error
         }
+        let accepted=QueueSubmissionCheckpoint.Acceptance(ids:ids,job:job)
+        do {
+            try QueueSubmissionCheckpoint.record(accepted,items:items,publish:{items=$0},write:{try persist($0)},writeReceipt:{
+                try JSONEncoder().encode($0).write(to:acceptanceReceipt,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            })
+        } catch {
+            acceptanceNeedsCheckpoint=true
+            throw error
+        }
+        reportQueueItem(id,"Accepted")
+        if members.count>1 {recordLog("Queue","Accepted one \(item.operation.rawValue) job for \(members.count) saves.")}
+        return job
     }
     private func completeQueueFile(_ id:UUID,staged:URL,op:GarlicCore.Operation,total:Int)async throws {
         try Task.checkCancellation()
@@ -2312,6 +2330,7 @@ struct Item: Codable, Identifiable {
             if useLocalWorker {try await runLocalQueue(op);return}
             guard !currentBatch(op).contains(where:{$0.phase=="local-interrupted"}) else{throw WorkerError.invalid("Resume or remove the interrupted local job using the local backend.")}
             guard queueAvailable,let key=credentials?.worker_key else{throw WorkerError.invalid("Authorize GarlicSaves first")}
+            try flushAcceptedJobCheckpoint()
             runningOperation=op
             queueMessages=[:]
             defer{runningOperation=nil;queueMessages=[:];try? FileManager.default.removeItem(at:saveIOStagingRoot)}

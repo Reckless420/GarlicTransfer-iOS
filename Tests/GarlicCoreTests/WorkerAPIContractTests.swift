@@ -24,6 +24,7 @@ private final class ContractURLProtocol:URLProtocol {
             client?.urlProtocol(self,didFailWithError:URLError(.networkConnectionLost))
             return
         }
+        if code == -1 {return} // Deliberately leave this request active until cancelled.
         client?.urlProtocol(self,didReceive:HTTPURLResponse(url:url,statusCode:code,httpVersion:nil,headerFields:headers)!,cacheStoragePolicy:.notAllowed)
         if !body.isEmpty {client?.urlProtocol(self,didLoad:body)}
         client?.urlProtocolDidFinishLoading(self)
@@ -82,7 +83,7 @@ final class WorkerAPIContractTests:XCTestCase {
         let same=Credentials(worker_key:"new",installation_id:"1",username:"owner")
         let replacement=Credentials(worker_key:"new",installation_id:"2",username:"owner")
         let other=Credentials(worker_key:"new",installation_id:"1",username:"other")
-        XCTAssertFalse(try WorkerReauthorization.requiresJobVerification(previous:old,replacement:same,hasBoundWork:true,hasUnidentifiedWork:true))
+        XCTAssertTrue(try WorkerReauthorization.requiresJobVerification(previous:old,replacement:same,hasBoundWork:true,hasUnidentifiedWork:true))
         XCTAssertTrue(try WorkerReauthorization.requiresJobVerification(previous:old,replacement:replacement,hasBoundWork:true,hasUnidentifiedWork:false))
         XCTAssertThrowsError(try WorkerReauthorization.requiresJobVerification(previous:old,replacement:replacement,hasBoundWork:true,hasUnidentifiedWork:true))
         XCTAssertThrowsError(try WorkerReauthorization.requiresJobVerification(previous:old,replacement:other,hasBoundWork:true,hasUnidentifiedWork:false))
@@ -94,6 +95,138 @@ final class WorkerAPIContractTests:XCTestCase {
         let configuration=URLSessionConfiguration.ephemeral
         configuration.protocolClasses=[ContractURLProtocol.self]
         return (WorkerClient(origin:URL(string:"https://"+host)!,configuration:configuration),host)
+    }
+
+    func testSameInstallationReplacementDeniedOnSecondOutstandingJob()async {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            let path=request.url?.lastPathComponent
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"replacement")
+            requests.add()
+            switch path {
+            case "first-job":
+                XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"first-token")
+                return (200,[:],Data(#"{"status":"running"}"#.utf8))
+            case "second-job":
+                XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"second-token")
+                return (403,[:],Data())
+            default:
+                XCTFail("Unexpected request")
+                return nil
+            }
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let old=Credentials(worker_key:"old",installation_id:"same",username:"owner")
+        let replacement=Credentials(worker_key:"replacement",installation_id:"same",username:"owner")
+        let first=Job(job_id:"first-job",job_token:"first-token")
+        let second=Job(job_id:"second-job",job_token:"second-token")
+        do {
+            try await worker.verifyReplacement(replacement,previous:old,jobs:[first,first,second],hasBoundWork:true,hasUnidentifiedWork:true)
+            XCTFail("A replacement denied access to a job must not be saved")
+        } catch {
+            guard case WorkerError.http(403,_)=error else{return XCTFail(error.localizedDescription)}
+        }
+        XCTAssertEqual(requests.value,2)
+    }
+
+    func testActivePairingPOSTExpiresWithoutRetry()async {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            requests.add()
+            XCTAssertEqual(request.httpMethod,"POST")
+            XCTAssertLessThanOrEqual(request.timeoutInterval,1)
+            return (-1,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let start=ContinuousClock.now
+        do {
+            _=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(1),report:{_ in})
+            XCTFail("Expected an unconfirmed timed-out pairing POST")
+        } catch {
+            guard case WorkerError.submissionUnconfirmed=error else{return XCTFail(error.localizedDescription)}
+        }
+        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertEqual(requests.value,1)
+    }
+
+    func testActivePairingResultExpiresWithAcceptedJobAndToken()async {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            requests.add()
+            switch request.url?.path {
+            case "/api/v1/jobs":
+                return (201,[:],Data(#"{"job_id":"known-job","job_token":"known-token"}"#.utf8))
+            case "/api/v1/jobs/known-job":
+                return (200,[:],Data(#"{"status":"done"}"#.utf8))
+            case "/api/v1/jobs/known-job/result":
+                XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"known-token")
+                XCTAssertLessThanOrEqual(request.timeoutInterval,1)
+                return (-1,[:],Data())
+            default:
+                XCTFail("Unexpected request")
+                return nil
+            }
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let start=ContinuousClock.now
+        do {
+            _=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(1),report:{_ in})
+            XCTFail("Expected pairing result timeout")
+        } catch let failure as WorkerPairingJobInterrupted {
+            XCTAssertEqual(failure.job,Job(job_id:"known-job",job_token:"known-token"))
+            XCTAssertFalse(failure.localizedDescription.contains("known-token"))
+        } catch {XCTFail(error.localizedDescription)}
+        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertEqual(requests.value,3)
+    }
+
+    func testActiveSaveStatusExpiresAndCanResumeWithSameJob()async {
+        await assertSaveRequestDeadline(finishStatus:false)
+    }
+
+    #if !os(Linux)
+    // FoundationNetworking does not support download tasks with this URLProtocol fixture.
+    func testActiveSaveDownloadExpiresWithoutPublishingPartialFile()async {
+        await assertSaveRequestDeadline(finishStatus:true)
+    }
+    #endif
+
+    private func assertSaveRequestDeadline(finishStatus:Bool)async {
+        let statusRequests=RequestCounter(),resultRequests=RequestCounter()
+        let (worker,host)=client {request in
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"token")
+            XCTAssertLessThanOrEqual(request.timeoutInterval,1)
+            switch request.url?.path {
+            case "/api/v1/jobs/accepted":
+                statusRequests.add()
+                return finishStatus ? (200,[:],Data(#"{"status":"done"}"#.utf8)) : (-1,[:],Data())
+            case "/api/v1/jobs/accepted/result":
+                resultRequests.add()
+                return (-1,[:],Data())
+            default:
+                XCTFail("Unexpected request")
+                return nil
+            }
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let job=Job(job_id:"accepted",job_token:"token")
+        let destination=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer{try? FileManager.default.removeItem(at:destination)}
+        for _ in 0..<2 {
+            let start=ContinuousClock.now
+            do {
+                try await worker.finishToFile(job:job,key:"dummy",destination:destination,deadline:start.advanced(by:.seconds(1)),report:{_ in})
+                XCTFail("Expected save request timeout")
+            } catch {
+                guard case WorkerError.expired=error else{return XCTFail(error.localizedDescription)}
+            }
+            XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+            XCTAssertFalse(FileManager.default.fileExists(atPath:destination.path))
+        }
+        XCTAssertEqual(statusRequests.value,2)
+        XCTAssertEqual(resultRequests.value,finishStatus ? 2 : 0)
     }
 
     func testOversizedJSONWithoutContentLengthStopsDuringReceipt()async {

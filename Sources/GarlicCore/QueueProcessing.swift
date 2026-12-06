@@ -167,3 +167,68 @@ public enum TransferOraclePolicy {
         local ? localConfigured : remoteAuthorized
     }
 }
+
+public protocol QueueSubmissionEntry:Identifiable where ID == UUID {
+    var phase:String {get set}
+    var job:Job? {get set}
+}
+
+public enum QueueSubmissionCheckpoint {
+    public struct Acceptance:Codable {
+        public let ids:Set<UUID>
+        public let job:Job
+
+        public init(ids:Set<UUID>,job:Job) {self.ids=ids;self.job=job}
+
+        public func applying<Entry:QueueSubmissionEntry>(to items:[Entry])throws->[Entry]? {
+            var next=items
+            let indices=next.indices.filter{ids.contains(next[$0].id) && QueueRecovery.isUnconfirmed(phase:next[$0].phase,hasJob:next[$0].job != nil)}
+            // A checkpoint already containing the accepted or completed work
+            // takes precedence over a receipt left behind after a successful write.
+            guard !indices.isEmpty else{return nil}
+            guard Set(indices.map{next[$0].id})==ids else {
+                throw WorkerError.invalid("Cannot reconcile the accepted job receipt with the queue.")
+            }
+            for i in indices {next[i].job=job;next[i].phase="known"}
+            return next
+        }
+    }
+
+    public struct WriteFailure:LocalizedError {
+        public let receiptSaved:Bool
+        public var errorDescription:String? {
+            receiptSaved
+                ? "Queue checkpoint could not be saved. The accepted job is recoverable when you reopen or resume the queue."
+                : "Queue checkpoint and recovery receipt could not be saved. Keep the app open and resume to save the accepted job identifier."
+        }
+    }
+
+    public static func reset<Entry:QueueSubmissionEntry>(
+        _ items:[Entry],ids:Set<UUID>,clearBatch:(inout Entry)->Void,write:([Entry])throws->Void
+    )throws->[Entry] {
+        var next=items
+        for i in next.indices where ids.contains(next[i].id) {
+            next[i].phase="pending"
+            clearBatch(&next[i])
+        }
+        try write(next)
+        return next
+    }
+
+    /// Retain the accepted state in memory even if neither durable write succeeds.
+    /// The already-written submitting checkpoint still prevents duplicate POSTs.
+    public static func record<Entry:QueueSubmissionEntry>(
+        _ acceptance:Acceptance,items:[Entry],publish:([Entry])->Void,
+        write:([Entry])throws->Void,writeReceipt:(Acceptance)throws->Void
+    )throws {
+        guard let next=try acceptance.applying(to:items) else{throw WorkerError.invalid("Accepted job is missing from the queue.")}
+        do {try write(next)}
+        catch {
+            publish(next)
+            do {try writeReceipt(acceptance)}
+            catch {throw WriteFailure(receiptSaved:false)}
+            throw WriteFailure(receiptSaved:true)
+        }
+        publish(next)
+    }
+}
