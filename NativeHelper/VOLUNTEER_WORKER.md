@@ -48,3 +48,5 @@ size/digest/ELF validation, console preflight, transmission completion, port
 checks, errors and shutdown requests are recorded. Transmission completion
 is not a loader acknowledgement, startup confirmation or server acceptance;
 no job-status API is added and the official payload is unchanged.
+
+The contribution screen links to JB PS5 selection and a local configuration draft. Copy or export the credential-free settings snippet for /data/garlic/config.ini and merge it into a backed-up existing config while the worker is stopped. Keep workerKey and other settings. Server/HTTP and kill port remain fixed to official defaults; draft poll interval is 60–600 seconds, HTTP concurrency 1–8 (default 1). The app cannot apply or verify configuration. Export requires acknowledgement and every launch still requires fresh contribution consent.

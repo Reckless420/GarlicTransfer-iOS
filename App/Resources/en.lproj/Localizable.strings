@@ -1201,3 +1201,25 @@
 "Copy Logs" = "Copy Logs";
 "Export Logs" = "Export Logs";
 "Clear Logs" = "Clear Logs";
+
+"Worker configuration" = "Worker configuration";
+"Configure JB PS5" = "Configure JB PS5";
+"Volunteer worker configuration" = "Volunteer worker configuration";
+"Configuration file" = "Configuration file";
+"Server" = "Server";
+"Connection mode" = "Connection mode";
+"Kill-switch port" = "Kill-switch port";
+"Local draft only — not applied to the PS5." = "Local draft only — not applied to the PS5.";
+"Polling interval (seconds)" = "Polling interval (seconds)";
+"HTTP concurrent workers" = "HTTP concurrent workers";
+"Restore worker defaults" = "Restore worker defaults";
+"Configuration export" = "Configuration export";
+"Copy configuration" = "Copy configuration";
+"Export configuration" = "Export configuration";
+"Back up and merge into the existing console configuration while stopped. Preserve workerKey and other settings. The app cannot apply or verify the configuration." = "Back up and merge into the existing console configuration while stopped. Preserve workerKey and other settings. The app cannot apply or verify the configuration.";
+"Confirm worker shutdown before changing configuration." = "Confirm worker shutdown before changing configuration.";
+"Could not export worker configuration." = "Could not export worker configuration.";
+"Official configuration source" = "Official configuration source";
+"Export worker configuration?" = "Export worker configuration?";
+"I understand — export" = "I understand — export";
+"This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "This exports settings only. It does not apply them or start the worker. Preserve the existing worker key.";

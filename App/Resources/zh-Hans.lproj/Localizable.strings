@@ -1201,3 +1201,25 @@
 "Copy Logs" = "复制日志";
 "Export Logs" = "导出日志";
 "Clear Logs" = "清除日志";
+
+"Worker configuration" = "工作节点配置";
+"Configure JB PS5" = "配置越狱 PS5";
+"Volunteer worker configuration" = "志愿工作节点配置";
+"Configuration file" = "配置文件";
+"Server" = "服务器";
+"Connection mode" = "连接模式";
+"Kill-switch port" = "紧急停止端口";
+"Local draft only — not applied to the PS5." = "仅为本地草稿，未应用到 PS5。";
+"Polling interval (seconds)" = "轮询间隔（秒）";
+"HTTP concurrent workers" = "HTTP 并发工作节点数";
+"Restore worker defaults" = "恢复工作节点默认设置";
+"Configuration export" = "导出配置";
+"Copy configuration" = "复制配置";
+"Export configuration" = "导出配置";
+"Back up and merge into the existing console configuration while stopped. Preserve workerKey and other settings. The app cannot apply or verify the configuration." = "停止工作节点后，备份并合并到主机现有配置。保留 workerKey 和其他设置。应用无法应用或验证配置。";
+"Confirm worker shutdown before changing configuration." = "更改配置前请确认工作节点已停止。";
+"Could not export worker configuration." = "无法导出工作节点配置。";
+"Official configuration source" = "官方配置源代码";
+"Export worker configuration?" = "导出工作节点配置？";
+"I understand — export" = "我已了解 — 导出";
+"This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "仅导出设置，不会应用设置或启动工作节点。请保留现有工作节点密钥。";

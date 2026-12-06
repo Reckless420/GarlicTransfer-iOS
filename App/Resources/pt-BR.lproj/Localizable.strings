@@ -1201,3 +1201,25 @@
 "Copy Logs" = "Copiar logs";
 "Export Logs" = "Exportar logs";
 "Clear Logs" = "Limpar logs";
+
+"Worker configuration" = "Configuração do worker";
+"Configure JB PS5" = "Configurar PS5 com jailbreak";
+"Volunteer worker configuration" = "Configuração do worker voluntário";
+"Configuration file" = "Arquivo de configuração";
+"Server" = "Servidor";
+"Connection mode" = "Modo de conexão";
+"Kill-switch port" = "Porta de parada de emergência";
+"Local draft only — not applied to the PS5." = "Rascunho local; não aplicado ao PS5.";
+"Polling interval (seconds)" = "Intervalo de consulta (segundos)";
+"HTTP concurrent workers" = "Workers HTTP simultâneos";
+"Restore worker defaults" = "Restaurar padrões do worker";
+"Configuration export" = "Exportação de configuração";
+"Copy configuration" = "Copiar configuração";
+"Export configuration" = "Exportar configuração";
+"Back up and merge into the existing console configuration while stopped. Preserve workerKey and other settings. The app cannot apply or verify the configuration." = "Com o worker parado, faça backup e mescle com a configuração do console. Preserve workerKey e os outros ajustes. O app não pode aplicar nem verificar a configuração.";
+"Confirm worker shutdown before changing configuration." = "Confirme o encerramento antes de alterar a configuração.";
+"Could not export worker configuration." = "Não foi possível exportar a configuração.";
+"Official configuration source" = "Código-fonte oficial da configuração";
+"Export worker configuration?" = "Exportar configuração?";
+"I understand — export" = "Entendi — exportar";
+"This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "Apenas exporta ajustes, sem aplicá-los ou iniciar o worker. Preserve a chave existente.";

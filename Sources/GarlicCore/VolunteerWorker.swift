@@ -27,3 +27,18 @@ public struct VolunteerWorkerReceipt:Codable,Equatable,Sendable {
         delivered && self.ip==ip && self.hostID==hostID.lowercased()
     }
 }
+
+/** Credential-free settings merge snippet for the official v1.7.5 worker. */
+public struct VolunteerWorkerConfig:Equatable,Sendable {
+    public let pollInterval:Int
+    public let httpWorkers:Int
+    public init(pollInterval:Int=60,httpWorkers:Int=1) {
+        self.pollInterval=min(600,max(60,pollInterval))
+        self.httpWorkers=min(8,max(1,httpWorkers))
+    }
+    public var settingsText:String {
+        ["serverHost=garlicsaves.com","serverPort=80","connectionMode=http",
+         "pollInterval=\(pollInterval)","httpConcurrentWorkers=\(httpWorkers)",
+         "killPort=8088"].joined(separator:"\n")+"\n"
+    }
+}

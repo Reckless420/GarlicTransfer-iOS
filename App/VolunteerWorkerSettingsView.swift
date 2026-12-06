@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import GarlicCore
 
 @MainActor struct VolunteerWorkerSettingsView:View {
@@ -22,6 +23,14 @@ import GarlicCore
                     Link("GarlicSaves contribution guide",destination:URL(string:"https://garlicsaves.com/contribute")!)
                     Text("The worker runs on the PS5, not this device. It can continue when this app is closed. It uses the console's existing worker configuration, or upstream defaults. No personal API key is sent.")
                         .garlicFont(.caption).foregroundStyle(.secondary)
+                }
+                Section("Worker configuration") {
+                    NavigationLink {LocalJBWorkerSettingsView(model:model)} label:{
+                        Label("Configure JB PS5",systemImage:"network")
+                    }
+                    NavigationLink {VolunteerWorkerConfigurationView(model:model)} label:{
+                        Label("Volunteer worker configuration",systemImage:"slider.horizontal.3")
+                    }
                 }
                 Section("Worker controls") {
                     LabeledContent("Selected console",value:privacyMode ? model.localized("Hidden in Privacy mode") : (model.volunteerReceipt?.ip ?? model.localConfig?.ip ?? model.localized("Not configured")))
@@ -114,6 +123,80 @@ import GarlicCore
         .navigationTitle("Volunteer Worker Logs")
         .confirmationDialog("Clear diagnostic history?",isPresented:$confirmClear){
             Button("Clear log",role:.destructive){model.clearVolunteerLogs()}
+        }
+    }
+}
+
+private struct VolunteerConfigDocument:FileDocument {
+    static var readableContentTypes:[UTType] {[UTType(filenameExtension:"ini") ?? .plainText]}
+    var content:String
+    init(content:String){self.content=content}
+    init(configuration:ReadConfiguration)throws {
+        guard let data=configuration.file.regularFileContents,
+              let text=String(data:data,encoding:.utf8) else{throw CocoaError(.fileReadCorruptFile)}
+        content=text
+    }
+    func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper {
+        FileWrapper(regularFileWithContents:Data(content.utf8))
+    }
+}
+@MainActor private struct VolunteerWorkerConfigurationView:View {
+    @Environment(\.garlicScreenPalette) private var palette
+    @ObservedObject var model:Model
+    @AppStorage("volunteerConfigPollInterval") private var pollInterval=60
+    @AppStorage("volunteerConfigHTTPWorkers") private var httpWorkers=1
+    @State private var confirmExport=false
+    @State private var exporting=false
+    @State private var document=VolunteerConfigDocument(content:"")
+    @State private var exportError=false
+    private var config:VolunteerWorkerConfig {VolunteerWorkerConfig(pollInterval:pollInterval,httpWorkers:httpWorkers)}
+    private var blocked:Bool {model.busy || model.volunteerMayBeRunning}
+    var body:some View {
+        List {
+            Group {
+                Section("Worker configuration") {
+                    LabeledContent("Configuration file",value:"/data/garlic/config.ini")
+                    LabeledContent("Server",value:"garlicsaves.com:80")
+                    LabeledContent("Connection mode",value:"HTTP")
+                    LabeledContent("Kill-switch port",value:"8088")
+                    Text("Local draft only — not applied to the PS5.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Stepper(value:$pollInterval,in:60...600,step:30) {
+                        LabeledContent("Polling interval (seconds)",value:String(config.pollInterval))
+                    }.disabled(blocked)
+                    Stepper(value:$httpWorkers,in:1...8) {
+                        LabeledContent("HTTP concurrent workers",value:String(config.httpWorkers))
+                    }.disabled(blocked)
+                    Button("Restore worker defaults"){pollInterval=60;httpWorkers=1}.disabled(blocked)
+                }
+                Section("Configuration export") {
+                    Text(config.settingsText).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+                    Button {UIPasteboard.general.string=config.settingsText} label:{
+                        Label("Copy configuration",systemImage:"doc.on.doc")
+                    }.disabled(blocked)
+                    Button {confirmExport=true} label:{
+                        Label("Export configuration",systemImage:"square.and.arrow.up")
+                    }.disabled(blocked)
+                    Text("Back up and merge into the existing console configuration while stopped. Preserve workerKey and other settings. The app cannot apply or verify the configuration.").garlicFont(.caption).foregroundStyle(.secondary)
+                    if blocked {Text("Confirm worker shutdown before changing configuration.").garlicFont(.caption).foregroundStyle(.orange)}
+                    if exportError {Text("Could not export worker configuration.").foregroundStyle(.red)}
+                    Link("Official configuration source",destination:URL(string:"https://github.com/earthonion/garlic-worker/blob/v1.7.5/src/config.c")!)
+                }
+            }.listRowBackground(palette.card)
+        }
+        .garlicListBackground(palette.background)
+        .navigationTitle("Volunteer worker configuration")
+        .confirmationDialog("Export worker configuration?",isPresented:$confirmExport,titleVisibility:.visible) {
+            Button("I understand — export") {
+                guard !blocked else{return}
+                document=VolunteerConfigDocument(content:config.settingsText)
+                exporting=true
+            }
+            Button("Cancel",role:.cancel){}
+        } message:{
+            Text("This exports settings only. It does not apply them or start the worker. Preserve the existing worker key.")
+        }
+        .fileExporter(isPresented:$exporting,document:document,contentType:VolunteerConfigDocument.readableContentTypes[0],defaultFilename:"garlic-worker-settings.ini"){result in
+            if case .failure = result {exportError=true} else {exportError=false}
         }
     }
 }
