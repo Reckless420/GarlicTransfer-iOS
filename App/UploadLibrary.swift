@@ -163,17 +163,8 @@ enum UploadLibrary {
                 }
                 try fm.copyItem(at:input.result,to:destination)
                 try fm.setAttributes([.protectionKey:FileProtectionType.complete],ofItemAtPath:destination.path)
-                let reader=try FileHandle(forReadingFrom:destination)
-                defer{try? reader.close()}
-                var hash=SHA256(),count:UInt64=0
-                while let chunk=try reader.read(upToCount:1024*1024),!chunk.isEmpty {
-                    try Task.checkCancellation()
-                    count+=UInt64(chunk.count)
-                    guard count<=original.size else{throw WorkerError.invalid("Original download size changed.")}
-                    hash.update(data:chunk)
-                }
-                bytes=count;digest=hex(Data(hash.finalize()))
-                guard bytes==original.size,digest.lowercased()==original.sha256.lowercased() else{throw WorkerError.invalid("Original download checksum does not match.")}
+                digest=try DiskSaveIO.verifyDownloadedCopy(destination,size:original.size,sha256:original.sha256)
+                bytes=original.size
             } else {
                 guard size<=128*1024*1024 else{throw WorkerError.invalid("Invalid result ZIP")}
                 let image=try SaveOwner.encryptedRestoreImage(Data(contentsOf:input.result,options:.mappedIfSafe),limit:WorkerClient.maxInput)

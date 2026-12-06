@@ -698,6 +698,7 @@ struct Item: Codable, Identifiable {
             let local=folder.appendingPathComponent(file.name)
             do {
                 try FileManager.default.copyItem(at:original,to:local)
+                _=try DiskSaveIO.verifyDownloadedCopy(local,size:file.size,sha256:file.sha256)
                 try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
                 var item=Item(id:id,filename:"\(file.gameName) / \(file.name)",localPath:"\(id.uuidString)/\(file.name)",operation:.decrypt,account:"")
                 item.sourceResultID=file.id
@@ -1741,6 +1742,13 @@ struct Item: Codable, Identifiable {
                 let local=folder.appendingPathComponent(prepared.name)
                 do {
                     try FileManager.default.copyItem(at:prepared.url,to:local)
+                    if let original {
+                        let work=Task.detached(priority:.utility){
+                            try DiskSaveIO.verifyDownloadedCopy(local,size:original.size,sha256:original.sha256)
+                        }
+                        _=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                        try Task.checkCancellation()
+                    }
                     try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
                     var item=Item(id:newID,filename:filename,localPath:"\(newID.uuidString)/\(prepared.name)",operation:next,account:target)
                     item.sourceResultID=id

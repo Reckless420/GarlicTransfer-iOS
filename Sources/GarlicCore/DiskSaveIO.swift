@@ -1,5 +1,8 @@
 import Foundation
 import CZlib
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 /// Private staging and bounded file I/O for save processing.
 public enum DiskSaveIO {
@@ -35,6 +38,28 @@ public enum DiskSaveIO {
         }
         guard (try input.read(upToCount:1) ?? Data()).isEmpty else{throw WorkerError.invalid("Save changed while reading.")}
     }
+    #if canImport(CryptoKit)
+    /// Verify the staged bytes before the copy is committed to a queue or restore.
+    public static func verifyDownloadedCopy(_ url:URL,size:UInt64,sha256:String)throws->String {
+        guard size>0,sha256.utf8.count==64,PairingWire.hexBytes(sha256) != nil else {
+            throw WorkerError.invalid("Download checksum unavailable. Download the save again.")
+        }
+        let input=try FileHandle(forReadingFrom:url)
+        defer{try? input.close()}
+        var hash=SHA256(),count:UInt64=0
+        while let data=try input.read(upToCount:blockSize),!data.isEmpty {
+            try Task.checkCancellation()
+            guard UInt64(data.count)<=size-count else{throw WorkerError.invalid("Original download size changed.")}
+            count+=UInt64(data.count)
+            hash.update(data:data)
+        }
+        let digest=PairingWire.hex(Data(hash.finalize()))
+        guard count==size,digest==sha256.lowercased() else {
+            throw WorkerError.invalid("Original download checksum does not match.")
+        }
+        return digest
+    }
+    #endif
     public static func prefix(_ url:URL,count:Int)throws->Data {
         let input=try FileHandle(forReadingFrom:url);defer{try? input.close()}
         return try input.read(upToCount:count) ?? Data()
