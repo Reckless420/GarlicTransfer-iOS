@@ -2526,7 +2526,7 @@ struct Item: Codable, QueueSubmissionEntry {
             }
             downloadedFiles.removeAll{deletedOriginals.contains($0.id)}
             let count=removed.count+deletedOriginals.count
-            status=failures==0 ? "Deleted \(count) local save(s) or queue entries and matching Files copies. PS5 saves were kept." : "Removed \(count) local entries and matching Files copies, but \(failures) private file cleanup(s) failed. PS5 saves were kept."
+            status=failures==0 ? "Deleted \(count) local save(s) or queue entries and matching Files copies." : "Removed \(count) local entries and matching Files copies, but \(failures) private file cleanup(s) failed."
             filesStatus=status
         } catch {status="Delete failed: "+error.localizedDescription;filesStatus=status}
         recordLog("Files",status)
