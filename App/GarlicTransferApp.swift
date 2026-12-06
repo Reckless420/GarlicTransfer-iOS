@@ -1069,11 +1069,11 @@ struct Item: Codable, QueueSubmissionEntry {
         let safe=messages.map{
             privateReport(PrivacyText.redact(PrivacyText.redactCredentials($0,known:known),names:names),enabled:true)
         }
-        let count=logs.count
+        let lastLogID=logs.last?.id
         for message in safe {
             recordLog(item.operation.rawValue.capitalized,message,hostedJobFingerprint:fingerprint,persist:false)
         }
-        if logs.count != count {persistActivityLogs()}
+        if logs.last?.id != lastLogID {persistActivityLogs()}
         if running,let latest=safe.last {reportQueueItem(id,latest)}
     }
     func clearLogs() {logs=[];persistActivityLogs()}
