@@ -49,6 +49,7 @@ permissions:
   contents: read
 jobs:
   # Preview runs never compile an IPA or modify release assets or README.
+  # Successful development pushes also trigger the separate artifact retention workflow.
   publishing-preview:
     if: github.event_name == 'workflow_dispatch' && inputs.preview_only && inputs.release_type != 'none'
     runs-on: ubuntu-latest
