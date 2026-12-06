@@ -17,7 +17,7 @@ on:
           - 'prerelease'
           - 'stable'
   push:
-    branches: [main]
+    branches: [main, release/public-candidate]
     paths-ignore:
       - '**.md'
 # New pushes supersede development builds only. Explicit dispatches, including
@@ -29,7 +29,7 @@ permissions:
   contents: read
 jobs:
   native-helper:
-    if: github.event_name == 'push' || (inputs.experimental_helper && inputs.release_type == 'none')
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.experimental_helper && inputs.release_type == 'none')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
