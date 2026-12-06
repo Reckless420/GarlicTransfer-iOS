@@ -81,7 +81,7 @@ enum UpdateIPADownload {
                     try fm.createDirectory(at:candidate,withIntermediateDirectories:false)
                     return candidate
                 } catch let error as NSError {
-                    guard error.domain==NSCocoaErrorDomain,error.code==NSFileWriteFileExists else{throw error}
+                    guard error.domain==NSCocoaErrorDomain,error.code==CocoaError.Code.fileWriteFileExists.rawValue else{throw error}
                 }
             }
             throw WorkerError.invalid("Too many downloaded copies of this build.")
