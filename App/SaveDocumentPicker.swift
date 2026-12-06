@@ -9,10 +9,10 @@ struct SaveDocumentPicker:UIViewControllerRepresentable {
     let onCancel:()->Void
     func makeCoordinator()->Coordinator {Coordinator(parent:self)}
     func makeUIViewController(context:Context)->UIDocumentPickerViewController {
-        // Copy files into the importing app rather than relying on the
-        // provider URL after dismissal. Folder workspaces stay open in place
-        // so edits and security-scoped access retain their existing meaning.
-        let picker=UIDocumentPickerViewController(forOpeningContentTypes:folders ? [.folder] : [.data,.zip],asCopy:!folders)
+        // Open the current provider item; the model retains security access
+        // and makes its own coordinated snapshot in a unique staging folder.
+        // Avoid reusing the document picker's temporary imported copy.
+        let picker=UIDocumentPickerViewController(forOpeningContentTypes:folders ? [.folder] : [.data,.zip],asCopy:false)
         // Avoid the multi-select Open confirmation path that can stall on iOS.
         // The local ZIP browser supports batch selection.
         picker.allowsMultipleSelection = false

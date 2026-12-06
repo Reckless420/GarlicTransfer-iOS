@@ -44,6 +44,8 @@ struct Item: Codable, Identifiable {
     // Explicit retry after a confirmed batch failure must not repeat the same archive.
     var retryEncryptIndividually: Bool?
     var completedAt: Date?
+    var importSessionID: UUID?
+    var importedAt: Date?
 }
 @MainActor final class Model: ObservableObject {
     @Published var credentials = Keychain.load(origin:OnlineNetworkSettings.savedOrigin)
@@ -1554,6 +1556,7 @@ struct Item: Codable, Identifiable {
         launch(localImport:true) { [self] in
             defer{scoped.forEach{$0.stopAccessingSecurityScopedResource()}}
             recordLog("Import","Selected \(urls.count) file(s) for "+op.rawValue)
+            let importSession=UUID(),importDate=Date()
             var added=0
             do {
                 for url in urls {
@@ -1562,7 +1565,10 @@ struct Item: Codable, Identifiable {
                     let inputLimit=saveInputLimit
                     let staging=try makeSaveIOStaging()
                     defer{try? FileManager.default.removeItem(at:staging)}
-                    let work=Task.detached(priority:.utility){try SaveOwner.importToDisk(url,operation:op,limit:inputLimit,staging:staging)}
+                    let work=Task.detached(priority:.utility){
+                        let snapshot=try SaveImportSnapshot.copy(url,into:staging)
+                        return try SaveOwner.importToDisk(snapshot,operation:op,limit:inputLimit,staging:staging)
+                    }
                     let entries=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                     for entry in entries {
                         try Task.checkCancellation()
@@ -1575,7 +1581,9 @@ struct Item: Codable, Identifiable {
                             let local=folder.appendingPathComponent(name)
                             try FileManager.default.copyItem(at:entry.url,to:local)
                             try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
-                            appendToQueue(Item(id:id,filename:name,localPath:"\(id.uuidString)/\(name)",operation:op,account:target))
+                            var item=Item(id:id,filename:name,localPath:"\(id.uuidString)/\(name)",operation:op,account:target)
+                            item.importSessionID=importSession;item.importedAt=importDate
+                            appendToQueue(item)
                             try persist()
                             added+=1
                         } catch {items=old;try? FileManager.default.removeItem(at:folder);throw error}
@@ -1755,6 +1763,7 @@ struct Item: Codable, Identifiable {
         let scoped=urls.filter{$0.startAccessingSecurityScopedResource()}
         launch(localImport:true) { [self] in
             defer{scoped.forEach{$0.stopAccessingSecurityScopedResource()}}
+            let importSession=UUID(),importDate=Date()
             var count=0
             for url in urls {
                 try Task.checkCancellation()
@@ -1773,7 +1782,9 @@ struct Item: Codable, Identifiable {
                     try Task.checkCancellation()
                     try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
                     let old=items
-                    appendToQueue(Item(id:id,filename:root.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target))
+                    var item=Item(id:id,filename:root.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target)
+                    item.importSessionID=importSession;item.importedAt=importDate
+                    appendToQueue(item)
                     do{try persist()}catch{items=old;throw error}
                     count+=1
                 } catch {try? FileManager.default.removeItem(at:folder);throw error}
@@ -3333,13 +3344,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             let selection=original.map{file in
                 file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
             }
-            // Keep a decryption queue's related results together, but never
-            // mix different original download selections from the same day.
-            if let batch=item.batchID {return batch.uuidString+":"+(selection ?? "imported")}
-            return selection ?? item.id.uuidString
+            let session=SaveGameGrouping.sessionKey(id:item.id,importSession:item.importSessionID,batch:item.batchID,originalSelection:selection)
+            return item.operation == .decrypt ? session : session+":"+item.account.lowercased()
         }
         return grouped.map{id,items in
-            let date=items.compactMap{$0.completedAt ?? localDate(model.resultURL($0))}.min()
+            let date=items.compactMap{$0.importedAt ?? $0.completedAt ?? localDate(model.resultURL($0))}.min()
             return ResultDateGroup(id:id,date:date,entries:items)
         }.sorted{lhs,rhs in
             let a=lhs.date ?? .distantPast,b=rhs.date ?? .distantPast
@@ -3401,6 +3410,26 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
+    private func processedDateKey(_ game:String,_ session:String)->String {
+        "result:"+model.operation.rawValue+":"+game+":date:"+session
+    }
+    @ViewBuilder private func datedProcessedRows(_ group:SaveGameGroup<Item>,all:[Item])->some View {
+        let visible=Set(group.entries.map(\.id))
+        ForEach(resultDateGroups(all)){session in
+            let matching=session.entries.filter{visible.contains($0.id)}
+            if !matching.isEmpty {
+                DisclosureGroup(isExpanded:groupExpansion(processedDateKey(group.id,session.id))) {
+                    ForEach(matching){item in completedSaveRow(item)}
+                } label:{
+                    VStack(alignment:.leading,spacing:3) {
+                        if let date=session.date {Text(date.formatted(date:.abbreviated,time:.standard)).garlicFont(.subheadline,weight:.semibold)}
+                        else {Text("Save date unavailable").garlicFont(.subheadline,weight:.semibold)}
+                        (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves")).garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
     @ViewBuilder private var completedGameGroups:some View {
         let groups=resultGameGroups(search:saveGameSearch)
         let scope=model.operation.rawValue.capitalized+" results"
@@ -3410,12 +3439,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         let all=Dictionary(uniqueKeysWithValues:resultGameGroups(search:"").map{($0.id,$0.entries)})
         if !groups.isEmpty {groupControls(groups.flatMap{group in
-            [prefix+group.id]+(model.operation == .decrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : [])
+            [prefix+group.id]+(model.operation == .decrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : resultDateGroups(all[group.id] ?? group.entries).map{processedDateKey(group.id,$0.id)})
         })}
         ForEach(groups){group in
             DisclosureGroup(isExpanded:groupExpansion(prefix+group.id)) {
                 if model.operation == .decrypt {datedDecryptedRows(group,all:all[group.id] ?? group.entries)}
-                else {ForEach(group.entries){item in completedSaveRow(item)}}
+                else {datedProcessedRows(group,all:all[group.id] ?? group.entries)}
             } label:{
                 gameGroupLabel(group.title,id:group.id,count:group.entries.count)
                     .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())

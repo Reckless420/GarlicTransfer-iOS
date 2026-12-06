@@ -59,6 +59,9 @@ struct LocalSaveZIPPicker:View {
                 ToolbarItem(placement:.confirmationAction){
                     Button("Import (\(selection.count))") {
                         guard !finished else{return}
+                        let requested=selection
+                        load()
+                        guard error==nil,selection==requested else{return}
                         finished=true
                         onPick(entries.map(\.url).filter{selection.contains($0)})
                     }.disabled(selection.isEmpty || finished)

@@ -1128,3 +1128,5 @@
 "Verified storefronts" = "Lojas verificadas";
 "Catalogue region (not exclusive)" = "Região do catálogo (não exclusiva)";
 "Same PPSA across storefronts; no ReRegion needed for that ID." = "Mesmo PPSA em várias lojas; não é necessário alterar a região para esse ID.";
+
+"Save date unavailable" = "Data do save indisponível";
