@@ -6,7 +6,7 @@ final class UpdateIPATests:XCTestCase {
     private func ipa(bundle:String="dev.garlictransfer.ios",cpu:UInt32=0x0100000c,build:String="275")throws->Data {
         let plist=try PropertyListSerialization.data(fromPropertyList:[
             "CFBundleIdentifier":bundle,"CFBundleExecutable":"GarlicTransferIOS",
-            "CFBundleShortVersionString":"1.2.0","GarlicBuildVersion":"1.2.0",
+            "CFBundleShortVersionString":"0.4.23","GarlicBuildVersion":"0.4.23",
             "CFBundleVersion":build,"GarlicBuildNumber":build
         ],format:.binary,options:0)
         let header:[UInt32]=[0xfeedfacf,cpu,0,2,1,8,0,0,2,8]
@@ -17,7 +17,7 @@ final class UpdateIPATests:XCTestCase {
     }
 
     func testPublicIPAIdentityAndExecutable()throws {
-        let expected=try XCTUnwrap(AppBuildVersion(version:"1.2.0",build:275))
+        let expected=try XCTUnwrap(AppBuildVersion(version:"0.4.23",build:275))
         let valid=try ipa()
         XCTAssertEqual(try SaveOwner.validateRawUpdateIPA(valid,expected:expected),valid)
         XCTAssertThrowsError(try SaveOwner.validateRawUpdateIPA(ipa(bundle:"other.app"),expected:expected))
@@ -30,8 +30,8 @@ final class UpdateIPATests:XCTestCase {
         let inner=try ipa()
         let outer=try SaveOwner.storedZIP([.init(name:"GarlicTransfer-iOS-prototype-unsigned.ipa",bytes:inner)],limit:65536)
         XCTAssertEqual(try SaveOwner.updateIPA(outer),inner)
-        let renamed=try SaveOwner.storedZIP([.init(name:"GarlicTransfer-iOS-1.2.0.ipa",bytes:inner)],limit:65536)
-        XCTAssertEqual(try SaveOwner.updateIPA(renamed,expected:AppBuildVersion(version:"1.2.0",build:275)),inner)
+        let renamed=try SaveOwner.storedZIP([.init(name:"GarlicTransfer-iOS-0.4.23.ipa",bytes:inner)],limit:65536)
+        XCTAssertEqual(try SaveOwner.updateIPA(renamed,expected:AppBuildVersion(version:"0.4.23",build:275)),inner)
         let wrong=try SaveOwner.storedZIP([.init(name:"Other.ipa",bytes:inner)],limit:65536)
         XCTAssertThrowsError(try SaveOwner.updateIPA(wrong))
         let invalid=try SaveOwner.storedZIP([.init(name:"GarlicTransfer-iOS-prototype-unsigned.ipa",bytes:Data(repeating:0,count:100))],limit:65536)

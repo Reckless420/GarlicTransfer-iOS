@@ -104,9 +104,10 @@ public enum AppUpdateCheck {
         guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Update list too large.")}
         let releases=try JSONDecoder().decode([Release].self,from:data)
         var best:AvailableAppBuild?
+        var bestVersionTagged:AvailableAppBuild?
         for release in releases where !release.draft {
             if !release.tag_name.hasPrefix("ios-build-") {
-                if let candidate=versionTaggedBuild(release),isPreferred(candidate,over:best) {best=candidate}
+                if let candidate=versionTaggedBuild(release),isPreferred(candidate,over:bestVersionTagged) {bestVersionTagged=candidate}
                 continue
             }
             let suffix=release.tag_name.dropFirst("ios-build-".count)
@@ -135,7 +136,10 @@ public enum AppUpdateCheck {
                 if isPreferred(candidate,over:best) {best=candidate}
             }
         }
-        return best
+        // A numbered public release starts the public version sequence. Older
+        // development tags may have a higher marketing version and must not
+        // supersede it. Retain the legacy channel only as a fallback.
+        return bestVersionTagged ?? best
     }
     private static func isPreferred(_ candidate:AvailableAppBuild,over best:AvailableAppBuild?)->Bool {
         guard let best else{return true}

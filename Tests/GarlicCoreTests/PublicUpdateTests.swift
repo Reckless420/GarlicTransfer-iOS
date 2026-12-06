@@ -89,24 +89,33 @@ final class PublicUpdateTests:XCTestCase {
             try AppUpdateCheck.latestPublicBuild(JSONSerialization.data(withJSONObject:values))
         }
         let legacy=release("ios-build-50-b111","0.4.100",111,50,true)
-        let beta=release("v1.2.0-beta.1","1.2.0",120,60,true)
-        let stable=release("v1.2.0","1.2.0",121,61)
+        let beta=release("v0.4.23-beta.1","0.4.23",120,60,true)
+        let stable=release("v0.4.23","0.4.23",121,61)
         XCTAssertEqual(try parse([legacy])?.version.build,111)
-        XCTAssertEqual(try parse([legacy,beta])?.tag,"v1.2.0-beta.1")
+        XCTAssertEqual(try parse([legacy,beta])?.tag,"v0.4.23-beta.1")
         XCTAssertTrue(try XCTUnwrap(parse([beta])).isPrerelease)
         XCTAssertEqual(try parse([beta,stable,legacy])?.version.build,121)
         XCTAssertEqual(try parse([stable])?.runID,61)
-        XCTAssertEqual(try parse([stable])?.downloadURL.path,"/jxz4y/GarlicTransfer-iOS/releases/download/v1.2.0/GarlicTransfer-iOS-1.2.0.ipa")
+        XCTAssertEqual(try parse([stable])?.downloadURL.path,"/jxz4y/GarlicTransfer-iOS/releases/download/v0.4.23/GarlicTransfer-iOS-0.4.23.ipa")
         XCTAssertFalse(try XCTUnwrap(parse([stable])).isPrerelease)
+        XCTAssertEqual(try parse([legacy,stable])?.tag,"v0.4.23")
+        XCTAssertEqual(try parse([stable,legacy])?.tag,"v0.4.23")
+        let later=release("v0.4.24","0.4.24",123,70)
+        XCTAssertEqual(try parse([legacy,later,stable])?.tag,"v0.4.24")
+        let invalid=release("v0.4.24","0.4.24",123,70,false,false,"bad")
+        XCTAssertEqual(try parse([legacy,invalid])?.tag,"ios-build-50-b111")
+        let installed=try XCTUnwrap(parse([stable])).version
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:installed,latest:try parse([legacy,stable])),.current)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:installed,latest:try parse([legacy,later,stable])),.outdated)
         XCTAssertNil(try parse([
-            release("v1.2.1","1.2.0",122,62),
-            release("v1.2.0-beta.2","1.2.0",122,63,false),
-            release("v1.2.0","1.2.0",122,64,true),
-            release("v01.2.0","1.2.0",122,65),
-            release("v1.2.0-beta.0","1.2.0",122,66,true),
-            release("v1.2.0","1.2.0",122,67,false,true),
-            release("v1.2.0","1.2.0",122,68,false,false,"bad"),
-            release("v1.2.0","1.2.0",107,69)
+            release("v0.4.24","0.4.23",122,62),
+            release("v0.4.23-beta.2","0.4.23",122,63,false),
+            release("v0.4.23","0.4.23",122,64,true),
+            release("v00.4.23","0.4.23",122,65),
+            release("v0.4.23-beta.0","0.4.23",122,66,true),
+            release("v0.4.23","0.4.23",122,67,false,true),
+            release("v0.4.23","0.4.23",122,68,false,false,"bad"),
+            release("v0.4.23","0.4.23",107,69)
         ]))
         var missing=stable
         missing["assets"]=(stable["assets"] as! [[String:Any]]).prefix(1).map{$0}
