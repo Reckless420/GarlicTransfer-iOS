@@ -38,6 +38,16 @@ final class PhysicalTestingRegressions:XCTestCase {
         XCTAssertEqual(groups([leader,pending,member,separate]).count,4)
     }
 
+    func testQueueDisplayPreservesStatusWithoutExposingWorkerDetailsInPrivacyMode() {
+        let queued=QueueDisplayMessage(detail:"Queued 2 of 4",privateText:"Queued 2 of 4")
+        XCTAssertEqual(queued.text(privateMode:true),"Queued 2 of 4")
+        let running=QueueDisplayMessage(detail:"Resigning private save (2/8)",privateText:"Processing…")
+        XCTAssertEqual(running.text(privateMode:false),"Resigning private save (2/8)")
+        XCTAssertEqual(running.text(privateMode:true),"Processing…")
+        let downloading=QueueDisplayMessage(detail:"Downloading result",privateText:"Downloading result")
+        XCTAssertEqual(downloading.text(privateMode:true),"Downloading result")
+    }
+
     func testNormalBatchEncryptionKeepsEligibilityAndIndividualRetry() {
         let account="0123456789abcdef"
         XCTAssertTrue(EncryptionQueueGrouping.eligible(officialHosted:true,account:account,hasTitleOverride:false,retryIndividually:false))

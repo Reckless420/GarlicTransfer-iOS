@@ -263,3 +263,19 @@ public enum QueueBatchDisplay {
         return groups
     }
 }
+
+/// Keep fixed queue status labels available in Privacy Mode without exposing
+/// detailed messages supplied by a remote worker.
+public struct QueueDisplayMessage: Equatable, Sendable {
+    private let detail: String
+    private let privateText: String
+
+    public init(detail: String, privateText: String) {
+        self.detail = detail
+        self.privateText = privateText
+    }
+
+    public func text(privateMode: Bool) -> String {
+        privateMode ? privateText : detail
+    }
+}

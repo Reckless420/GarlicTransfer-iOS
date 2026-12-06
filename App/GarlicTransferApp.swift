@@ -754,7 +754,7 @@ struct Item: Codable, QueueSubmissionEntry {
         loadCongested=store.congested
         loadAvailable=store.loadAvailable()
     }
-    @Published private(set) var queueMessages:[UUID:String]=[:]
+    @Published private(set) var queueMessages:[UUID:QueueDisplayMessage]=[:]
     func setProcessingMode(_ mode:QueueProcessingMode) {
         guard !busy,!congestionLocksFast,!useLocalWorker else{return}
         manualProcessingMode=mode
@@ -769,8 +769,8 @@ struct Item: Codable, QueueSubmissionEntry {
         get {Date(timeIntervalSince1970:UserDefaults.standard.double(forKey:"workerSubmissionRetryDate"))}
         set {UserDefaults.standard.set(newValue.timeIntervalSince1970,forKey:"workerSubmissionRetryDate")}
     }
-    func queueMessage(_ item:Item)->String {
-        if let message=queueMessages[item.id] {return message}
+    func queueMessage(_ item:Item,privateMode:Bool=false)->String {
+        if let message=queueMessages[item.id] {return message.text(privateMode:privateMode)}
         if QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {return busy ? "Submitting…" : "Submission unconfirmed"}
         if item.phase=="local-interrupted" {return busy ? "Processing locally…" : "Local job interrupted · restart from input"}
         if item.phase=="known" {return busy ? "Accepted" : "Accepted · resumable"}
@@ -789,9 +789,10 @@ struct Item: Codable, QueueSubmissionEntry {
         }
         return status
     }
-    private func reportQueueItem(_ id:UUID,_ message:String) {
+    private func reportQueueItem(_ id:UUID,_ message:String,privateText:String?=nil) {
         let ids=items.first(where:{$0.id==id}).map{queueRemovalGroup($0)} ?? [id]
-        for member in ids where queueMessages[member] != message {queueMessages[member]=message}
+        let display=QueueDisplayMessage(detail:message,privateText:privateText ?? message)
+        for member in ids where queueMessages[member] != display {queueMessages[member]=display}
     }
     private let workLease=WorkExecutionLease()
     private var resumeAfterBackground:GarlicCore.Operation?
@@ -1074,7 +1075,7 @@ struct Item: Codable, QueueSubmissionEntry {
             recordLog(item.operation.rawValue.capitalized,message,hostedJobFingerprint:fingerprint,persist:false)
         }
         if logs.last?.id != lastLogID {persistActivityLogs()}
-        if running,let latest=safe.last {reportQueueItem(id,latest)}
+        if running,let latest=safe.last {reportQueueItem(id,latest,privateText:"Processing…")}
     }
     func clearLogs() {logs=[];persistActivityLogs()}
     func clearUploadHistory() {
@@ -3672,7 +3673,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                                 VStack(alignment:.leading,spacing:5) {
                                     Text(item.filename.components(separatedBy:" / ").first ?? item.filename).garlicFont(.headline)
                                     Text("\(members.count) saves · 1 server job").garlicFont(.caption).foregroundStyle(.secondary)
-                                    Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).garlicFont(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
+                                    Text(model.localized(model.queueMessage(item,privateMode:privacyMode))).garlicFont(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
                                 }
                                 .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                                 .contextMenu {queueBatchMenu(item)}
@@ -3680,7 +3681,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         } else {
                             VStack(alignment:.leading,spacing:5) {
                                 Text(item.filename).lineLimit(2)
-                                Text(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item))).garlicFont(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
+                                Text(model.localized(model.queueMessage(item,privateMode:privacyMode))).garlicFont(.caption).foregroundStyle(item.phase == "failed" ? Color.red : Color.secondary)
                                 queueRemoveButton(item)
                             }
                             .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
@@ -3755,7 +3756,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 } else if group.members.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
                     Text(model.localized(model.busy ? "Submitting…" : "Submission unconfirmed")).garlicFont(.caption).foregroundStyle(.secondary)
                 } else if done<group.members.count {
-                    Text(model.localized(privacyMode ? group.leader.phase.capitalized : model.queueMessage(group.leader))).garlicFont(.caption).foregroundStyle(.secondary)
+                    Text(model.localized(model.queueMessage(group.leader,privateMode:privacyMode))).garlicFont(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
@@ -3874,7 +3875,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func activityFileRow(_ item:Item)->some View {
                     VStack(alignment:.leading,spacing:6) {
                         Label(item.filename,systemImage:item.phase == "done" ? "checkmark.circle.fill" : "clock").lineLimit(2)
-                        Text("\(model.localized(item.operation.rawValue.capitalized)) · \(model.localized(privacyMode ? item.phase.capitalized : model.queueMessage(item)))").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("\(model.localized(item.operation.rawValue.capitalized)) · \(model.localized(model.queueMessage(item,privateMode:privacyMode)))").garlicFont(.caption).foregroundStyle(.secondary)
                         if let url = model.resultURL(item) { ShareLink(item:url) { Label("Export ZIP",systemImage:"square.and.arrow.up") } }
                         if item.operation == .decrypt && item.phase == "done" { ownerDetails(item) }
                         if item.phase == "done" {
