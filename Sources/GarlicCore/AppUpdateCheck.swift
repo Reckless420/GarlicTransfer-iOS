@@ -418,6 +418,92 @@ public enum ActionsUpdateCheck {
             throw WorkerError.invalid("Actions read access could not be verified.")
         }
     }
+    private struct ChangelogRelease:Decodable {
+        let tag_name:String
+        let draft:Bool
+        let prerelease:Bool
+        let published_at:String?
+        let body:String?
+    }
+    private struct ChangelogCommit:Decodable {
+        struct Commit:Decodable {let message:String}
+        let sha:String
+        let commit:Commit
+    }
+    private struct ChangelogComparison:Decodable {
+        let status:String
+        let total_commits:Int
+        let commits:[ChangelogCommit]
+    }
+    public static func changelogSourceSHA(_ data:Data,version:String,type:PublicReleaseType)throws->String? {
+        guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Release history is too large. Enter notes manually.")}
+        let releases=try JSONDecoder().decode([ChangelogRelease].self,from:data)
+        guard releases.count<100 else{throw WorkerError.invalid("Release history is too large. Enter notes manually.")}
+        func marker(_ body:String?)->String? {
+            guard let body,let range=body.range(of:"<!-- garlic-source:[a-f0-9]{40} -->",options:.regularExpression) else{return nil}
+            return String(body[range].dropFirst("<!-- garlic-source:".count).dropLast(" -->".count))
+        }
+        if type == .stable,let current=releases.first(where:{$0.tag_name=="v"+version}) {
+            guard !current.draft,!current.prerelease else{throw WorkerError.invalid("Existing release requires manual review.")}
+            return marker(current.body)
+        }
+        return releases.filter{!$0.draft && !$0.prerelease && marker($0.body) != nil}
+            .max{($0.published_at ?? "") < ($1.published_at ?? "")}.flatMap{marker($0.body)}
+    }
+    public static func editableChangelog(_ messages:[String])->String {
+        var notes=""
+        for message in messages {
+            let first=String(message.prefix{!$0.isNewline})
+            guard !first.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+                  first.range(of:#"^(docs|ci|chore|merge|test|build)(?:[(: ]|$)|\[skip ci\]|^Trigger (?:candidate|development) build"#,options:[.regularExpression,.caseInsensitive]) == nil else{continue}
+            // Never let commit messages introduce hidden source markers.
+            let safe=first.replacingOccurrences(of:"<!--",with:"").replacingOccurrences(of:"-->",with:"")
+            let line=(notes.isEmpty ? "" : "\n")+"- "+safe
+            if notes.utf8.count+line.utf8.count>4000 {
+                // Keep valid Unicode and do not silently add partial bullets.
+                if notes.isEmpty {
+                    for character in line {
+                        guard notes.utf8.count+String(character).utf8.count<=4000 else{break}
+                        notes.append(character)
+                    }
+                }
+                break
+            }
+            notes+=line
+        }
+        return notes.isEmpty ? "- Maintenance and stability improvements." : notes
+    }
+    public static func generateChangelog(version:String,type:PublicReleaseType,token:String)async throws->String {
+        guard let parsed=AppBuildVersion(version:version,build:108),parsed.version==version,version.utf8.count<=29,
+              !token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else {
+            throw WorkerError.invalid("Enter a valid version and GitHub token.")
+        }
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        func load(_ path:String)async throws->Data {
+            let (data,response)=try await s.data(for:apiRequest(path,token:token))
+            try check(response,stage:"Changelog")
+            guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Release history is too large. Enter notes manually.")}
+            return data
+        }
+        let releaseData=try await load("releases?per_page=100")
+        let previous=try changelogSourceSHA(releaseData,version:version,type:type)
+        let recentData=try await load("commits?sha=release%2Fpublic-candidate&per_page=20")
+        let recent=try JSONDecoder().decode([ChangelogCommit].self,from:recentData)
+        guard let head=recent.first?.sha,head.range(of:"^[a-f0-9]{40}$",options:.regularExpression) != nil else {
+            throw WorkerError.invalid("Could not identify the candidate source commit.")
+        }
+        let commits:[ChangelogCommit]
+        if let previous {
+            let data=try await load("compare/\(previous)...\(head)")
+            let comparison=try JSONDecoder().decode(ChangelogComparison.self,from:data)
+            guard ["ahead","identical"].contains(comparison.status),comparison.total_commits<=comparison.commits.count else {
+                throw WorkerError.invalid("Incomplete or divergent commit comparison. Enter notes manually.")
+            }
+            commits=comparison.commits
+        } else {commits=recent}
+        return editableChangelog(commits.map{$0.commit.message})
+    }
     public static func runsPath(channel:ActionsBuildChannel)->String {
         switch channel {
         case .main:return "actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10"

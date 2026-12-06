@@ -3,6 +3,27 @@ import XCTest
 @testable import GarlicCore
 
 final class PublicUpdateTests:XCTestCase {
+    func testEditableChangelogFiltersAndBounds() {
+        let notes=ActionsUpdateCheck.editableChangelog(["Fix save grouping\nDetails","ci: update cache","Docs: notes","Merge branch","Build package","Trigger candidate build","Keep me [skip ci]","Added support"])
+        XCTAssertEqual(notes,"- Fix save grouping\n- Added support")
+        XCTAssertEqual(ActionsUpdateCheck.editableChangelog(["ci: only"]),"- Maintenance and stability improvements.")
+        let long=ActionsUpdateCheck.editableChangelog([String(repeating:"😀",count:1500)])
+        XCTAssertLessThanOrEqual(long.utf8.count,4000)
+        XCTAssertFalse(ActionsUpdateCheck.editableChangelog(["Fix <!-- hidden -->"]).contains("<!--"))
+    }
+    func testChangelogSourceSelection()throws {
+        let old=String(repeating:"a",count:40),current=String(repeating:"b",count:40)
+        let rows:[[String:Any]]=[
+            ["tag_name":"v0.4.22","draft":false,"prerelease":false,"published_at":"2026-11-30T10:00:00Z","body":"<!-- garlic-source:\(old) -->"],
+            ["tag_name":"v0.4.23","draft":false,"prerelease":false,"published_at":"2026-12-01T10:00:00Z","body":"<!-- garlic-source:\(current) -->"],
+            ["tag_name":"v0.4.24","draft":true,"prerelease":false,"published_at":"2026-12-02T10:00:00Z","body":"<!-- garlic-source:\(old) -->"]
+        ]
+        let data=try JSONSerialization.data(withJSONObject:rows)
+        XCTAssertEqual(try ActionsUpdateCheck.changelogSourceSHA(data,version:"0.4.22",type:.stable),old)
+        XCTAssertEqual(try ActionsUpdateCheck.changelogSourceSHA(data,version:"0.4.25",type:.stable),current)
+        XCTAssertEqual(try ActionsUpdateCheck.changelogSourceSHA(data,version:"0.4.23",type:.prerelease),current)
+        XCTAssertNil(try ActionsUpdateCheck.changelogSourceSHA(Data("[]".utf8),version:"0.4.23",type:.stable))
+    }
     func testDeveloperIdentityAuthorization()throws {
         XCTAssertTrue(ActionsUpdateCheck.developerIdentityAllowed(login:"JXZ4Y",repositoryMetadata:nil))
         XCTAssertFalse(ActionsUpdateCheck.developerIdentityAllowed(login:"random-user",repositoryMetadata:nil))

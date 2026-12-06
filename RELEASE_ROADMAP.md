@@ -176,3 +176,7 @@ Authorized developer updates now offer Public releases, GitHub Actions (main), a
 ### Repeat completed Encrypt/Resign handoffs
 
 Physical testing showed 18 explicitly selected decrypted saves being rejected as matching jobs after the previous encryption batch had completed. The result handoff duplicate predicate now excludes completed jobs while preserving existing failed-job behavior and all pending/accepted/unconfirmed/interrupted duplicate checks. Previous results and source workspaces remain intact; no automatic job replay is added. Regression coverage added; native CI and on-device repeat-batch verification pending.
+
+### Editable generated release notes
+
+The developer publishing screen can generate commit-based changelog bullets into the existing editable notes field through read-only GitHub requests. It follows the preview baseline (current managed stable tag, otherwise latest managed stable release, otherwise recent candidate commits), bounds notes to 4000 UTF-8 bytes and confirms before replacing existing text. Nonblank edited notes are passed unchanged to preview/preparation; blank notes preserve automatic generation. Generated notes are a snapshot of the candidate branch when requested. No live publication is enabled.

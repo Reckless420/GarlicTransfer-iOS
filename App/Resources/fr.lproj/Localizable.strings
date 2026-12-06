@@ -1161,3 +1161,12 @@
 "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Compile la version et le numéro de build sélectionnés et simule la publication. Aucune version, étiquette ni README ne sera modifié.";
 "Choose preview or prepare. Live publishing is locked." = "Choisissez l’aperçu ou la préparation. La publication est verrouillée.";
 "Release candidate builds" = "Builds candidats";
+"Generate changelog" = "Générer le journal des modifications";
+"Replace current release notes?" = "Remplacer les notes actuelles ?";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "Modifiez les notes générées avant l’aperçu ou la préparation. Si elles sont vides, elles seront générées pendant le workflow.";
+"Could not generate changelog. Enter notes manually or try again." = "Impossible de générer les notes. Saisissez-les manuellement ou réessayez.";
+"Release history is too large. Enter notes manually." = "Historique trop volumineux. Saisissez les notes manuellement.";
+"Existing release requires manual review." = "La version existante nécessite une vérification manuelle.";
+"Enter a valid version and GitHub token." = "Saisissez une version et un jeton GitHub valides.";
+"Could not identify the candidate source commit." = "Impossible d’identifier le commit candidat.";
+"Incomplete or divergent commit comparison. Enter notes manually." = "Comparaison incomplète ou divergente. Saisissez les notes manuellement.";

@@ -1161,3 +1161,12 @@
 "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.";
 "Choose preview or prepare. Live publishing is locked." = "Choose preview or prepare. Live publishing is locked.";
 "Release candidate builds" = "Release candidate builds";
+"Generate changelog" = "Generate changelog";
+"Replace current release notes?" = "Replace current release notes?";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow.";
+"Could not generate changelog. Enter notes manually or try again." = "Could not generate changelog. Enter notes manually or try again.";
+"Release history is too large. Enter notes manually." = "Release history is too large. Enter notes manually.";
+"Existing release requires manual review." = "Existing release requires manual review.";
+"Enter a valid version and GitHub token." = "Enter a valid version and GitHub token.";
+"Could not identify the candidate source commit." = "Could not identify the candidate source commit.";
+"Incomplete or divergent commit comparison. Enter notes manually." = "Incomplete or divergent commit comparison. Enter notes manually.";

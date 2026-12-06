@@ -1161,3 +1161,12 @@
 "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "构建选定的版本和构建号并演练发布。不会修改发行版、标签或 README。";
 "Choose preview or prepare. Live publishing is locked." = "请选择预览或准备。正式发布已锁定。";
 "Release candidate builds" = "候选版本构建";
+"Generate changelog" = "生成更新日志";
+"Replace current release notes?" = "替换当前发行说明？";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "预览或准备前可编辑生成的说明。留空将在工作流中自动生成。";
+"Could not generate changelog. Enter notes manually or try again." = "无法生成更新日志。请手动输入或重试。";
+"Release history is too large. Enter notes manually." = "发行历史过大。请手动输入说明。";
+"Existing release requires manual review." = "现有发行版需要手动审核。";
+"Enter a valid version and GitHub token." = "请输入有效版本和 GitHub 令牌。";
+"Could not identify the candidate source commit." = "无法识别候选源提交。";
+"Incomplete or divergent commit comparison. Enter notes manually." = "提交比较不完整或已分叉。请手动输入说明。";

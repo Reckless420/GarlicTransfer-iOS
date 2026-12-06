@@ -170,7 +170,8 @@ private enum UpdateTokenStore {
     @Published private(set) var publishingAccessCheckedAt:Date?
     @Published private(set) var checkingPublishingAccess=false
     @Published private(set) var publishingAccessMessage=""
-    var busy:Bool {checking || downloading || openingDirectSigner || publishing}
+    @Published private(set) var generatingChangelog=false
+    var busy:Bool {checking || downloading || openingDirectSigner || publishing || generatingChangelog}
     private func resetPublishingAccess() {
         permissionGeneration+=1
         permissionTask?.cancel();permissionTask=nil
@@ -211,6 +212,23 @@ private enum UpdateTokenStore {
             self.rememberPublishingAccess(result,fingerprint:fingerprint)
             self.checkingPublishingAccess=false
             self.permissionTask=nil
+        }
+    }
+    func generateChangelog(version:String,type:PublicReleaseType,onReady:@escaping @MainActor (String)->Void) {
+        guard !busy,developerAccessGranted,canPublish,let token=UpdateTokenStore.load(),!token.isEmpty else{return}
+        let generation=readGeneration
+        generatingChangelog=true
+        publishMessage=""
+        Task { [weak self] in
+            guard let self else{return}
+            defer{self.generatingChangelog=false}
+            do {
+                let notes=try await ActionsUpdateCheck.generateChangelog(version:version,type:type,token:token)
+                guard self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
+                onReady(notes)
+            } catch {
+                self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not generate changelog. Enter notes manually or try again."
+            }
         }
     }
     func publish(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false) {
@@ -462,6 +480,10 @@ private enum UpdateTokenStore {
     @State private var publishVersion=AppBuild.installed?.version ?? "0.4.23"
     @State private var publishBuild=String(AppBuild.installed?.build ?? 112)
     @State private var releaseNotes=""
+    @State private var confirmRegenerateNotes=false
+    private func generateNotes() {
+        monitor.generateChangelog(version:publishVersion,type:releaseType) {notes in releaseNotes=notes}
+    }
     @State private var updateREADME=true
     @State private var previewMultipleBuilds=false
     private var publishingDraft:PublicPublishingDraft? {
@@ -616,10 +638,24 @@ private enum UpdateTokenStore {
                     Text("Stable").tag(PublicReleaseType.stable)
                     Text("Prerelease").tag(PublicReleaseType.prerelease)
                 }.disabled(monitor.busy)
-                TextField("Version",text:$publishVersion).keyboardType(.decimalPad).autocorrectionDisabled()
-                TextField("Build number",text:$publishBuild).keyboardType(.numberPad)
+                TextField("Version",text:$publishVersion).keyboardType(.decimalPad).autocorrectionDisabled().disabled(monitor.busy)
+                TextField("Build number",text:$publishBuild).keyboardType(.numberPad).disabled(monitor.busy)
                 Text("Release notes (optional)").garlicFont(.caption).foregroundStyle(.secondary)
-                TextEditor(text:$releaseNotes).frame(minHeight:80)
+                Button {
+                    if releaseNotes.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {generateNotes()}
+                    else {confirmRegenerateNotes=true}
+                } label:{
+                    HStack {
+                        Label("Generate changelog",systemImage:"text.badge.plus")
+                        if monitor.generatingChangelog {Spacer();ProgressView()}
+                    }
+                }.disabled(monitor.busy || publishVersion.isEmpty)
+                    .confirmationDialog("Replace current release notes?",isPresented:$confirmRegenerateNotes,titleVisibility:.visible) {
+                        Button("Generate changelog"){generateNotes()}
+                        Button("Cancel",role:.cancel){}
+                    }
+                TextEditor(text:$releaseNotes).frame(minHeight:140).disabled(monitor.busy)
+                Text("Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow.").garlicFont(.caption).foregroundStyle(.secondary)
                 Toggle("Automatically update README changelog",isOn:$updateREADME).disabled(monitor.busy)
                 if releaseType == .stable {
                     Toggle("Simulate multiple builds",isOn:$previewMultipleBuilds).disabled(monitor.busy)
