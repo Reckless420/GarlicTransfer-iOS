@@ -524,7 +524,7 @@ import GarlicCore
         })
     }
 
-    private func groupedSaves<Entry,Row:View>(_ games:[UploadGameGroup<Entry>],original:Bool,@ViewBuilder row:(Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
+    private func groupedSaves<Entry,Row:View>(_ games:[UploadGameGroup<Entry>],original:Bool,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
         let ownerKeys=Set(games.flatMap{$0.users.map(\.id)}).sorted()
         let numbers=Dictionary(uniqueKeysWithValues:ownerKeys.enumerated().map{($0.element,$0.offset+1)})
         return ForEach(games) {game in
