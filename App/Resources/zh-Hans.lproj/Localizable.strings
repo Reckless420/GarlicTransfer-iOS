@@ -1130,3 +1130,12 @@
 "Same PPSA across storefronts; no ReRegion needed for that ID." = "多个商店共用同一 PPSA；此 ID 无需跨区转换。";
 
 "Save date unavailable" = "存档日期不可用";
+
+// Direct original restore
+"Select at least one save." = "请至少选择一个存档。";
+"Transfer original and processed saves separately." = "请分别传输原始存档和已处理的存档。";
+"Original saves must be restored to their source PS5." = "原始存档必须恢复到来源 PS5。";
+"Confirm the original PS5 account and title before restoring." = "恢复前请确认原始 PS5 账户和游戏。";
+"Original save account does not match the destination console user." = "原始存档账户与目标 PS5 用户不匹配。";
+"Confirm original PS5 account and console" = "确认原始 PS5 账户和主机";
+"Original saves are restored unchanged. For a different account or region, resign or convert first." = "原始存档将原样恢复。若要使用其他账户或地区，请先重新签名或转换。";

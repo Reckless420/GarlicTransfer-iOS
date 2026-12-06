@@ -470,7 +470,15 @@ struct Item: Codable, Identifiable {
     }
     func uploadBlockers(_ ids:Set<UUID>)->[String] {
         var reasons:[String]=[]
-        if ids.isEmpty {reasons.append("Select at least one encrypted or resigned save.")}
+        if ids.isEmpty {reasons.append("Select at least one save.")}
+        let originals=downloadedFiles.filter{ids.contains($0.id)}
+        if !originals.isEmpty {
+            if originals.count != ids.count {reasons.append("Transfer original and processed saves separately.")}
+            if Set(originals.map{downloadedURL($0).deletingLastPathComponent()}).count>1 {reasons.append("Select saves from the same original download session")}
+            if let host=selectedConsole?.info.hostID.lowercased(),originals.contains(where:{$0.sourceHostID.map{$0.lowercased() != host} ?? false}) {
+                reasons.append("Original saves must be restored to their source PS5.")
+            }
+        }
 
         if searching {reasons.append("PS5 discovery is running.")}
         if selectedConsole==nil {reasons.append("Locate and select your PS5.")}
@@ -511,6 +519,7 @@ struct Item: Codable, Identifiable {
         let originals=Dictionary(downloadedFiles.map{($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
         let dir=directory
         let sources=ids.compactMap { id -> (UUID,[URL],String?)? in
+            if let original=originals[id] {return (id,[],original)}
             guard let item=jobs[id],item.phase=="done",item.operation != .decrypt else{return nil}
             var cursor:UUID?=id,seen=Set<UUID>(),archives:[URL]=[]
             while let current=cursor,seen.insert(current).inserted,let job=jobs[current] {
@@ -539,6 +548,10 @@ struct Item: Codable, Identifiable {
         return await withTaskCancellationHandler(operation:{await work.value},onCancel:{work.cancel()})
     }
     func existingUploadTitles(_ ids:Set<UUID>,destinationTitle:String)->[String] {
+        // Older downloads may not record the account. Always show the
+        // existing-save warning for a raw restore, even with a stale cache.
+        let raw=downloadedFiles.filter{ids.contains($0.id)}
+        if !raw.isEmpty {return Array(Set(raw.map(\.title))).sorted()}
         guard let host=selectedConsole?.info.hostID,
               let folder=try? ConsoleUploadContext.folder(root:downloadsRoot,host:host) else{return []}
         let file=folder.appendingPathComponent("destination-accounts.json")
@@ -554,7 +567,7 @@ struct Item: Codable, Identifiable {
             return title
         })).sorted()
     }
-    func startUpload(_ ids:Set<UUID>,destinationTitle:String="",allowTitleOverride:Bool=false) {
+    func startUpload(_ ids:Set<UUID>,destinationTitle:String="",allowTitleOverride:Bool=false,confirmOriginalAccount:Bool=false) {
         guard canStartUpload(ids),let console=selectedConsole,let approval=ConsoleApprovalStore.load(console.info.hostID),let key=transferKey else{return}
         lastUploadSelection=ids
         resetUploadDisplay()
@@ -564,7 +577,7 @@ struct Item: Codable, Identifiable {
             defer{uploading=false;uploadNeedsPower=false;uploadPowerConfirmed=false}
             var transferStarted=false
             do {
-                let package=try await prepareUploadLibrary(ids,destinationTitle:destinationTitle,allowTitleOverride:allowTitleOverride)
+                let package=try await prepareUploadLibrary(ids,destinationTitle:destinationTitle,allowTitleOverride:allowTitleOverride,confirmOriginalAccount:confirmOriginalAccount)
                 defer{try? FileManager.default.removeItem(at:package.root)}
                 try Task.checkCancellation()
                 recordLog("Upload","Prepared \(package.count) images, \(package.bytes) bytes, catalogue integrity check passed.")
@@ -604,9 +617,11 @@ struct Item: Codable, Identifiable {
             }
         }
     }
-    private func prepareUploadLibrary(_ ids:Set<UUID>,destinationTitle:String,allowTitleOverride:Bool) async throws ->PreparedUpload {
+    private func prepareUploadLibrary(_ ids:Set<UUID>,destinationTitle:String,allowTitleOverride:Bool,confirmOriginalAccount:Bool) async throws ->PreparedUpload {
         let selected=items.filter{ids.contains($0.id)}
-        guard !selected.isEmpty,selected.count==ids.count,selected.allSatisfy({$0.phase=="done" && $0.operation != .decrypt}) else{throw WorkerError.invalid("Select completed encrypted results")}
+        let raw=downloadedFiles.filter{ids.contains($0.id)}
+        guard !ids.isEmpty,raw.count+selected.count==ids.count,selected.allSatisfy({$0.phase=="done" && $0.operation != .decrypt}) else{throw WorkerError.invalid("Select completed encrypted results")}
+        guard raw.isEmpty || selected.isEmpty else{throw WorkerError.invalid("Transfer original and processed saves separately.")}
         guard let console=selectedConsole else{throw WorkerError.invalid("Locate the paired PS5 first")}
         recordLog("Upload","Checking saved metadata for the selected transfer PS5…")
         let context=try ConsoleUploadContext.load(root:downloadsRoot,host:console.info.hostID,deviceName:DeviceCopy.name)
@@ -622,6 +637,21 @@ struct Item: Codable, Identifiable {
         guard !known.contains(where:{$0 != title}) || allowTitleOverride else{throw WorkerError.invalid("Confirm the manual destination title before transferring.")}
         if known.contains(where:{$0 != title}) {recordLog("Upload","Manual destination title override: "+title)}
         let root=directory.appendingPathComponent("UploadStaging",isDirectory:true)
+        if !raw.isEmpty {
+            guard confirmOriginalAccount,let first=raw.first,raw.allSatisfy({$0.title==title && $0.owner.lowercased()==first.owner.lowercased() && ($0.sourceHostID?.lowercased()==console.info.hostID.lowercased() || $0.sourceHostID==nil)}) else {
+                throw WorkerError.invalid("Confirm the original PS5 account and title before restoring.")
+            }
+            let accounts=Set(raw.compactMap{$0.sourceAccountID?.lowercased()})
+            guard accounts.count<=1 else{throw WorkerError.invalid("Original save account does not match the destination console user.")}
+            let inputs=raw.map{file in
+                let url=downloadedURL(file)
+                return UploadPreparationInput(original:file,result:url,originalManifest:url.deletingLastPathComponent().appendingPathComponent("manifest.json"),unchangedOriginal:true)
+            }
+            recordLog("Upload","Restoring unchanged downloaded originals.")
+            let expectedAccount=accounts.first
+            let work=Task.detached(priority:.utility){try UploadLibrary.prepare(inputs,root:root,context:context,expectedAccount:expectedAccount)}
+            return try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+        }
         var inputs:[UploadPreparationInput]=[]
         var external:[ExternalUploadInput]=[]
         for item in selected {
@@ -1221,6 +1251,38 @@ struct Item: Codable, Identifiable {
         return nil
     }
     private var nextProbe = Date.distantPast
+    private var pairedProbeActive=false
+    private var pairedProbeMisses=0
+    private func probePairedConsole(_ selected:LocatedConsole) {
+        guard !pairedProbeActive else{return}
+        pairedProbeActive=true
+        let generation=probeGeneration
+        let host=selected.info.hostID.lowercased(),ip=selected.ip
+        Task { [weak self] in
+            let match=await Task.detached(priority:.utility) {
+                (try? LANDiscovery.scan(manualIP:ip,cachedIP:nil,responseWindow:2.5))?.first(where:{$0.info.hostID.lowercased()==host})
+            }.value
+            guard let self else{return}
+            self.pairedProbeActive=false
+            guard self.foreground,self.autoReconnect,!self.busy,!self.searching,!self.pairing,!self.uploadReviewActive,
+                  self.probeGeneration==generation,self.selectedConsole?.info.hostID.lowercased()==host,
+                  self.selectedConsole?.ip==ip,ConsoleApprovalStore.exists(host) else{return}
+            if let match {
+                self.pairedProbeMisses=0
+                self.selectedConsole=match
+                self.console="\(match.info.name) · Paired"
+                self.nextProbe=Date().addingTimeInterval(15)
+            } else {
+                self.pairedProbeMisses+=1
+                self.nextProbe=Date().addingTimeInterval(5)
+                if self.pairedProbeMisses>=2 {
+                    self.pairedProbeMisses=0
+                    self.selectedConsole=nil
+                    self.discover(automatic:true)
+                }
+            }
+        }
+    }
     private var lastFullScan = Date.distantPast
     func setAutoReconnect(_ enabled:Bool) {
         autoReconnect=enabled
@@ -1235,12 +1297,15 @@ struct Item: Codable, Identifiable {
         reconnectLoop?.cancel()
         reconnectLoop=nil
         guard active,autoReconnect else { return }
-        nextProbe = .distantPast
+        pairedProbeMisses=0
+        nextProbe = selectedConsole == nil ? .distantPast : Date().addingTimeInterval(15)
         reconnectLoop=Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 if !self.uploadReviewActive && !self.busy && !self.searching && !self.pairing && Date() >= self.nextProbe {
-                    self.discover(automatic:true)
+                    if let selected=self.selectedConsole,ConsoleApprovalStore.exists(selected.info.hostID) {
+                        self.probePairedConsole(selected)
+                    } else {self.discover(automatic:true)}
                 }
                 do { try await Task.sleep(for:.seconds(2)) } catch { return }
             }
@@ -2534,6 +2599,7 @@ struct Item: Codable, Identifiable {
             console="That device is a GarlicTransfer source, not a PS5."
             return
         }
+        pairedProbeMisses=0
         selectedConsole = result
         consoleIP = result.ip
         console = "\(result.info.name) · \(ConsoleApprovalStore.exists(result.info.hostID) ? "Paired" : "Discovered, not paired")"
@@ -2547,6 +2613,7 @@ struct Item: Codable, Identifiable {
     }
     func discover(manual: Bool = false, automatic: Bool = false) {
         guard canManageConsoles else { return }
+        pairedProbeMisses=0
         let manualIP = manual ? consoleIP.trimmingCharacters(in:.whitespacesAndNewlines) : nil
         let cached = UserDefaults.standard.string(forKey:"lastPS5IPv4") ?? selectedConsole?.ip
         let preferred = preferredHost ?? selectedConsole?.info.hostID.lowercased()

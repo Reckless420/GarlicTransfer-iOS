@@ -1130,3 +1130,12 @@
 "Same PPSA across storefronts; no ReRegion needed for that ID." = "Mismo PPSA en varias tiendas; no se necesita cambiar de región para ese ID.";
 
 "Save date unavailable" = "Fecha de guardado no disponible";
+
+// Direct original restore
+"Select at least one save." = "Selecciona al menos una partida.";
+"Transfer original and processed saves separately." = "Transfiere las partidas originales y procesadas por separado.";
+"Original saves must be restored to their source PS5." = "Restaura las partidas originales en su PS5 de origen.";
+"Confirm the original PS5 account and title before restoring." = "Confirma la cuenta y el título originales de PS5 antes de restaurar.";
+"Original save account does not match the destination console user." = "La cuenta original no coincide con el usuario de destino de PS5.";
+"Confirm original PS5 account and console" = "Confirmar cuenta y consola PS5 originales";
+"Original saves are restored unchanged. For a different account or region, resign or convert first." = "Las partidas originales se restauran sin cambios. Para otra cuenta o región, vuelve a firmarlas o conviértelas primero.";

@@ -307,7 +307,13 @@ import GarlicCore
     private var candidates:[Item] {model.items.filter{$0.phase=="done" && $0.operation != .decrypt}}
     @State private var selected:Set<UUID>=[]
     @State private var initializedSelection=false
-    private var candidateIDs:Set<UUID> {Set(candidates.map(\.id))}
+    private var originals:[DownloadedFile] {model.downloadedFiles.filter{SaveOwner.validTitle($0.title)}.sorted{
+        ($0.downloadedAt ?? .distantPast) > ($1.downloadedAt ?? .distantPast)
+    }}
+    private var originalIDs:Set<UUID> {Set(originals.map(\.id))}
+    private var restoringOriginals:Bool {!selected.isDisjoint(with:originalIDs)}
+    private var candidateIDs:Set<UUID> {Set(candidates.map(\.id)).union(originalIDs)}
+    @State private var confirmedOriginalAccount=false
     @State private var ps5Error=""
     @State private var destinationTitle=""
     @State private var confirmExisting=false
@@ -324,7 +330,7 @@ import GarlicCore
     private var overrideMismatch:Bool {SaveOwner.validTitle(normalizedDestination) && knownTitles.contains(where:{$0 != normalizedDestination})}
     private var readyDestination:Bool {
         !selected.isEmpty && inspectedSelection==selected && knownTitles.count<=1 &&
-        SaveOwner.validTitle(normalizedDestination) && (!overrideMismatch || confirmedOverride)
+        SaveOwner.validTitle(normalizedDestination) && (!overrideMismatch || confirmedOverride) && (!restoringOriginals || (confirmedOriginalAccount && !overrideMismatch))
     }
     private var editableDestination:Binding<String> {
         Binding(get:{destinationTitle},set:{value in
@@ -333,7 +339,7 @@ import GarlicCore
     }
     private func sendSelected() {
         guard readyDestination else{return}
-        model.startUpload(selected,destinationTitle:destinationTitle,allowTitleOverride:confirmedOverride)
+        model.startUpload(selected,destinationTitle:destinationTitle,allowTitleOverride:confirmedOverride,confirmOriginalAccount:confirmedOriginalAccount)
     }
 
     var body:some View {
@@ -347,22 +353,42 @@ import GarlicCore
                 }
                 Section("Ready results") {
                     if candidates.isEmpty {Text("Encrypt or resign a save first.")}
-                    Button(selected==candidateIDs ? "Deselect all" : "Select all") {
-                        selected=selected==candidateIDs ? [] : candidateIDs
+                    let processed=Set(candidates.map(\.id))
+                    Button(selected==processed ? "Deselect all" : "Select all") {
+                        selected=selected==processed ? [] : processed
                     }.disabled(model.busy || candidates.isEmpty)
                     if !selected.isEmpty {
-                        Text("\(selected.count) of \(candidates.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("\(selected.count) of \(candidateIDs.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                     ForEach(candidates) {item in
                         VStack(alignment:.leading,spacing:5) {
-                            Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
+                            Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.subtract(originalIDs);selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
                             if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
                             if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
                         }
                     }
                 }
+                Section("Downloaded PS5 Originals") {
+                    ForEach(originals) {file in
+                        VStack(alignment:.leading,spacing:4) {
+                            Toggle(file.name,isOn:Binding(get:{selected.contains(file.id)},set:{value in
+                                if value {
+                                    selected.formIntersection(originalIDs)
+                                    selected.insert(file.id)
+                                } else {selected.remove(file.id)}
+                            })).disabled(model.busy)
+                            Text(file.gameName+" · "+file.title).garlicFont(.caption).foregroundStyle(.secondary)
+                            Text(privacyMode ? model.localized("Hidden in Privacy mode") : file.displayOwner).garlicFont(.caption).foregroundStyle(.secondary)
+                            if let date=file.downloadedAt {Text(date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.caption).foregroundStyle(.secondary)}
+                        }
+                    }
+                    if restoringOriginals {
+                        Toggle("Confirm original PS5 account and console",isOn:$confirmedOriginalAccount).disabled(model.busy)
+                        Text("Original saves are restored unchanged. For a different account or region, resign or convert first.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Section("Destination") {
-                    DestinationTitleField(model:model,title:editableDestination)
+                    DestinationTitleField(model:model,title:editableDestination).disabled(restoringOriginals || model.busy)
                     if !selected.isEmpty && inspectedSelection != selected {
                         ProgressView()
                     } else if knownTitles.count>1 {
@@ -440,7 +466,7 @@ import GarlicCore
         .onDisappear {model.setUploadReviewActive(false)}
         .onChange(of:candidateIDs) {_,ids in selected.formIntersection(ids)}
         .onChange(of:selected) {_,_ in
-            manualDestination=false;confirmedOverride=false;destinationTitle=""
+            manualDestination=false;confirmedOverride=false;confirmedOriginalAccount=false;destinationTitle=""
         }
         .task(id:selected) {
             let selection=selected

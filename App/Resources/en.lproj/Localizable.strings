@@ -1130,3 +1130,12 @@
 "Same PPSA across storefronts; no ReRegion needed for that ID." = "Same PPSA across storefronts; no ReRegion needed for that ID.";
 
 "Save date unavailable" = "Save date unavailable";
+
+// Direct original restore
+"Select at least one save." = "Select at least one save.";
+"Transfer original and processed saves separately." = "Transfer original and processed saves separately.";
+"Original saves must be restored to their source PS5." = "Original saves must be restored to their source PS5.";
+"Confirm the original PS5 account and title before restoring." = "Confirm the original PS5 account and title before restoring.";
+"Original save account does not match the destination console user." = "Original save account does not match the destination console user.";
+"Confirm original PS5 account and console" = "Confirm original PS5 account and console";
+"Original saves are restored unchanged. For a different account or region, resign or convert first." = "Original saves are restored unchanged. For a different account or region, resign or convert first.";

@@ -33,6 +33,8 @@ struct DownloadedFile: Codable, Identifiable, Sendable {
     // Optional for backwards compatibility with existing download manifests.
     var downloadSelectionID: UUID? = nil
     var downloadedAt: Date? = nil
+    var sourceHostID: String? = nil
+    var sourceAccountID: String? = nil
     var gameName:String { GameTitles.name(title) }
     var owner:String {sourcePath.split(separator:"/").dropFirst(2).first.map(String.init) ?? "Unknown"}
     var displayOwner:String { ownerName ?? "User \(owner)" }
@@ -326,7 +328,7 @@ enum NativeDownload {
         await report("Captured original account region for \(regions.count) of \(owners.count) console users.")
         return regions
     }
-    private static func download(_ entry:ConsoleSaveEntry,channel:DownloadChannel,root:URL,selectionID:UUID,selectedAt:Date,report:@escaping @Sendable (String) async -> Void) async throws->[DownloadedFile] {
+    private static func download(_ entry:ConsoleSaveEntry,channel:DownloadChannel,root:URL,selectionID:UUID,selectedAt:Date,sourceHostID:String,sourceAccountID:String?,report:@escaping @Sendable (String) async -> Void) async throws->[DownloadedFile] {
         let limit:UInt64=512*1024*1024
         guard UInt64(entry.size)<=limit else {throw WorkerError.invalid("Entry exceeds the 512 MiB download preview limit")}
         let batch=UUID(),folder=root.appendingPathComponent(batch.uuidString,isDirectory:true)
@@ -381,7 +383,7 @@ enum NativeDownload {
             }
             try FileManager.default.moveItem(at:part,to:final)
             let hash=digest.finalize().map{String(format:"%02x",Int($0))}.joined()
-            files.append(DownloadedFile(id:fileID,entryID:entry.id,title:entry.titleID,name:record.name,relativePath:"Downloads/\(batch.uuidString)/\(fileID.uuidString)",sourcePath:record.path,size:record.size,sha256:hash,wireHeader:header,ownerName:entry.ownerName,downloadSelectionID:selectionID,downloadedAt:selectedAt))
+            files.append(DownloadedFile(id:fileID,entryID:entry.id,title:entry.titleID,name:record.name,relativePath:"Downloads/\(batch.uuidString)/\(fileID.uuidString)",sourcePath:record.path,size:record.size,sha256:hash,wireHeader:header,ownerName:entry.ownerName,downloadSelectionID:selectionID,downloadedAt:selectedAt,sourceHostID:sourceHostID,sourceAccountID:sourceAccountID))
             total+=record.size
         }
     }
@@ -429,7 +431,7 @@ enum NativeDownload {
             // Every press of Download gets a distinct ID, even within the same PS5 connection.
             let selectionID=UUID(),selectedAt=Date()
             for entry in remaining where requested.contains(entry.id) {
-                let files=try await download(entry,channel:data,root:root,selectionID:selectionID,selectedAt:selectedAt,report:report)
+                let files=try await download(entry,channel:data,root:root,selectionID:selectionID,selectedAt:selectedAt,sourceHostID:match.info.hostID.lowercased(),sourceAccountID:catalogue.profiles.first(where:{$0.id.lowercased()==entry.owner.lowercased()})?.accountID,report:report)
                 completed.insert(entry.id)
                 await onDownloaded(files)
             }
