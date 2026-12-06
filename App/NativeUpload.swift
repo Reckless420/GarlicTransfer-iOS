@@ -178,15 +178,14 @@ enum NativeUpload {
             let url=folder.appendingPathComponent(item.file)
             let v=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
             guard v.isRegularFile==true,v.isSymbolicLink != true,let count=v.fileSize,count>=0,UInt64(count)==item.size else{throw WorkerError.invalid("Prepared upload image changed")}
-            let data=try Data(contentsOf:url,options:.mappedIfSafe)
-            guard UInt64(data.count)==item.size,PairingWire.hex(Data(SHA256.hash(data:data)))==item.sha256 else{throw WorkerError.invalid("Prepared upload image checksum failed")}
+            _=try DiskSaveIO.verifyDownloadedCopy(url,size:item.size,sha256:item.sha256)
             total+=item.size
         }
         guard total==package.bytes,let uid else{throw WorkerError.invalid("Prepared upload total mismatch")}
         let metadataURL=package.root.appendingPathComponent("metadata.db")
         let size=try metadataURL.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard size>0,size<=64*1024*1024,fm.fileExists(atPath:metadataURL.path) else{throw WorkerError.invalid("Missing prepared catalogue")}
-        let data=try Data(contentsOf:metadataURL)
+        let data=try Data(contentsOf:metadataURL,options:.mappedIfSafe)
         guard data.starts(with:Data("SQLite format 3\0".utf8)) else{throw WorkerError.invalid("Invalid prepared catalogue")}
         return Snapshot(metadata:data,manifest:manifest,folder:folder,userID:uid,user:package.user,bytes:total,entry:entry,login:package.login,region:package.region)
     }
@@ -378,17 +377,28 @@ enum NativeUpload {
                     var count:UInt64=0
                     for item in snapshot.manifest.files {
                         guard let header=PairingWire.hexBytes(item.header) else{throw WorkerError.invalid("Missing prepared transfer record")}
-                        // Verify the immutable staged image immediately before transmission.
-                        let bytes=try Data(contentsOf:snapshot.folder.appendingPathComponent(item.file))
-                        guard UInt64(bytes.count)==item.size,PairingWire.hex(Data(SHA256.hash(data:bytes)))==item.sha256 else{throw WorkerError.invalid("Prepared image checksum changed")}
+                        // The app owns this immutable prepared file. Verify
+                        // it before sending and stream the same open handle.
+                        let input=try FileHandle(forReadingFrom:snapshot.folder.appendingPathComponent(item.file))
+                        defer{try? input.close()}
+                        let recordBytes=0x200000
+                        let verified=try await BlockingIO.run {
+                            var hashes:[Data]=[]
+                            _=try DiskSaveIO.verifyDownloadedCopy(input,size:item.size,sha256:item.sha256,blockBytes:recordBytes){hashes.append(Data(SHA256.hash(data:$0)))}
+                            return hashes
+                        }
+                        try input.seek(toOffset:0)
                         await report("[Data] Sending file record — \(item.file), \(item.size) bytes, checksum verified.")
                         try await r.send(header,end)
                         if type==2 {
-                            var offset=0
-                            while offset<bytes.count {
+                            var remaining=Int(item.size)
+                            for hash in verified {
                                 try Task.checkCancellation()
-                                let n=min(0x200000,bytes.count-offset)
-                                try await r.send(Data(bytes.dropFirst(offset).prefix(n)),end);offset+=n;count+=UInt64(n)
+                                let n=min(recordBytes,remaining)
+                                guard let chunk=try input.read(upToCount:n),chunk.count==n,Data(SHA256.hash(data:chunk))==hash else {
+                                    throw WorkerError.invalid("Prepared image changed during upload.")
+                                }
+                                try await r.send(chunk,end);remaining-=n;count+=UInt64(n)
                             }
                             await state.imageSent(item.size)
                             await report("Sent \(count/1048576) / \(snapshot.bytes/1048576) MiB — \(item.file)")
@@ -441,7 +451,7 @@ enum NativeUpload {
     }
     static func run(package:PreparedUpload,console:LocatedConsole,approval:Data,api:WorkerClient,key:String,report:@escaping @Sendable(String)async->Void,waitPower:@escaping @Sendable()async throws->Void)async throws {
         await report("[Preflight] Checking \(package.count) images, \(package.bytes) bytes, catalogue and hashes.")
-        let snap=try snapshot(package)
+        let snap=try await BlockingIO.run {try snapshot(package)}
         await report("[Preflight] Prepared payload integrity verified. Original catalogue entry preserved, login \(snap.login.isEmpty ? "missing" : "present"), account region \(snap.region == nil ? "missing" : "captured").")
         let (local,mask)=try LANDiscovery.wifi()
         guard let peer=IPv4DiscoveryScope.parse(console.ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else{throw WorkerError.invalid("Selected PS5 is not on the current Wi-Fi network")}
@@ -449,6 +459,7 @@ enum NativeUpload {
         guard fresh.count==1,let found=fresh.first,found.info.hostID.lowercased()==console.info.hostID.lowercased(),found.info.firmware==console.info.firmware else{throw WorkerError.invalid("Selected console identity changed. Locate it again.")}
         await report("[Network] Selected console verified, firmware \(found.info.firmware).")
         let peer6=try? await NativeDownload.sourcePeerIPv6(peer:peer,local:local)
+        try Task.checkCancellation()
         await report("[Network] Peer link-local IPv6 \(peer6 == nil ? "not verified" : "verified").")
         var local6:Data?,data6:Int32?
         if peer6 != nil,let (address,scope)=localIPv6() {

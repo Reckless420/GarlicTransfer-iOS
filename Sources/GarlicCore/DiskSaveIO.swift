@@ -31,7 +31,7 @@ public enum DiskSaveIO {
         defer{try? input.close()}
         var count=0
         while count<expected {
-            try Task.checkCancellation()
+            try BlockingIO.checkCancellation()
             let requested=min(blockSize,expected-count)
             guard let bytes=try input.read(upToCount:requested),!bytes.isEmpty,bytes.count<=requested else{throw WorkerError.invalid("Save changed while reading.")}
             try out.write(contentsOf:bytes);onBlock(bytes);count+=bytes.count
@@ -41,18 +41,24 @@ public enum DiskSaveIO {
     #if canImport(CryptoKit)
     /// Verify the staged bytes before the copy is committed to a queue or restore.
     public static func verifyDownloadedCopy(_ url:URL,size:UInt64,sha256:String)throws->String {
-        guard size>0,sha256.utf8.count==64,PairingWire.hexBytes(sha256) != nil else {
-            throw WorkerError.invalid("Download checksum unavailable. Download the save again.")
-        }
         let input=try FileHandle(forReadingFrom:url)
         defer{try? input.close()}
+        return try verifyDownloadedCopy(input,size:size,sha256:sha256)
+    }
+    public static func verifyDownloadedCopy(_ input:FileHandle,size:UInt64,sha256:String,blockBytes:Int=blockSize,onBlock:(Data)->Void={_ in})throws->String {
+        guard size>0,blockBytes>0,sha256.utf8.count==64,PairingWire.hexBytes(sha256) != nil else {
+            throw WorkerError.invalid("Download checksum unavailable. Download the save again.")
+        }
         var hash=SHA256(),count:UInt64=0
-        while let data=try input.read(upToCount:blockSize),!data.isEmpty {
-            try Task.checkCancellation()
-            guard UInt64(data.count)<=size-count else{throw WorkerError.invalid("Original download size changed.")}
+        while count<size {
+            try BlockingIO.checkCancellation()
+            let n=Int(min(UInt64(blockBytes),size-count))
+            guard let data=try input.read(upToCount:n),data.count==n else{throw WorkerError.invalid("Original download size changed.")}
             count+=UInt64(data.count)
             hash.update(data:data)
+            onBlock(data)
         }
+        guard (try input.read(upToCount:1) ?? Data()).isEmpty else{throw WorkerError.invalid("Original download size changed.")}
         let digest=PairingWire.hex(Data(hash.finalize()))
         guard count==size,digest==sha256.lowercased() else {
             throw WorkerError.invalid("Original download checksum does not match.")
@@ -72,7 +78,7 @@ public enum DiskSaveIO {
         var cursor=range.lowerBound,ended=false
         var output=[UInt8](repeating:0,count:blockSize)
         while !ended {
-            try Task.checkCancellation()
+            try BlockingIO.checkCancellation()
             let end=min(cursor+blockSize,range.upperBound)
             var input=Array(data[cursor..<end])
             let inputCount=input.count
@@ -81,7 +87,7 @@ public enum DiskSaveIO {
                 stream.next_in=src.baseAddress
                 stream.avail_in=uInt(inputCount)
                 repeat {
-                    try Task.checkCancellation()
+                    try BlockingIO.checkCancellation()
                     let before=stream.avail_in
                     let status=output.withUnsafeMutableBufferPointer {dst -> Int32 in
                         stream.next_out=dst.baseAddress
@@ -117,7 +123,7 @@ public enum DiskSaveIO {
         defer{try? fm.removeItem(at:root)}
         var entries:[(name:String,url:URL)]=[],names=Set<String>(),total=0
         for source in sources {
-            try Task.checkCancellation()
+            try BlockingIO.checkCancellation()
             let folder=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
             try fm.createDirectory(at:folder,withIntermediateDirectories:false)
             let item=try SaveOwner.extractEncryptedResult(at:source,to:folder,limit:limit-total)
@@ -135,7 +141,7 @@ public enum DiskSaveIO {
             func u16(_ n:UInt16,_ d:inout Data){d.append(DownloadWire.le16(n))}
             func u32(_ n:UInt32,_ d:inout Data){d.append(DownloadWire.le32(n))}
             for file in files {
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 let name=Data(file.name.utf8)
                 let parts=file.name.split(separator:"/",omittingEmptySubsequences:false)
                 let v=try file.url.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey])

@@ -1577,8 +1577,10 @@ struct Item: Codable, Identifiable {
             defer{if access{url.stopAccessingSecurityScopedResource()}}
             do {
                 let session=LocalJBSession(configuration:.init(ip:config.ip,hostID:config.hostID,manual:config.manual,limit:config.limit,loaderPort:config.loaderPort,autoDeploy:false))
-                let result=try await session.process(operation:.decrypt,account:"",file:url,targetTitle:nil)
-                TesterDiagnosticsStore.shared.capture("Disposable save",rows:[.init(title:"Local decrypt",state:"Pass",detail:"Worker returned a ZIP (\(result.count) bytes). Output discarded; in-game validity not tested.")],started:start)
+                let staging=try makeSaveIOStaging()
+                defer{try? FileManager.default.removeItem(at:staging)}
+                let result=try await session.process(operation:.decrypt,account:"",file:url,targetTitle:nil,destination:staging.appendingPathComponent("result.zip"))
+                TesterDiagnosticsStore.shared.capture("Disposable save",rows:[.init(title:"Local decrypt",state:"Pass",detail:"Worker returned a ZIP (\(result) bytes). Output discarded; in-game validity not tested.")],started:start)
                 status="Disposable diagnostic decrypt passed."
             }catch{
                 TesterDiagnosticsStore.shared.capture("Disposable save",rows:[.init(title:"Local decrypt",state:error is CancellationError ? "Not tested" : "Fail",detail:error is CancellationError ? "Cancelled" : PrivacyText.redact(error.localizedDescription))],started:start)
@@ -2061,15 +2063,6 @@ struct Item: Codable, Identifiable {
             throw error
         }
     }
-    private func completeQueueItem(_ id:UUID,result:Data,op:GarlicCore.Operation,total:Int)async throws {
-        try Task.checkCancellation()
-        guard let item=items.first(where:{$0.id==id}),item.phase=="local-interrupted" else{throw WorkerError.invalid("Local job unavailable.")}
-        let folder=try makeSaveIOStaging()
-        defer{try? FileManager.default.removeItem(at:folder)}
-        let staged=folder.appendingPathComponent("result.zip")
-        try result.write(to:staged,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-        try await commitSingleQueueResult(item,staged:staged,validationFolder:folder,op:op,total:total)
-    }
     private func completeQueueFile(_ id:UUID,staged:URL,op:GarlicCore.Operation,total:Int)async throws {
         try Task.checkCancellation()
         guard let item=items.first(where:{$0.id==id}),item.job != nil else{throw WorkerError.invalid("Accepted job unavailable.")}
@@ -2281,10 +2274,13 @@ struct Item: Codable, Identifiable {
                     reuseOriginal=directory.appendingPathComponent(source.localPath)
                     recordLog("Local worker","Experimental original CoW reuse selected. Original image retained; only same-size game-file edits are supported.")
                 }
-                let result=try await session.process(operation:op,account:item.account,file:file,targetTitle:item.targetTitleID,reuseOriginal:reuseOriginal,report:{[weak self] message in
+                let staging=try makeSaveIOStaging()
+                defer{try? FileManager.default.removeItem(at:staging)}
+                let result=staging.appendingPathComponent("result.zip")
+                _=try await session.process(operation:op,account:item.account,file:file,targetTitle:item.targetTitleID,destination:result,reuseOriginal:reuseOriginal,report:{[weak self] message in
                     Task{@MainActor in self?.recordLog("Local worker",message)}
                 })
-                try await completeQueueItem(item.id,result:result,op:op,total:total)
+                try await commitSingleQueueResult(item,staged:result,validationFolder:staging,op:op,total:total)
                 TesterDiagnosticsStore.shared.capture("Local save processing",rows:[.init(title:op.rawValue.capitalized,state:"Pass",detail:"Worker result passed local validation and was saved. In-game validity is not tested.")],started:started)
             }catch{
                 let detail=PrivacyText.redact(error.localizedDescription)

@@ -23,7 +23,7 @@ final class BlockingIOTests:XCTestCase {
             try await task.value
             XCTFail("Blocking work should observe cancellation")
         } catch is CancellationError {}
-        let after=await events.next()
+        let after:Void?=await events.next()
         XCTAssertNil(after)
     }
 

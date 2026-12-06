@@ -286,14 +286,21 @@ final class LocalJBSession:@unchecked Sendable {
             catch {throw WorkerError.invalid("Local transfer key derivation failed at "+stage+": "+error.localizedDescription)}
         }}
     }
-    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,reuseOriginal:URL?=nil,report:@escaping @Sendable (String)->Void = {_ in})async throws->Data {
+    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,destination:URL,reuseOriginal:URL?=nil,report:@escaping @Sendable (String)->Void = {_ in})async throws->Int {
         try await background{[self] in try synchronized{
             var originalInput:LocalWorkerArchive.OriginalReuseInput?
             if let reuseOriginal {
                 guard configuration.experimental,operation == .encrypt,targetTitle==nil else{throw WorkerError.invalid("Original CoW reuse requires the experimental local helper and ordinary encryption.")}
                 originalInput=try LocalWorkerArchive.originalReuseInput(file:file,original:reuseOriginal)
             }
-            let input=try originalInput?.archive ?? LocalWorkerArchive.input(file:file,operation:operation)
+            let input=destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString+".zip")
+            defer{try? FileManager.default.removeItem(at:input)}
+            if let originalInput {
+                try DiskSaveIO.writeNewFile(input){try $0.write(contentsOf:originalInput.archive)}
+            } else {
+                try LocalWorkerArchive.writeInput(file:file,operation:operation,to:input)
+            }
+            let inputSize=try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             var params=try LocalWorkerArchive.parameters(operation:operation,account:account,targetTitle:targetTitle)
             if originalInput != nil {params["reuse_original_cow"]=true}
             try verifyConsole()
@@ -306,7 +313,7 @@ final class LocalJBSession:@unchecked Sendable {
             if targetTitle != nil,!(hello["capabilities"] as? [String] ?? []).contains("target_title_id"){throw WorkerError.invalid("The local helper does not support target title IDs.")}
             let id=UUID().uuidString.lowercased()
             try send(fd,["type":"job","id":id,"operation":operation.rawValue,"platform":"ps5","params":params],deadline:deadline)
-            var sent=false,result:Data?
+            var sent=false,result:Int?
             while true {
                 try BlockingIO.checkCancellation()
                 let value=try message(fd,deadline:deadline)
@@ -320,17 +327,29 @@ final class LocalJBSession:@unchecked Sendable {
                 case "file_request":
                     guard !sent,result==nil else{throw WorkerError.invalid("Duplicate local input request.")}
                     sent=true
-                    try send(fd,["type":"file_data","job_id":id,"size":input.count],deadline:deadline)
-                    for offset in stride(from:0,to:input.count,by:65536){
-                        try NativePairing.send(fd,data:input.subdata(in:offset..<min(offset+65536,input.count)),deadline:deadline)
+                    try send(fd,["type":"file_data","job_id":id,"size":inputSize],deadline:deadline)
+                    let reader=try FileHandle(forReadingFrom:input)
+                    defer{try? reader.close()}
+                    var remaining=inputSize
+                    while remaining>0 {
+                        let n=min(65536,remaining)
+                        guard let chunk=try reader.read(upToCount:n),chunk.count==n else{throw WorkerError.invalid("Staged worker input changed.")}
+                        try NativePairing.send(fd,data:chunk,deadline:deadline)
+                        remaining-=n
                     }
                 case "result_start":
                     guard sent,result==nil,let count=value["size"] as? Int,(5...128*1024*1024).contains(count) else{throw WorkerError.invalid("Invalid or oversized local result.")}
-                    var data=Data();data.reserveCapacity(count)
-                    while data.count<count {data.append(try NativePairing.read(fd,count:min(65536,count-data.count),deadline:deadline))}
-                    guard data.starts(with:[80,75,3,4]) else{throw WorkerError.invalid("Local result is not a ZIP.")}
-                    try originalInput?.validateResult(data)
-                    result=data
+                    try DiskSaveIO.writeNewFile(destination){out in
+                        var remaining=count
+                        while remaining>0 {
+                            let chunk=try NativePairing.read(fd,count:min(65536,remaining),deadline:deadline)
+                            if remaining==count,!chunk.starts(with:[80,75,3,4]) {throw WorkerError.invalid("Local result is not a ZIP.")}
+                            try out.write(contentsOf:chunk)
+                            remaining-=chunk.count
+                        }
+                    }
+                    if let originalInput {try originalInput.validateResult(Data(contentsOf:destination,options:.alwaysMapped))}
+                    result=count
                     try send(fd,["type":"result_ok","job_id":id],deadline:deadline)
                 case "status":
                     switch value["status"] as? String {
