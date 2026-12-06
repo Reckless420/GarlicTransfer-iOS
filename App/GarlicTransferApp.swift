@@ -669,12 +669,15 @@ struct Item: Codable, Identifiable {
                 inputs.append(UploadPreparationInput(original:original,result:url,originalManifest:manifest))
             }
         }
+        guard let expectedAccount=external.first?.account,external.allSatisfy({$0.account==expectedAccount}) else {
+            throw WorkerError.invalid("Select one game and one target account per transfer.")
+        }
         uploadStatus="Preparing transfer catalogue and images…"
         recordLog("Upload",uploadStatus)
         let useOriginal=inputs.count==selected.count && inputs.first.map{first in first.original.title==title && inputs.allSatisfy{$0.originalManifest==first.originalManifest && $0.original.owner==first.original.owner && $0.original.title==first.original.title}}==true
         if useOriginal {
             let originals=inputs
-            let work=Task.detached(priority:.utility){try UploadLibrary.prepare(originals,root:root,context:context)}
+            let work=Task.detached(priority:.utility){try UploadLibrary.prepare(originals,root:root,context:context,expectedAccount:expectedAccount)}
             return try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         }
         let results=external

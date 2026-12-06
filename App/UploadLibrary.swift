@@ -66,7 +66,7 @@ enum UploadLibrary {
         guard userRow.count==14 else{throw WorkerError.invalid("Unsupported original user row")}
         if let expectedAccount {
             let account=try row("SELECT uuid,account_id FROM user_info_tbl WHERE user_id="+uid)
-            guard account.count==2,ConsoleAccountIdentity.workerID(uuid:account[0],numeric:account[1])?.lowercased()==expectedAccount.lowercased() else {
+            guard account.count==2,ConsoleAccountIdentity.matchesWorkerID(expectedAccount,uuid:account[0],numeric:account[1]) else {
                 throw WorkerError.invalid("Original save account does not match the destination console user.")
             }
         }
@@ -116,8 +116,11 @@ enum UploadLibrary {
         let files:[DownloadedFile]
         let finalHeader:Data
     }
-    static func prepare(_ inputs:[UploadPreparationInput],root:URL,context:ConsoleUploadContext.Context,expectedAccount:String?=nil)throws->PreparedUpload {
+    static func prepare(_ inputs:[UploadPreparationInput],root:URL,context:ConsoleUploadContext.Context,expectedAccount:String?)throws->PreparedUpload {
         guard let first=inputs.first,inputs.count<=512 else{throw WorkerError.invalid("Select at least one and at most 512 images")}
+        guard expectedAccount != nil || inputs.allSatisfy(\.unchangedOriginal) else {
+            throw WorkerError.invalid("Processed saves require a verified destination console account.")
+        }
         guard inputs.allSatisfy({$0.originalManifest==first.originalManifest}) else{throw WorkerError.invalid("Select saves from the same original download session")}
         let manifestSize=try first.originalManifest.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard manifestSize>0,manifestSize<=4*1024*1024 else{throw WorkerError.invalid("Original download manifest unavailable")}
