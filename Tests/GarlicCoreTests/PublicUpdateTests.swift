@@ -133,6 +133,28 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertNoThrow(try ActionsUpdateCheck.validatedStorageURL("https://example.blob.core.windows.net/archive?sig=example"))
     }
 
+    func testActionsBuildNumberAcrossMarketingVersionReset()throws {
+        let previous=try XCTUnwrap(AppBuildVersion(version:"0.4.151",build:358))
+        let current=try XCTUnwrap(AppBuildVersion(version:"0.4.23",build:359))
+        let digest="sha256:"+String(repeating:"a",count:64)
+        let json=try JSONSerialization.data(withJSONObject:["artifacts":[
+            ["id":5,"name":"GarlicTransfer-iOS-0.4.23","size_in_bytes":1024,"expired":false,"digest":digest]
+        ]])
+        let action=try XCTUnwrap(ActionsUpdateCheck.artifactBuild(json,version:current,run:271))
+        XCTAssertTrue(action.isNewer(than:previous))
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:previous,latest:action),.outdated)
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:current,latest:action),.devBuild)
+        let future=try XCTUnwrap(AppBuildVersion(version:"0.4.23",build:360))
+        XCTAssertFalse(action.isNewer(than:future))
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:future,latest:action),.newerUnpublished)
+        let ambiguous=try XCTUnwrap(AppBuildVersion(version:"0.4.151",build:359))
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:ambiguous,latest:action),.unknown)
+        var publicBuild=action
+        publicBuild.isActionsArtifact=false
+        XCTAssertFalse(publicBuild.isNewer(than:previous))
+        XCTAssertEqual(InstalledReleaseStatus.resolve(installed:previous,latest:publicBuild),.newerUnpublished)
+    }
+
     func testRawActionsIPASelection()throws {
         let version=try XCTUnwrap(AppBuildVersion(version:"0.4.100",build:118))
         let digest="sha256:"+String(repeating:"c",count:64)
