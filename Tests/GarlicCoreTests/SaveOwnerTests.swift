@@ -136,6 +136,29 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertNoThrow(try BatchDecryptPolicy.validateReturnedNames(expected:expected.values.map(\.name),actual:["sdimg_slotB","sdimg_slotA"]))
     }
 
+    func testDiskImportPreservesSingleZIPNameAndContents()throws {
+        let fm=FileManager.default
+        let folder=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:folder,withIntermediateDirectories:true)
+        defer{try? fm.removeItem(at:folder)}
+        let metadata=sfo([1,2,3,4,5,6,7,8])
+        let entries:[(String,Data)]=[("SaveSlot/sce_sys/param.sfo",metadata),("SaveSlot/game.dat",Data([7,8,9]))]
+        let sidecar=Data([0,5,22,7]+Array(repeating:UInt8(0),count:22))
+        for (index,withSidecar) in [false,true].enumerated() {
+            let input=folder.appendingPathComponent(index==0 ? "My Original Save.ZIP" : "Another Save.zip")
+            let archive=zip(withSidecar ? entries+[("__MACOSX/SaveSlot/sce_sys/._param.sfo",sidecar)] : entries)
+            try archive.write(to:input)
+            let stage=folder.appendingPathComponent("stage-"+String(index),isDirectory:true)
+            try fm.createDirectory(at:stage,withIntermediateDirectories:false)
+            let imported=try SaveOwner.importToDisk(input,operation:.encrypt,limit:65536,staging:stage)
+            XCTAssertEqual(imported.map(\.name),[input.lastPathComponent])
+            let output=try Data(contentsOf:XCTUnwrap(imported.first).url)
+            if !withSidecar {XCTAssertEqual(output,archive)}
+            var files:[String:Data]=[:]
+            try SaveOwner.visitArchiveFiles(output){files[$0]=$1}
+            XCTAssertEqual(files,Dictionary(uniqueKeysWithValues:entries))
+        }
+    }
     func testCombinedDecryptedWorkspaceImport()throws {
         let metadata=sfo([1,2,3,4,5,6,7,8])
         var entries:[SaveOwner.HandoffEntry]=[]

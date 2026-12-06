@@ -599,12 +599,18 @@ extension SaveOwner {
         guard !metadata.isEmpty,metadata.count<=512 else{throw WorkerError.invalid("No valid decrypted save slots found.")}
         if metadata.count==1,size<=limit,files.allSatisfy({$0.size<=limit}) {
             guard try fromZIP(at:source) != nil else{throw invalid()}
+            let originalName=source.lastPathComponent
+            let name=source.pathExtension.lowercased()=="zip" ? originalName : originalName+".zip"
+            guard !name.isEmpty,name != ".",name != "..",name.utf8.count<=255,
+                  !name.contains("/"),!name.contains("\\"),!name.utf8.contains(where:{$0<32 || $0==127}) else {
+                throw WorkerError.invalid("Invalid save filename")
+            }
             if files.count != allFiles.count {
                 let cleaned=staging.appendingPathComponent("cleaned.zip")
                 try DiskSaveIO.storedZIP(files.map{(name:$0.name,url:extracted.appendingPathComponent($0.name))},to:cleaned,limit:limit)
-                return [("workspace.zip",cleaned)]
+                return [(name,cleaned)]
             }
-            return [("workspace.zip",source)]
+            return [(name,source)]
         }
         let roots=metadata.map{String($0.name.dropLast("sce_sys/param.sfo".count))}.sorted()
         for (i,root) in roots.enumerated() {
