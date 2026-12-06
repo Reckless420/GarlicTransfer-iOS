@@ -688,6 +688,16 @@ import GarlicCore
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     private var recent:[ReportLine] {Array(model.uploadLogs.suffix(40))}
+    // Display-only milestone tracking. Never use log messages to release the
+    // protocol gate, retry a request, or alter transfer readiness.
+    private var waitingAfterPower:Date? {
+        guard model.uploading,!model.uploadNeedsPower,
+              let released=model.uploadLogs.lastIndex(where:{$0.message == "[Command] Source power confirmation released."}) else{return nil}
+        let subsequent=model.uploadLogs.suffix(from:released+1)
+        guard subsequent.contains(where:{$0.message == "Paired console authorized. Waiting for save requests."}),
+              !subsequent.contains(where:{$0.message.hasPrefix("[Data] Sending file record") || $0.message.hasPrefix("All prepared images") || $0.message.hasPrefix("Transfer complete") || $0.message.contains("ERROR:")}) else{return nil}
+        return model.uploadLogs[released].date
+    }
     var body:some View {
         VStack(alignment:.leading,spacing:6) {
             HStack(spacing:8) {
@@ -697,6 +707,22 @@ import GarlicCore
                 Spacer()
                 ShareLink(item:model.privateReport(model.uploadReport,enabled:privacyMode)){Image(systemName:"square.and.arrow.up").garlicFont(.subheadline)}
                     .accessibilityLabel("Share full upload log")
+            }
+            if let since=waitingAfterPower {
+                VStack(alignment:.leading,spacing:4) {
+                    HStack(alignment:.firstTextBaseline,spacing:8) {
+                        Label("Power confirmation completed",systemImage:"checkmark.circle.fill")
+                            .garlicFont(.caption,weight:.semibold).foregroundStyle(.green)
+                        Spacer(minLength:4)
+                        Text(since,style:.timer)
+                            .garlicFont(.caption,weight:.medium).monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Waiting for PS5 to continue").garlicFont(.subheadline,weight:.medium)
+                    Text("The PS5 screen may take time to change. No additional power confirmation is needed.")
+                        .garlicFont(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal:false,vertical:true)
+                }.frame(maxWidth:.infinity,alignment:.leading)
             }
             ScrollViewReader {proxy in
                 ScrollView {
