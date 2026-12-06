@@ -91,7 +91,6 @@ import GarlicCore
                 HStack(spacing:6) {
                     Text(entry.region.flag).accessibilityHidden(true)
                     Text(LocalizedStringKey(entry.region.label))
-                    Text("Catalogue region (not exclusive)").garlicFont(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -150,7 +149,6 @@ import GarlicCore
                                 }.buttonStyle(.plain).disabled(model.busy)
                                     .accessibilityAddTraits(normalized==variant.id ? .isSelected : [])
                             }
-                            Text("Catalogue regions are suggestions, not proof of save compatibility.").garlicFont(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Text("Manual title entry").garlicFont(.caption).foregroundStyle(.secondary)
