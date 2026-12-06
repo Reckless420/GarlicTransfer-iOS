@@ -63,10 +63,31 @@ enum UpdateIPADownload {
         try fm.createDirectory(at:root,withIntermediateDirectories:true)
         let values=try root.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
         guard values.isDirectory==true,values.isSymbolicLink != true else{throw WorkerError.invalid("Updates folder is not a regular directory.")}
-        let destination=root.appendingPathComponent(build.version.ipaFilename)
-        // Never overwrite an existing file the user may have signed or modified.
-        let target=fm.fileExists(atPath:destination.path) ? root.appendingPathComponent(UUID().uuidString+"-"+destination.lastPathComponent) : destination
-        try ipa.write(to:target,options:[.atomic,.completeFileProtection])
-        return target
+        // Keep the exact IPA filename even when multiple Actions builds
+        // share a marketing version. Never replace a user-signed copy.
+        // Reserve a fresh, human-readable directory for each download.
+        let stem="Build \(build.version.build)"
+        var directory:URL?
+        for index in 1...1000 {
+            try Task.checkCancellation()
+            let name=index==1 ? stem : "\(stem) (\(index))"
+            let candidate=root.appendingPathComponent(name,isDirectory:true)
+            do {
+                try fm.createDirectory(at:candidate,withIntermediateDirectories:false)
+                directory=candidate
+                break
+            } catch let error as NSError {
+                guard error.domain==NSCocoaErrorDomain,error.code==NSFileWriteFileExists else{throw error}
+            }
+        }
+        guard let directory else{throw WorkerError.invalid("Too many downloaded copies of this build.")}
+        let target=directory.appendingPathComponent(build.version.ipaFilename)
+        do {
+            try ipa.write(to:target,options:[.atomic,.completeFileProtection])
+            return target
+        } catch {
+            try? fm.removeItem(at:directory)
+            throw error
+        }
     }
 }
