@@ -4493,7 +4493,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         settingsRow("GarlicTransfer iOS GitHub",symbol:UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",external:true)
                     }
                     Link(destination:URL(string:"https://ko-fi.com/jxzvy")!) {
-                        settingsRow("jxzvy on Ko-fi",symbol:"heart",external:true)
+                        settingsRow("Jxzvy on Ko-fi",symbol:"heart",external:true)
                     }
                     Link(destination:URL(string:"https://github.com/Rival99900/GarlicTransferEnhanced")!) {
                         settingsRow("GarlicTransfer Enhanced",symbol:"arrow.up.right",external:true)
