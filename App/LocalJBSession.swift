@@ -225,6 +225,61 @@ final class LocalJBSession:@unchecked Sendable {
         guard Darwin.shutdown(fd,SHUT_WR)==0 else{throw NativePairing.error("Finish helper delivery")}
         TesterDiagnosticsStore.emit("Local helper startup: helper bytes sent; execution is not confirmed until a compatible worker greeting arrives")
     }
+    // Explicit volunteer operations; never used by auto-deployment or discovery.
+    private func requireVolunteerPortsFree()throws {
+        for port in VolunteerWorkerRelease.personalPorts+[VolunteerWorkerRelease.killPort] {
+            do {
+                let fd=try connect(port,deadline:Date().addingTimeInterval(4))
+                Darwin.close(fd)
+                throw WorkerError.invalid("PS5 port \(port) is already occupied. Stop the existing worker before contributing.")
+            } catch LocalConnectError.refused(_) {continue}
+        }
+    }
+    func prepareVolunteerPayload()async throws->Data {
+        let (data,response)=try await URLSession.shared.data(from:VolunteerWorkerRelease.url)
+        guard (response as? HTTPURLResponse)?.statusCode==200 else{throw WorkerError.invalid("Official worker download failed.")}
+        let digest=SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
+        guard VolunteerWorkerRelease.matchesPayload(size:data.count,digest:digest,hasELFMagic:data.starts(with:[0x7f,0x45,0x4c,0x46])) else{
+            throw WorkerError.invalid("Official worker integrity check failed. Nothing was sent to the PS5.")
+        }
+        try await background{[self] in try synchronized{
+            try verifyConsole()
+            try requireVolunteerPortsFree()
+        }}
+        return data
+    }
+    func deliverVolunteerPayload(_ bytes:Data)async throws {
+        try await background{[self] in try synchronized{
+            try verifyConsole()
+            try requireVolunteerPortsFree()
+            let digest=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
+            guard VolunteerWorkerRelease.matchesPayload(size:bytes.count,digest:digest,hasELFMagic:bytes.starts(with:[0x7f,0x45,0x4c,0x46])) else{throw WorkerError.invalid("Official worker integrity check failed.")}
+            let fd=try connect(VolunteerWorkerRelease.loaderPort,deadline:Date().addingTimeInterval(5))
+            defer{Darwin.close(fd)}
+            try NativePairing.send(fd,data:bytes,deadline:Date().addingTimeInterval(30))
+            guard Darwin.shutdown(fd,SHUT_WR)==0 else{throw NativePairing.error("Finish volunteer worker delivery")}
+        }}
+    }
+    func volunteerKillPortReachable()async throws->Bool {
+        try await background{[self] in try synchronized{
+            try verifyConsole()
+            do {
+                let fd=try connect(VolunteerWorkerRelease.killPort,deadline:Date().addingTimeInterval(5))
+                Darwin.close(fd);return true
+            } catch LocalConnectError.refused(_) {return false}
+        }}
+    }
+    func emergencyStopVolunteer()async throws {
+        try await background{[self] in try synchronized{
+            try verifyConsole()
+            let fd=try connect(VolunteerWorkerRelease.killPort,deadline:Date().addingTimeInterval(5))
+            defer{Darwin.close(fd)}
+            // Official upstream raw kill command; no identity, graceful drain,
+            // or acknowledgement. Only called with explicit emergency consent.
+            try NativePairing.send(fd,data:Data("kill".utf8),deadline:Date().addingTimeInterval(5))
+            guard Darwin.shutdown(fd,SHUT_WR)==0 else{throw NativePairing.error("Finish emergency stop request")}
+        }}
+    }
     private func openWorker(deadline:Date)throws->(Int32,[String:Any]) {
         func open()throws->(Int32,[String:Any]){
             let end=min(deadline,Date().addingTimeInterval(5))
