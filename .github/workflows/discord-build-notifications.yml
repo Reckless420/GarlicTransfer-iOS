@@ -426,7 +426,6 @@ jobs:
                   budget -= len(field["name"]) + len(value)
           fields.append({"name": "\u200b", "value": " · ".join(links), "inline": False})
           payload = {
-              "content": title,
               "embeds": [{
                   "title": title,
                   "description": f"GarlicTransfer iOS\n<t:{timestamp}:f>",
