@@ -61,16 +61,16 @@ private final class SourceRecords {
         await report("[\(channel)] Encrypted handshake completed.")
         return records
     }
-    func receive(_ end:Date)throws->Data {
-        let header=try NativePairing.read(fd,count:24,deadline:end)
+    func receive(_ end:Date,idleTimeout:TimeInterval?=nil)throws->Data {
+        let header=try NativePairing.read(fd,count:24,deadline:end,idleTimeout:idleTimeout)
         let count=try PairingWire.recordSize(header,sequence:rx)
-        let body=try NativePairing.read(fd,count:count+16,deadline:end)
+        let body=try NativePairing.read(fd,count:count+16,deadline:end,idleTimeout:idleTimeout)
         let data=try PairingWire.openRecord(header:header,encrypted:body,key:keys.receiveKey,noncePrefix:keys.receiveNonce,sequence:rx)
         rx+=1;return data
     }
     func send(_ data:Data,_ end:Date)throws {
         let record=try PairingWire.sealRecord(plaintext:data,key:keys.sendKey,noncePrefix:keys.sendNonce,sequence:tx)
-        try NativePairing.send(fd,data:record,deadline:end);tx+=1
+        try NativePairing.send(fd,data:record,deadline:end,idleTimeout:60);tx+=1
     }
     func body(_ n:Int,_ end:Date)throws->Data {
         var out=Data()
@@ -341,7 +341,7 @@ enum NativeUpload {
         let r=try await SourceRecords.open(fd,command:false,api:api,key:key,state:state,report:report)
         var served=false
         while Date()<end {
-            let h=try SourceHeader(r.receive(end))
+            let h=try SourceHeader(r.receive(end,idleTimeout:served ? 60 : nil))
             await state.activity()
             await report("[Data] RX "+h.summary)
             if h.cmd==0x92 {
@@ -460,11 +460,16 @@ enum NativeUpload {
         await report("[Network] TCP data port 1005 listening.")
         let fds=[payload]+(data6.map{[$0]} ?? [])
         let advertised=local6
-        let end=Date().addingTimeInterval(900),state=SourceState()
+        let approvalTimeout:TimeInterval=900
+        let approvalEnd=ProcessInfo.processInfo.systemUptime+approvalTimeout
+        let end=Date().addingTimeInterval(approvalTimeout+3600),state=SourceState()
         await report("Source listening. On PS5 open Settings > System > System Software > Data Transfer, then select GarlicTransfer iOS. "+(advertised != nil ? "IPv4 and verified IPv6 ready." : "IPv4 only, some firmware may require IPv6."))
         try await withThrowingTaskGroup(of:Int.self){group in
             group.addTask {
                 while !(await state.hasStartedPayload()) {
+                    guard ProcessInfo.processInfo.systemUptime<approvalEnd else {
+                        throw WorkerError.invalid("Timed out waiting for the PS5 to request save images.")
+                    }
                     try await Task.sleep(for:.seconds(1))
                     switch await state.idleDecision() {
                     case .none:break

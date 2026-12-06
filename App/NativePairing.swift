@@ -50,7 +50,10 @@ enum NativePairing {
         guard flags>=0,fcntl(fd,F_SETFL,flags|O_NONBLOCK)==0 else { throw error("nonblocking") }
     }
     static func ready(_ fd:Int32,_ events:Int16,deadline:Date) throws {
-        while Date()<deadline {
+        try ready(fd,events,until:ProcessInfo.processInfo.systemUptime+deadline.timeIntervalSinceNow)
+    }
+    private static func ready(_ fd:Int32,_ events:Int16,until:TimeInterval) throws {
+        while ProcessInfo.processInfo.systemUptime<until {
             try Task.checkCancellation()
             var p=pollfd(fd:fd,events:events,revents:0)
             let result=Darwin.poll(&p,1,200)
@@ -63,11 +66,12 @@ enum NativePairing {
         }
         throw WorkerError.invalid("Pairing request timed out.")
     }
-    static func read(_ fd:Int32,count:Int,deadline:Date) throws -> Data {
+    static func read(_ fd:Int32,count:Int,deadline:Date,idleTimeout:TimeInterval?=nil) throws -> Data {
         guard count>=0,count<=0x400010 else { throw WorkerError.invalid("Invalid record size") }
         var bytes=[UInt8](repeating:0,count:count),offset=0
+        var timer=TransferProgressDeadline(now:ProcessInfo.processInfo.systemUptime,remaining:deadline.timeIntervalSinceNow,idle:idleTimeout)
         while offset<count {
-            try ready(fd,Int16(POLLIN),deadline:deadline)
+            try ready(fd,Int16(POLLIN),until:timer.cutoff)
             let n=bytes.withUnsafeMutableBytes{Darwin.recv(fd,$0.baseAddress!.advanced(by:offset),count-offset,0)}
             if n==0 {throw SocketClosed(detail:"received \(offset) of \(count) expected bytes")}
             if n<0 {
@@ -77,13 +81,15 @@ enum NativePairing {
                 throw error("receive",code)
             }
             offset+=n
+            timer.progressed(at:ProcessInfo.processInfo.systemUptime)
         }
         return Data(bytes)
     }
-    static func send(_ fd:Int32,data:Data,deadline:Date) throws {
+    static func send(_ fd:Int32,data:Data,deadline:Date,idleTimeout:TimeInterval?=nil) throws {
         var offset=0
+        var timer=TransferProgressDeadline(now:ProcessInfo.processInfo.systemUptime,remaining:deadline.timeIntervalSinceNow,idle:idleTimeout)
         while offset<data.count {
-            try ready(fd,Int16(POLLOUT),deadline:deadline)
+            try ready(fd,Int16(POLLOUT),until:timer.cutoff)
             let n=data.withUnsafeBytes{Darwin.send(fd,$0.baseAddress!.advanced(by:offset),data.count-offset,0)}
             if n<0 {
                 let code=errno
@@ -93,6 +99,7 @@ enum NativePairing {
             }
             guard n>0 else{throw SocketClosed(detail:"sent \(offset) of \(data.count) bytes")}
             offset+=n
+            timer.progressed(at:ProcessInfo.processInfo.systemUptime)
         }
     }
     private static func receiveRecord(_ fd:Int32,keys:WorkerClient.DerivedKeys,sequence:UInt64,deadline:Date) throws -> Data {
