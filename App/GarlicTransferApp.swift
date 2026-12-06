@@ -608,9 +608,7 @@ struct Item: Codable, Identifiable {
                             do {try await Task.sleep(for:.seconds(20))} catch {break}
                         }
                         if Task.isCancelled {break}
-                        let responds=await Task.detached(priority:.utility) {
-                            (try? LANDiscovery.scan(manualIP:console.ip,cachedIP:nil,responseWindow:2))?.contains(where:{$0.info.hostID.lowercased()==console.info.hostID.lowercased()}) == true
-                        }.value
+                        let responds=(try? await LANDiscovery.scanAsync(manualIP:console.ip,cachedIP:nil,responseWindow:2))?.contains(where:{$0.info.hostID.lowercased()==console.info.hostID.lowercased()}) == true
                         if Task.isCancelled {break}
                         recordLog("Upload",responds ? "PS5 is responding on the network. Check the console before retrying." : "PS5 did not answer the presence check. It may be restarting or unavailable.")
                         if responds {break}
@@ -1247,6 +1245,9 @@ struct Item: Codable, Identifiable {
     private lazy var api = WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy)
     private var task: Task<Void,Never>?
     private var probeGeneration = UUID()
+    private var discoveryTask:Task<Void,Never>?
+    private var pairedProbeTask:Task<Void,Never>?
+    private var automaticDiscovery=false
     @Published private(set) var autoReconnect = UserDefaults.standard.object(forKey:"autoReconnectPS5") as? Bool ?? true
     private var reconnectLoop: Task<Void,Never>?
     private var foreground = false
@@ -1258,19 +1259,15 @@ struct Item: Codable, Identifiable {
         return nil
     }
     private var nextProbe = Date.distantPast
-    private var pairedProbeActive=false
     private var pairedProbeMisses=0
     private func probePairedConsole(_ selected:LocatedConsole) {
-        guard !pairedProbeActive else{return}
-        pairedProbeActive=true
+        guard pairedProbeTask==nil else{return}
         let generation=probeGeneration
         let host=selected.info.hostID.lowercased(),ip=selected.ip
-        Task { [weak self] in
-            let match=await Task.detached(priority:.utility) {
-                (try? LANDiscovery.scan(manualIP:ip,cachedIP:nil,responseWindow:2.5))?.first(where:{$0.info.hostID.lowercased()==host})
-            }.value
-            guard let self else{return}
-            self.pairedProbeActive=false
+        pairedProbeTask=Task { [weak self] in
+            let match=(try? await LANDiscovery.scanAsync(manualIP:ip,cachedIP:nil,responseWindow:2.5))?.first(where:{$0.info.hostID.lowercased()==host})
+            guard !Task.isCancelled,let self else{return}
+            self.pairedProbeTask=nil
             guard self.foreground,self.autoReconnect,!self.busy,!self.searching,!self.pairing,!self.uploadReviewActive,
                   self.probeGeneration==generation,self.selectedConsole?.info.hostID.lowercased()==host,
                   self.selectedConsole?.ip==ip,ConsoleApprovalStore.exists(host) else{return}
@@ -1303,7 +1300,13 @@ struct Item: Codable, Identifiable {
         scheduleActivityLogCleanup()
         reconnectLoop?.cancel()
         reconnectLoop=nil
-        guard active,autoReconnect else { return }
+        if !active || !autoReconnect {
+            pairedProbeTask?.cancel();pairedProbeTask=nil
+            if !active || automaticDiscovery {
+                discoveryTask?.cancel()
+            }
+            return
+        }
         pairedProbeMisses=0
         nextProbe = selectedConsole == nil ? .distantPast : Date().addingTimeInterval(15)
         reconnectLoop=Task { [weak self] in
@@ -2625,6 +2628,8 @@ struct Item: Codable, Identifiable {
         let fullScan = !automatic || Date().timeIntervalSince(lastFullScan)>=20
         let gen=UUID()
         probeGeneration=gen
+        pairedProbeTask?.cancel();pairedProbeTask=nil
+        automaticDiscovery=automatic
         searching=true
         if !automatic {
             selectedConsole=nil
@@ -2633,26 +2638,17 @@ struct Item: Codable, Identifiable {
         } else if previous==nil {
             console="Reconnecting to PS5…"
         }
-        Task {
+        discoveryTask=Task {
             defer {
                 if probeGeneration==gen {
+                    discoveryTask=nil
                     searching=false
                     nextProbe=Date().addingTimeInterval(selectedConsole == nil ? 5 : 15)
                 }
             }
             do {
-                let (results,complete)=try await Task.detached(priority:.utility) { () throws -> ([LocatedConsole],Bool) in
-                    if let manualIP { return (try LANDiscovery.scan(manualIP:manualIP,cachedIP:nil),false) }
-                    // Explicit Locate always scans the network. Automatic
-                    // probes use the preferred IP between full scans.
-                    if automatic && !fullScan,let cached,
-                       let fast=try? LANDiscovery.scan(manualIP:cached,cachedIP:nil,responseWindow:2.5),!fast.isEmpty {
-                        if let preferred {
-                            if fast.contains(where:{$0.info.hostID.lowercased()==preferred}) {return (fast,false)}
-                        } else if fast.contains(where:{ConsoleApprovalStore.exists($0.info.hostID)}) {return (fast,false)}
-                    }
-                    return (try LANDiscovery.scan(manualIP:nil,cachedIP:cached),true)
-                }.value
+                let (results,complete)=try await scanConsoles(manualIP:manualIP,cached:cached,preferred:preferred,automatic:automatic,fullScan:fullScan)
+                try Task.checkCancellation()
                 guard probeGeneration==gen else {return}
                 if complete {
                     lastFullScan=Date()
@@ -2688,12 +2684,27 @@ struct Item: Codable, Identifiable {
                     selectedConsole=nil
                     console=results.count==1 ? "Select your PS5." : "\(results.count) consoles found. Select your PS5."
                 }
+            } catch is CancellationError {
+                if !automatic,probeGeneration==gen {console="PS5 discovery cancelled."}
             } catch {
                 guard probeGeneration==gen else {return}
                 selectedConsole=nil
                 console=error.localizedDescription
             }
         }
+    }
+    private func scanConsoles(manualIP:String?,cached:String?,preferred:String?,automatic:Bool,fullScan:Bool)async throws->([LocatedConsole],Bool) {
+        if let manualIP {return (try await LANDiscovery.scanAsync(manualIP:manualIP,cachedIP:nil),false)}
+        if automatic && !fullScan,let cached {
+            let fast=try? await LANDiscovery.scanAsync(manualIP:cached,cachedIP:nil,responseWindow:2.5)
+            try Task.checkCancellation()
+            if let fast,fast.contains(where:{console in
+                if let preferred {return console.info.hostID.lowercased()==preferred}
+                return ConsoleApprovalStore.exists(console.info.hostID)
+            }) {return (fast,false)}
+        }
+        // Explicit Locate and periodic refreshes still probe every target.
+        return (try await LANDiscovery.scanAsync(manualIP:nil,cachedIP:cached),true)
     }
 
 }

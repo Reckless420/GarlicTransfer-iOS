@@ -145,8 +145,7 @@ final class LocalJBSession:@unchecked Sendable {
     private var ownedInstance:String?
     init(configuration:LocalJBConfiguration){self.configuration=configuration}
     private func background<T:Sendable>(_ work:@escaping @Sendable ()throws->T)async throws->T {
-        let task=Task.detached(priority:.userInitiated){try work()}
-        return try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
+        try await BlockingIO.run(work)
     }
     private func verifyConsole()throws {
         // Direct mode uses a user-confirmed IP and firmware, not Sony discovery.
@@ -157,7 +156,7 @@ final class LocalJBSession:@unchecked Sendable {
               JBFirmware.eligible(console.info.firmware,limit:configuration.limit) else{throw WorkerError.invalid("The selected JB PS5 is offline, changed identity, or exceeds the firmware limit.")}
     }
     private func connect(_ port:UInt16,deadline:Date)throws->Int32 {
-        try Task.checkCancellation()
+        try BlockingIO.checkCancellation()
         let (local,mask)=try LANDiscovery.wifi()
         guard let peer=IPv4DiscoveryScope.parse(configuration.ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else{throw WorkerError.invalid("Connect to the same private Wi-Fi network as the JB PS5.")}
         let fd=try NativePairing.socket(false)
@@ -172,7 +171,7 @@ final class LocalJBSession:@unchecked Sendable {
                 if error==ECONNREFUSED{throw LocalConnectError.refused(port)}
                 guard error==EINPROGRESS else{throw LocalConnectError.transport(port,error)}
                 while true {
-                    try Task.checkCancellation()
+                    try BlockingIO.checkCancellation()
                     guard Date()<deadline else{throw LocalConnectError.transient(port,ETIMEDOUT)}
                     var p=pollfd(fd:fd,events:Int16(POLLOUT),revents:0)
                     let n=Darwin.poll(&p,1,100)
@@ -240,7 +239,7 @@ final class LocalJBSession:@unchecked Sendable {
             do{return try open()}
             catch LocalConnectError.transient(_,_) {
                 // Retry only a fresh connection, before sending any payload.
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 Thread.sleep(forTimeInterval:0.5)
                 return try open()
             }
@@ -249,7 +248,7 @@ final class LocalJBSession:@unchecked Sendable {
             try deploy()
             let until=min(deadline,Date().addingTimeInterval(45))
             while Date()<until {
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 do {
                     let pair=try open();ownedInstance=instance(pair.1);return pair
                 }catch LocalConnectError.refused(_) {Thread.sleep(forTimeInterval:0.5)}
@@ -259,7 +258,7 @@ final class LocalJBSession:@unchecked Sendable {
     }
     private func synchronized<T>(_ work:()throws->T)throws->T {
         lock.lock();defer{lock.unlock()}
-        try Task.checkCancellation()
+        try BlockingIO.checkCancellation()
         return try work()
     }
     func prepare()async throws {
@@ -309,7 +308,7 @@ final class LocalJBSession:@unchecked Sendable {
             try send(fd,["type":"job","id":id,"operation":operation.rawValue,"platform":"ps5","params":params],deadline:deadline)
             var sent=false,result:Data?
             while true {
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 let value=try message(fd,deadline:deadline)
                 guard value["job_id"] as? String==id else{throw WorkerError.invalid("Local worker job ID mismatch.")}
                 switch value["type"] as? String {
@@ -346,7 +345,7 @@ final class LocalJBSession:@unchecked Sendable {
         }}
     }
     func stop(explicit:Bool)async throws {
-        try await Task.detached(priority:.utility){[self] in
+        try await background{[self] in
             try synchronized {
                 if !explicit && ownedInstance==nil{return}
                 try verifyConsole()
@@ -366,6 +365,6 @@ final class LocalJBSession:@unchecked Sendable {
                 guard ack["type"] as? String=="shutdown_accepted",ack["instance_id"] as? String==id else{throw WorkerError.invalid("Helper did not confirm shutdown.")}
                 ownedInstance=nil
             }
-        }.value
+        }
     }
 }
