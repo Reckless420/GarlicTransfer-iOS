@@ -307,6 +307,7 @@ import GarlicCore
     private var candidates:[Item] {model.items.filter{$0.phase=="done" && $0.operation != .decrypt}}
     @State private var selected:Set<UUID>=[]
     @State private var initializedSelection=false
+    @State private var expandedOriginalGames:Set<String>=[]
     @State private var expandedUsers:Set<String>=[]
     @State private var expandedDates:Set<String>=[]
     private var originals:[DownloadedFile] {model.downloadedFiles.filter{SaveOwner.validTitle($0.title)}.sorted{
@@ -524,26 +525,49 @@ import GarlicCore
         })
     }
 
+    private func originalGameExpansion(_ id:String)->Binding<Bool> {
+        Binding(get:{expandedOriginalGames.contains(id)},set:{value in
+            if value {expandedOriginalGames.insert(id)} else {expandedOriginalGames.remove(id)}
+        })
+    }
+
+    private func groupedUsers<Entry,Row:View>(_ game:UploadGameGroup<Entry>,original:Bool,numbers:[String:Int],@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
+        ForEach(game.users) {user in
+            let userKey=(original ? "original:" : "processed:")+game.id+"|"+user.id
+            DisclosureGroup(isExpanded:userExpansion(userKey)) {
+                ForEach(user.dates) {batch in
+                    let dateKey=userKey+"|"+batch.id
+                    dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:original,key:dateKey)
+                    if expandedDates.contains(dateKey) {
+                        ForEach(batch.entries) {entry in
+                            row(entry).padding(.leading,12)
+                        }
+                    }
+                }
+            } label:{
+                userHeader(user,number:numbers[user.id] ?? 1)
+            }
+        }
+    }
+
     private func groupedSaves<Entry,Row:View>(_ games:[UploadGameGroup<Entry>],original:Bool,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
         let ownerKeys=Set(games.flatMap{$0.users.map(\.id)}).sorted()
         let numbers=Dictionary(uniqueKeysWithValues:ownerKeys.enumerated().map{($0.element,$0.offset+1)})
         return ForEach(games) {game in
-            gameHeader(game.id,title:game.title)
-            ForEach(game.users) {user in
-                let userKey=(original ? "original:" : "processed:")+game.id+"|"+user.id
-                DisclosureGroup(isExpanded:userExpansion(userKey)) {
-                    ForEach(user.dates) {batch in
-                        let dateKey=userKey+"|"+batch.id
-                        dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:original,key:dateKey)
-                        if expandedDates.contains(dateKey) {
-                            ForEach(batch.entries) {entry in
-                                row(entry).padding(.leading,12)
-                            }
-                        }
-                    }
+            if original && games.count>1 {
+                let ids=game.users.reduce(into:Set<UUID>()){$0.formUnion($1.ids)}
+                DisclosureGroup(isExpanded:originalGameExpansion(game.id)) {
+                    groupedUsers(game,original:original,numbers:numbers,row:row)
                 } label:{
-                    userHeader(user,number:numbers[user.id] ?? 1)
+                    VStack(alignment:.leading,spacing:3) {
+                        gameHeader(game.id,title:game.title)
+                        Text("\(ids.intersection(selected).count) of \(ids.count) saves selected")
+                            .garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                 }
+            } else {
+                gameHeader(game.id,title:game.title)
+                groupedUsers(game,original:original,numbers:numbers,row:row)
             }
         }
     }
