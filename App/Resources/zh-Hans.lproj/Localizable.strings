@@ -212,7 +212,7 @@
 "Keep a backup before transferring saves." = "传输存档前请保留备份。";
 "EBT · PS5 SAVE MANAGEMENT" = "EBT · PS5 存档管理";
 "Based on GarlicTransfer · GPL-3.0" = "基于 GarlicTransfer · GPL-3.0";
-"Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves." = "原始下载文件保存在此设备上。PS5 上传为实验性功能，可能覆盖存档。";
+"Original downloads are preserved on this device." = "原始下载文件保存在此设备上。";
 "Changing the selection does not change the queued jobs." = "更改选择不会影响已排队的任务。";
 "Account {0}" = "账户 {0}";
 "Hidden" = "已隐藏";

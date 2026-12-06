@@ -3020,7 +3020,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                 }
                 if usesEBT { EBTGuide() }
-                Text(LocalizedStringKey(DeviceCopy.text("Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves.")))
+                Text("Original downloads are preserved on this device.")
                     .garlicFont(.caption).foregroundStyle(.secondary)
             }.padding(16)
         }

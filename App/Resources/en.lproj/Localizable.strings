@@ -212,7 +212,7 @@
 "Keep a backup before transferring saves." = "Keep a backup before transferring saves.";
 "EBT · PS5 SAVE MANAGEMENT" = "EBT · PS5 SAVE MANAGEMENT";
 "Based on GarlicTransfer · GPL-3.0" = "Based on GarlicTransfer · GPL-3.0";
-"Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves." = "Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves.";
+"Original downloads are preserved on this device." = "Original downloads are preserved on this device.";
 "Changing the selection does not change the queued jobs." = "Changing the selection does not change the queued jobs.";
 "Account {0}" = "Account {0}";
 "Hidden" = "Hidden";
