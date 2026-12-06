@@ -83,6 +83,12 @@ public struct AdaptiveQueuePolicy:Sendable {
 }
 
 public enum QueueRecovery {
+    /// An explicit Encrypt/Resign handoff can repeat a completed result.
+    /// Keep the existing failed-job behavior; every other phase (including
+    /// unknown future phases) still participates in duplicate detection.
+    public static func blocksExplicitResultHandoff(phase:String)->Bool {
+        phase != "done" && phase != "failed"
+    }
     public static func isUnconfirmed(phase:String,hasJob:Bool)->Bool {
         phase=="submitting" && !hasJob
     }

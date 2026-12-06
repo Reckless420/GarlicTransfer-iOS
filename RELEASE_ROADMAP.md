@@ -172,3 +172,7 @@ Candidate-only preparation accepts explicit marketing/build metadata, verifies t
 ### Release candidate update source
 
 Authorized developer updates now offer Public releases, GitHub Actions (main), and Release candidate builds. The selected Actions branch is persisted separately; existing preferences still select main by default. Candidate lookups are restricted to successful push builds in the standalone repository, verified commit metadata and valid IPA artifacts. Preview and manually prepared custom-number release IPAs stay out of ordinary automatic updates. Existing authentication, checksum/package validation and signer handoffs are retained. Device verification requires a one-time install of the build introducing this source; no main app merge or public release is involved.
+
+### Repeat completed Encrypt/Resign handoffs
+
+Physical testing showed 18 explicitly selected decrypted saves being rejected as matching jobs after the previous encryption batch had completed. The result handoff duplicate predicate now excludes completed jobs while preserving existing failed-job behavior and all pending/accepted/unconfirmed/interrupted duplicate checks. Previous results and source workspaces remain intact; no automatic job replay is added. Regression coverage added; native CI and on-device repeat-batch verification pending.

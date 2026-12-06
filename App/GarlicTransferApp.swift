@@ -1789,7 +1789,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 }
                 try Task.checkCancellation()
                 if items.contains(where:{
-                    $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==(region ?? (next == .resign ? source?.targetTitleID : nil)) && $0.phase != "failed" &&
+                    $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==(region ?? (next == .resign ? source?.targetTitleID : nil)) && QueueRecovery.blocksExplicitResultHandoff(phase:$0.phase) &&
                     FileManager.default.contentsEqual(atPath:directory.appendingPathComponent($0.localPath).path,andPath:prepared.url.path)
                 }) {continue}
                 let newID=UUID(), folder=directory.appendingPathComponent(newID.uuidString,isDirectory:true)

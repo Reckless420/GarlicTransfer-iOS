@@ -38,6 +38,14 @@ final class PhysicalTestingRegressions:XCTestCase {
         XCTAssertEqual(groups([leader,pending,member,separate]).count,4)
     }
 
+    func testExplicitResultHandoffAllowsCompletedJobsButKeepsActiveDuplicateProtection() {
+        XCTAssertFalse(QueueRecovery.blocksExplicitResultHandoff(phase:"done"))
+        XCTAssertFalse(QueueRecovery.blocksExplicitResultHandoff(phase:"failed"))
+        for phase in ["pending","known","submitting","local-interrupted","running","unknown"] {
+            XCTAssertTrue(QueueRecovery.blocksExplicitResultHandoff(phase:phase),phase)
+        }
+        XCTAssertTrue(QueueRecovery.blocksNewSubmissions(phase:"submitting",hasJob:false))
+    }
     func testQueueDisplayPreservesStatusWithoutExposingWorkerDetailsInPrivacyMode() {
         let queued=QueueDisplayMessage(detail:"Queued 2 of 4",privateText:"Queued 2 of 4")
         XCTAssertEqual(queued.text(privateMode:true),"Queued 2 of 4")
