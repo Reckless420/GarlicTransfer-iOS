@@ -34,8 +34,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [ ] Targeted regressions and existing automated checks pass.
-- [ ] Candidate compiles with the supported Xcode/iOS toolchain.
+- [x] Targeted regressions and macOS CI checks pass. The pre-existing Linux-only skin test failure is recorded below.
+- [x] Candidate compiles with the supported Xcode/iOS toolchain.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -56,6 +56,8 @@ Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full rele
 
 - **GT-013** Shared the existing per-image upload limit and rejected oversized originals before transfer preparation. Five wire and size-boundary tests passed.
 
-Candidate verification at 1.2.0: Linux Swift ran 167 tests, with 166 passing. `SkinImportTests.testDeflatedEBTManifest` also failed on the unmodified baseline. The seven IPA distribution tests, localization parity and syntax parsing for changed App files passed. The Apple-only SHA-256 regression, native compilation and exact-IPA hardware tests are pending.
+Candidate verification at 1.2.0: Linux Swift ran 167 tests, with 166 passing. `SkinImportTests.testDeflatedEBTManifest` also failed on the unmodified baseline. The seven IPA distribution tests, localization parity and syntax parsing for changed App files passed. The Apple-only SHA-256 regression passed in native CI. Exact-IPA hardware tests remain open.
 
-The candidate targets marketing version `1.2.0` and keeps bundle identifier `dev.garlictransfer.ios`, build floor 112, and the existing Actions build offset 88. Verify IPA distribution and the same-version build upgrade path on the exact candidate. Native iOS CI and physical iOS/PS5 validation remain release gates.
+The candidate targets marketing version `1.2.0` and keeps bundle identifier `dev.garlictransfer.ios`, build floor 112, and the existing Actions build offset 88. [Native iOS CI run 47639569761](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47639569761) passed for code commit `07597d5`. All 169 macOS Swift core tests passed. Xcode compiled the device app, and CI signed and validated `GarlicTransfer-iOS-1.2.0.ipa` as build 352. The release job was skipped. The IPA SHA-256 is `82f9d121b93aacaeb108ce90f4f6e8f802e8de8eeb499601a9b2eb8501cbdacc`.
+
+Resume with physical iOS/PS5 validation on that IPA. Exercise interruption recovery, slow transfers, multi-user restores, in-game loading and the supported signer handoffs.
