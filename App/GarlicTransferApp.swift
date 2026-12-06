@@ -4442,7 +4442,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Link("ReRegion · m2k7m",destination:URL(string:"https://github.com/m2k7m/re-region-web")!)
                     VStack(alignment:.leading,spacing:4) {
                         Text(verbatim:"nobunaga_ita")
-                        Text("JB Tester").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("PS5 Jailbreak & Compatibility Testing").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section("Artwork & Attribution") {
