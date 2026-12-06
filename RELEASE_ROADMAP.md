@@ -45,8 +45,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [ ] Targeted regressions and macOS CI checks pass for 0.4.23. Prior 1.2.0 CI passed; the pre-existing Linux-only skin test failure is recorded below.
-- [ ] Candidate 0.4.23 compiles with the supported Xcode/iOS toolchain.
+- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 355.
+- [x] Candidate 0.4.23 build 355 compiles with Xcode 26.3.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -71,8 +71,20 @@ Candidate verification at 1.2.0: Linux Swift ran 167 tests, with 166 passing. `S
 
 The previous candidate targeted marketing version `1.2.0` and keeps bundle identifier `dev.garlictransfer.ios`, build floor 112, and the existing Actions build offset 88. [Native iOS CI run 47639569761](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47639569761) passed for code commit `07597d5`. All 169 macOS Swift core tests passed. Xcode compiled the device app, and CI signed and validated `GarlicTransfer-iOS-1.2.0.ipa` as build 352. The release job was skipped. The IPA SHA-256 is `82f9d121b93aacaeb108ce90f4f6e8f802e8de8eeb499601a9b2eb8501cbdacc`.
 
-The first public release target is now `0.4.23` (tag `v0.4.23`, filename `GarlicTransfer-iOS-0.4.23.ipa`). Preserve the bundle identifier, build floor and CI offset. The actual embedded CI build must exceed the previous build 352. Valid version-tagged public releases take precedence over legacy `ios-build-` development releases, preventing the existing 0.4.100 prerelease from masking the new public version. Earlier developer installations can install the first public IPA manually; legacy migration is not a release requirement. Updated version, public selection and IPA metadata fixtures require fresh CI. No merge or publication authorized.
+The first public release target is now `0.4.23` (tag `v0.4.23`, filename `GarlicTransfer-iOS-0.4.23.ipa`). Preserve the bundle identifier, build floor and CI offset. The actual embedded CI build must exceed the previous build 352. Valid version-tagged public releases take precedence over legacy `ios-build-` development releases, preventing the existing 0.4.100 prerelease from masking the new public version. Earlier developer installations can install the first public IPA manually; legacy migration is not a release requirement. Version, public selection and IPA metadata fixtures are covered by the 0.4.23 CI runs. No merge or publication authorized.
 
 Baseline 0.4.23 CI [47673697529](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47673697529) passed at `0250674` (run 265, build 353). All 169 macOS Swift tests passed. The device app compiled with Xcode 26.3, the IPA was validated, and publication was skipped. The subsequent Discord-only change `8ddb8be` used `[skip ci]`. Baseline raw IPA SHA-256 is `2a165b3b5bcb608799d9764ed388188d12f57c812b5ff8a4983f85a249cdb973`.
 
-Resume with fresh candidate CI, independent patch review, and physical iOS/PS5 validation on the exact 0.4.23 IPA. Exercise interruption recovery, slow transfers, multi-user restores, in-game loading and the supported signer handoffs.
+The follow-up passes 170 Linux Swift tests, including the previously failing deflated skin fixture, plus seven IPA distribution tests and localization parity. Gitleaks 8.28.0 reported zero findings with output redacted across the reachable local refs. Native run [47675454960](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47675454960) passed 172 macOS Swift tests but caught a missing `await` in the upload handshake. Corrected in `8bbcb18`.
+
+Follow-up native CI [47675860958](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47675860958) passed on `8bbcb18`. All 172 macOS Swift tests passed. CI verified the Xcode 26 toolchain and pinned inputs, built the device app and validated [0.4.23 build 355](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47675860958/artifacts/15998094002). The IPA SHA-256 is `94d6a91c74e896ab2fcbc5bd4a998dc5d014162eb5e7887f3c81f119b3a24dec`. The release job was skipped.
+
+### Exact IPA device sign-off
+
+1. Install on iOS 17 and iOS 26 where available. Check Files/Finder sharing, updater metadata, supported signer handoffs and the artwork toggle on a fresh install.
+2. Pair a standard PS5 and PS5 Pro. Verify separate command and data channels, then run discovery with two consoles, a delayed second response and a cancelled or backgrounded scan.
+3. Use disposable saves with known checksums. Test original download, unchanged upload, processed restore, wrong-account refusal, in-game loading, and independent saves for two users.
+4. Throttle and interrupt a transfer before the first image, between images and during the final acknowledgement. Check that partial header, body EOF and reset produce no success. Lock the phone between images, exercise both background lease paths, and reopen the queue after killing the app during completion.
+5. Check resident memory and remaining disk space during 80 MiB image and 128 MiB result processing, plus the largest supported multi-image transfer. Exercise disk-full cleanup and the experimental helper separately.
+
+S1 key ownership and verification enforcement, S3 authenticated helper protocol, P5 Ethernet support, and the remaining rights and maintainer approvals in the public checklist remain open.
