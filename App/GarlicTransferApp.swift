@@ -1908,7 +1908,7 @@ struct Item: Codable, Identifiable {
                 let folder=try makeSaveIOStaging()
                 encryptStaging=folder
                 let staged=folder.appendingPathComponent("encrypt-batch.zip")
-                let candidates=([item]+Array(peers.prefix(BatchDecryptPolicy.maxCount-1))).map{(id:$0.id,url:directory.appendingPathComponent($0.localPath))}
+                let candidates=([item]+Array(peers.prefix(EncryptionQueueGrouping.experimentalMaxCount-1))).map{(id:$0.id,url:directory.appendingPathComponent($0.localPath))}
                 let limit=saveInputLimit
                 let work=Task.detached(priority:.utility){try SaveWorkspace.prepareEncryptionBatch(candidates,in:folder,to:staged,limit:limit)}
                 encryptImages=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
