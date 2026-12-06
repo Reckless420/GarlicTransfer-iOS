@@ -8,7 +8,7 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 | --- | --- | --- |
 | P0.1 | Single-save result validation (GT-009) | Fixed. Both completion paths validate staged archives before replacing output or setting `done`. Invalid results leave the prior output, original and accepted remote job intact. |
 | P0.2 | Processed restore destination account (GT-010) | Fixed. Processed saves must select one target account. The original-catalogue route requires that account to match the destination user row. |
-| P0.3 | Encrypted restore image validation (GT-011) | Confirmed. `SaveOwner.encryptedImage` checks ZIP structure and CRC. Both processed restore routes use it without checking the PS5 image header. Previously completed items also need this check. |
+| P0.3 | Encrypted restore image validation (GT-011) | Fixed. Both processed restore routes and disk extraction validate the PS5 image header. Raw and ZIP imports require the same encrypted image marker. |
 | P0.4 | Downloaded-original checksum before processing (GT-012) | Partially resolved. `UploadLibrary.prepare` hashes staged unchanged originals and `NativeUpload` rechecks prepared files. `queueDownloaded` and the direct downloaded-original handoff still accept a same-length change. Verify the copied bytes against the stored SHA-256 before enqueueing. |
 | P0.5 | Size-limit mismatch (GT-013) | Confirmed. Original restore preparation accepts an image above the 80 MiB native upload preflight limit. Remote processing and ZIP validation also allow up to 128 MiB while processed restore allows 80 MiB per image. The 512 MiB cap is aggregate. Check and report the existing upload limit during preparation. |
 | P0.6 | Upload deadline (B2) | Confirmed. `NativeUpload.run` gives setup, command and payload operations one 900-second deadline. Separate setup time from payload idle time and verify interruption handling on PS5. |
@@ -45,5 +45,7 @@ Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full rele
 - **GT-009** Validated single local and hosted results before commit using the existing disk ZIP and workspace readers. Thirteen `SaveOwnerTests` passed on Linux, including corrupt CRC, invalid images, incomplete workspaces and unlinked users. App syntax parsed. Native build, worker compatibility and hardware verification are pending.
 
 - **GT-010** Passed the processed account into the destination catalogue check and made it mandatory for processed restores. Ten `PSNAccountsTests` passed, including mismatched, missing and byte-order cases. Both changed App files parsed. Multi-console and multi-user restores still require hardware verification.
+
+- **GT-011** Applied existing processed-image header checks to restore and result extraction, including older completed results. Kept generic ZIP extraction behavior and matched raw import to wrapped import. Twenty-four targeted tests passed.
 
 Resume at the first open blocker in the table.

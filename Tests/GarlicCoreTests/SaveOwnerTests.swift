@@ -87,6 +87,16 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertThrowsError(try SaveOwner.encryptedImage(zip([("save.bin",bytes),("second.bin",bytes)]),limit:16))
         XCTAssertThrowsError(try SaveOwner.encryptedImage(zip([("../save.bin",bytes)]),limit:16))
     }
+    func testRestoreImageValidatesPS5HeaderWithoutChangingGenericZIPReader() throws {
+        var bytes=Data(repeating:0,count:8192)
+        bytes[0]=2
+        bytes.replaceSubrange(0x800..<0x808,with:"pfsSKKey".utf8)
+        XCTAssertEqual(try SaveOwner.encryptedRestoreImage(zip([("save.bin",bytes)]),limit:8192).bytes,bytes)
+        bytes[0x807]=0
+        let invalid=zip([("save.bin",bytes)])
+        XCTAssertThrowsError(try SaveOwner.encryptedRestoreImage(invalid,limit:8192))
+        XCTAssertEqual(try SaveOwner.encryptedImage(invalid,limit:8192).bytes,bytes)
+    }
     func testSingleWorkerDecryptRequiresCompleteWorkspaceAndReadableSFO() throws {
         let fm=FileManager.default
         let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)

@@ -176,7 +176,7 @@ enum UploadLibrary {
                 guard bytes==original.size,digest.lowercased()==original.sha256.lowercased() else{throw WorkerError.invalid("Original download checksum does not match.")}
             } else {
                 guard size<=128*1024*1024 else{throw WorkerError.invalid("Invalid result ZIP")}
-                let image=try SaveOwner.encryptedImage(Data(contentsOf:input.result,options:.mappedIfSafe),limit:WorkerClient.maxInput)
+                let image=try SaveOwner.encryptedRestoreImage(Data(contentsOf:input.result,options:.mappedIfSafe),limit:WorkerClient.maxInput)
                 guard image.name==original.name else{throw WorkerError.invalid("Encrypted image name differs from original slot: "+original.name)}
                 bytes=UInt64(image.bytes.count)
                 guard bytes<=512*1024*1024-total else{throw WorkerError.invalid("Upload library exceeds 512 MiB")}
@@ -235,7 +235,7 @@ enum UploadLibrary {
             try Task.checkCancellation()
             let v=try input.result.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
             guard v.isRegularFile==true,v.isSymbolicLink != true,let size=v.fileSize,size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Invalid result ZIP.")}
-            let image=try SaveOwner.encryptedImage(Data(contentsOf:input.result,options:.mappedIfSafe),limit:WorkerClient.maxInput)
+            let image=try SaveOwner.encryptedRestoreImage(Data(contentsOf:input.result,options:.mappedIfSafe),limit:WorkerClient.maxInput)
             let name=image.name
             guard name.lowercased() != "manifest.json",names.insert(name.lowercased()).inserted else{throw WorkerError.invalid("Duplicate or reserved encrypted image filename.")}
             let path="/user/home/\(user.id)/savedata_prospero/\(title)/\(name)"

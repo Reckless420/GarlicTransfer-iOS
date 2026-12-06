@@ -96,8 +96,6 @@ public enum DiskSaveIO {
             let folder=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
             try fm.createDirectory(at:folder,withIntermediateDirectories:false)
             let item=try SaveOwner.extractEncryptedResult(at:source,to:folder,limit:limit-total)
-            let bytes=try prefix(item.url,count:0x808)
-            guard bytes.count==0x808,bytes.first==2,bytes[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{throw WorkerError.invalid("Selected result is not a supported PS5 encrypted image.")}
             guard names.insert(item.name.lowercased()).inserted else{throw WorkerError.invalid("Two results have the same save filename. Select one per filename or export them separately.")}
             let size=try item.url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             guard size>0,size<=limit-total else{throw WorkerError.invalid("Combined export exceeds 128 MiB. Select fewer saves.")}

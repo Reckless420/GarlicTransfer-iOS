@@ -272,7 +272,7 @@ public enum SaveOwner {
                 throw WorkerError.invalid("Encrypted ZIP contains an unsupported file or an image over \(limit / (1024 * 1024)) MiB: "+name)
             }
             let bytes=try entryBytes(b,entry,offset:offset,limit:limit)
-            guard bytes[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else{
+            guard hasEncryptedImageMarker(bytes) else{
                 throw WorkerError.invalid("Not an encrypted PS5 save image: "+name+". Decrypted saves belong under Encrypt.")
             }
             guard names.insert(name.lowercased()).inserted else{throw WorkerError.invalid("ZIP has duplicate save image names: "+name)}
@@ -313,6 +313,19 @@ public enum SaveOwner {
             throw WorkerError.invalid("The downloaded IPA does not contain the GarlicTransfer application.")
         }
         return bytes
+    }
+    private static func hasEncryptedImageMarker(_ bytes:Data)->Bool {
+        bytes.count>=0x808 && bytes.dropFirst(0x800).prefix(8).elementsEqual("pfsSKKey".utf8)
+    }
+    private static func validateProcessedImage(_ bytes:Data)throws {
+        guard bytes.first==2,hasEncryptedImageMarker(bytes) else {
+            throw WorkerError.invalid("Invalid returned PS5 image.")
+        }
+    }
+    public static func encryptedRestoreImage(_ data:Data,limit:Int)throws->HandoffEntry {
+        let image=try encryptedImage(data,limit:limit)
+        try validateProcessedImage(image.bytes)
+        return image
     }
     public static func encryptedImage(_ data:Data,limit:Int) throws -> HandoffEntry {
         let b=Array(data)
@@ -570,6 +583,9 @@ extension SaveOwner {
         let zip=source.pathExtension.lowercased()=="zip" || header==Data([80,75,3,4])
         if !zip {
             guard operation != .encrypt,size<=limit else{throw WorkerError.invalid("Save exceeds the selected worker input limit or is not a decrypted ZIP.")}
+            guard try hasEncryptedImageMarker(DiskSaveIO.prefix(source,count:0x808)) else {
+                throw WorkerError.invalid("Expected a raw encrypted PS5 save image.")
+            }
             return [(source.lastPathComponent,source)]
         }
         let b=try Data(contentsOf:source,options:.alwaysMapped)
@@ -594,7 +610,7 @@ extension SaveOwner {
                 let url=extracted.appendingPathComponent(entry.name)
                 let header=try DiskSaveIO.prefix(url,count:0x808)
                 guard entry.size>=0x808,entry.size<=limit,result.count<512,
-                      header.count==0x808,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8),
+                      hasEncryptedImageMarker(header),
                       names.insert(name.lowercased()).inserted else{throw WorkerError.invalid("Invalid, duplicate or oversized encrypted save: "+name)}
                 result.append((name,url))
             }
@@ -648,7 +664,9 @@ extension SaveOwner {
         guard entries.count==1,let entry=entries.first,!entry.directory,!entry.name.contains("/"),
               entry.size>0,entry.size<=limit else{throw WorkerError.invalid("Expected exactly one encrypted image within the supported size limit.")}
         try extractArchive(at:source,to:directory)
-        return (entry.name,directory.appendingPathComponent(entry.name))
+        let image=directory.appendingPathComponent(entry.name)
+        try validateProcessedImage(DiskSaveIO.prefix(image,count:0x808))
+        return (entry.name,image)
     }
     /// Verify a worker result before it becomes a completed queue item.
     /// The caller owns the private staging directory and removes it afterward.
@@ -669,11 +687,7 @@ extension SaveOwner {
             return owner=="0000000000000000" ? nil : owner
         }
         try FileManager.default.createDirectory(at:extracted,withIntermediateDirectories:false)
-        let image=try extractEncryptedResult(at:source,to:extracted,limit:WorkerClient.maxRemoteInput)
-        let header=try DiskSaveIO.prefix(image.url,count:0x808)
-        guard header.count==0x808,header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else {
-            throw WorkerError.invalid("Invalid returned PS5 image.")
-        }
+        _=try extractEncryptedResult(at:source,to:extracted,limit:WorkerClient.maxRemoteInput)
         return nil
     }
     /// Inspect the actual TITLE_ID in a single decrypted ZIP, not its filename.

@@ -8,6 +8,17 @@ final class ExternalEncryptedImportTests:XCTestCase {
         bytes.replaceSubrange(0x800..<0x808,with:Data("pfsSKKey".utf8))
         return bytes
     }
+    func testRawImportUsesSameImageMarkerAsZIPImport() throws {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:false)
+        defer{try? fm.removeItem(at:root)}
+        let source=root.appendingPathComponent("sdimg_slot")
+        try image(1).write(to:source)
+        XCTAssertEqual(try SaveOwner.importToDisk(source,operation:.resign,limit:65536,staging:root).first?.url,source)
+        try Data(repeating:0,count:4096).write(to:source)
+        XCTAssertThrowsError(try SaveOwner.importToDisk(source,operation:.decrypt,limit:65536,staging:root))
+    }
     func testWrappedMultipleImages()throws {
         let one=image(1),two=image(2)
         let zip=try SaveOwner.storedZIP([.init(name:"game/sdimg_one",bytes:one),.init(name:"game/sdimg_two",bytes:two)],limit:65536)
