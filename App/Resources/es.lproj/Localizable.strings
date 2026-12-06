@@ -1160,3 +1160,4 @@
 "Prepare a public IPA?" = "¿Preparar una IPA pública?";
 "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Compila la versión y el número de compilación seleccionados y simula la publicación. No se modificarán versiones, etiquetas ni README.";
 "Choose preview or prepare. Live publishing is locked." = "Elige vista previa o preparación. La publicación está bloqueada.";
+"Release candidate builds" = "Compilaciones candidatas";

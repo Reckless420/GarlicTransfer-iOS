@@ -48,6 +48,21 @@ private enum UpdateTokenStore {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private var prefersActions=UserDefaults.standard.bool(forKey:"updateUseActions")
+    @Published private var actionsChannel=ActionsBuildChannel(rawValue:UserDefaults.standard.string(forKey:"updateActionsChannel") ?? "") ?? .main
+    enum UpdateSource:String,Hashable {
+        case publicReleases, main, candidate
+        var label:String {
+            switch self {
+            case .publicReleases:return "Public releases"
+            case .main:return "GitHub Actions"
+            case .candidate:return "Release candidate builds"
+            }
+        }
+    }
+    var selectedSource:UpdateSource {
+        guard wantsActions else{return .publicReleases}
+        return actionsChannel == .candidate ? .candidate : .main
+    }
     var wantsActions:Bool {hasLegacyToken && prefersActions}
     var useActions:Bool {developerAccessGranted && wantsActions}
     // The developer menu visibility is persisted separately from token authorization.
@@ -220,9 +235,16 @@ private enum UpdateTokenStore {
         }
     }
     func setActions(_ enabled:Bool) {
+        setUpdateSource(enabled ? (actionsChannel == .candidate ? .candidate : .main) : .publicReleases)
+    }
+    func setUpdateSource(_ source:UpdateSource) {
         guard !busy else{return}
-        guard !enabled || developerAccessGranted else{return}
-        prefersActions=enabled
+        guard source == .publicReleases || developerAccessGranted else{return}
+        if source != .publicReleases {
+            actionsChannel=source == .candidate ? .candidate : .main
+            UserDefaults.standard.set(actionsChannel.rawValue,forKey:"updateActionsChannel")
+        }
+        prefersActions=source != .publicReleases
         UserDefaults.standard.set(prefersActions,forKey:"updateUseActions")
         check()
     }
@@ -382,6 +404,7 @@ private enum UpdateTokenStore {
         // Keep the selected source independent of the current verification
         // state. A pending or failed check must not silently select releases.
         let actions=wantsActions
+        let channel=actionsChannel
         checking=true;cachedLatest=nil;message=actions ? "Verifying GitHub read access…" : "Checking public releases…"
         task=Task { [weak self] in
             guard let self else{return}
@@ -399,7 +422,7 @@ private enum UpdateTokenStore {
                 if actions {
                     guard let token=UpdateTokenStore.load(),!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
                     self.message="Checking GitHub Actions…"
-                    result=try await ActionsUpdateCheck.latest(token:token)
+                    result=try await ActionsUpdateCheck.latest(token:token,channel:channel)
                 } else {result=try await AppUpdateCheck.latest()}
                 try Task.checkCancellation()
                 guard !actions || (self.developerAccessGranted && self.readGeneration==generation) else{
@@ -550,9 +573,10 @@ private enum UpdateTokenStore {
                         }.foregroundStyle(monitor.developerAccessGranted ? Color.green : Color.secondary).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
                 if monitor.developerAccessGranted {
-                    Picker("Source",selection:Binding(get:{monitor.wantsActions},set:{monitor.setActions($0)})) {
-                        Text("Public releases").tag(false)
-                        Text("GitHub Actions").tag(true)
+                    Picker("Source",selection:Binding(get:{monitor.selectedSource},set:{monitor.setUpdateSource($0)})) {
+                        Text("Public releases").tag(UpdateMonitor.UpdateSource.publicReleases)
+                        Text("GitHub Actions").tag(UpdateMonitor.UpdateSource.main)
+                        Text("Release candidate builds").tag(UpdateMonitor.UpdateSource.candidate)
                     }.disabled(monitor.busy)
                 } else if monitor.checkingReadAccess {
                     ProgressView("Verifying GitHub read access…").garlicFont(.caption)
@@ -638,7 +662,7 @@ private enum UpdateTokenStore {
                 }
                 if monitor.hasLegacyToken {
                     LabeledContent("Source") {
-                        Text(LocalizedStringKey(monitor.wantsActions ? "GitHub Actions" : "Public releases"))
+                        Text(LocalizedStringKey(monitor.selectedSource.label))
                     }
                 }
                 if let latest=monitor.latest {

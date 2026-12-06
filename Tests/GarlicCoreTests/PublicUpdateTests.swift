@@ -153,6 +153,15 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertNil(PublicPublishingDraft(version:"0.4.23",build:"107",notes:"",updateREADME:true))
         XCTAssertNil(PublicPublishingDraft(version:"0.4.23",build:"369",notes:"<!-- injected -->",updateREADME:true))
     }
+    func testActionsChannelRequests()throws {
+        let main=ActionsUpdateCheck.runsPath(channel:.main)
+        let candidate=ActionsUpdateCheck.runsPath(channel:.candidate)
+        XCTAssertTrue(main.contains("branch=main&"))
+        XCTAssertTrue(candidate.contains("branch=release%2Fpublic-candidate&"))
+        XCTAssertTrue(candidate.contains("event=push&"))
+        XCTAssertTrue(candidate.contains("status=success&"))
+        XCTAssertNotEqual(main,candidate)
+    }
     func testActionsMetadata()throws {
         let version=try XCTUnwrap(ActionsUpdateCheck.versionFromProject(Data("MARKETING_VERSION: 0.4.98\nCURRENT_PROJECT_VERSION: 109\n".utf8)))
         XCTAssertEqual(version.build,109)

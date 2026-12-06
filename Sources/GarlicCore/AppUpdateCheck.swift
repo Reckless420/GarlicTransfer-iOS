@@ -228,6 +228,11 @@ public struct PublicPublishingDraft:Sendable {
     }
 }
 
+public enum ActionsBuildChannel:String,Hashable,Sendable {
+    case main
+    case candidate="release/public-candidate"
+}
+
 /// Optional authenticated Actions channel. The token is only used on api.github.com.
 public enum ActionsUpdateCheck {
     private static let repo="jxz4y/GarlicTransfer-iOS"
@@ -238,6 +243,7 @@ public enum ActionsUpdateCheck {
             let head_sha:String
             let run_number:Int?
             let head_branch:String?
+            let event:String?
             let conclusion:String?
             let head_repository:Repository?
         }
@@ -412,14 +418,23 @@ public enum ActionsUpdateCheck {
             throw WorkerError.invalid("Actions read access could not be verified.")
         }
     }
-    public static func latest(token:String)async throws->AvailableAppBuild? {
+    public static func runsPath(channel:ActionsBuildChannel)->String {
+        switch channel {
+        case .main:return "actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10"
+        case .candidate:return "actions/workflows/ios.yml/runs?branch=release%2Fpublic-candidate&event=push&status=success&per_page=10"
+        }
+    }
+    public static func latest(token:String,channel:ActionsBuildChannel = .main)async throws->AvailableAppBuild? {
         let s=session()
         defer{s.invalidateAndCancel()}
-        let (data,response)=try await s.data(for:apiRequest("actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10",token:token))
+        let (data,response)=try await s.data(for:apiRequest(runsPath(channel:channel),token:token))
         try check(response,stage:"Actions runs")
         guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
         let runs=try JSONDecoder().decode(Runs.self,from:data)
-        for run in runs.workflow_runs where run.id>0 && run.head_branch=="main" && run.conclusion=="success" && run.head_repository?.full_name.lowercased()==repo.lowercased() {
+        for run in runs.workflow_runs where run.id>0 && run.head_branch==channel.rawValue && run.conclusion=="success" && run.head_repository?.full_name.lowercased()==repo.lowercased() {
+            // Prepared public IPAs have explicit, user-selected build numbers.
+            // Only ordinary candidate push builds use the CI build sequence.
+            if channel == .candidate && run.event != "push" {continue}
             try Task.checkCancellation()
             guard run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{continue}
             let (artifacts,ar)=try await s.data(for:apiRequest("actions/runs/\(run.id)/artifacts?per_page=20",token:token))

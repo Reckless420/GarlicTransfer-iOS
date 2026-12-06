@@ -168,3 +168,7 @@ Publishing preview supports an optional three-build simulation for an unused sta
 ### Prepared IPA and publication rehearsal
 
 Candidate-only preparation accepts explicit marketing/build metadata, verifies the embedded Info.plist, produces a build-specific IPA and stable sideload metadata, and runs an isolated release transaction rehearsal against synthetic previous assets. No live public release, tag, asset or README writes are performed. A prepared IPA must pass native CI and exact-device testing. Live GitHub promotion of that exact artifact (including non-atomic source replacement and interruption recovery) remains locked until separately reviewed and approved. Manual preparation runs are excluded from development artifact cleanup and ordinary updater artifact selection.
+
+### Release candidate update source
+
+Authorized developer updates now offer Public releases, GitHub Actions (main), and Release candidate builds. The selected Actions branch is persisted separately; existing preferences still select main by default. Candidate lookups are restricted to successful push builds in the standalone repository, verified commit metadata and valid IPA artifacts. Preview and manually prepared custom-number release IPAs stay out of ordinary automatic updates. Existing authentication, checksum/package validation and signer handoffs are retained. Device verification requires a one-time install of the build introducing this source; no main app merge or public release is involved.
