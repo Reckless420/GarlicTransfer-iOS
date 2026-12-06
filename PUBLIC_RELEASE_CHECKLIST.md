@@ -20,8 +20,9 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 
 ## Binary release gate
 
-- [x] Successful Swift core tests and native iOS build on clean candidate source `6941908`. See [build 356](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47678025826).
+- [x] Successful Swift core tests and native iOS build on clean candidate source `e567ca6`. See [CI run 47681697263](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47681697263) and [the validated 0.4.23 build 357 IPA](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47681697263/artifacts/16001547017).
 - [ ] Test clean installation, data-preserving upgrades, pairing, downloads, decrypt, encrypt, resign, supported uploads, destination selection, group deletion, interrupted queue recovery and actual supporter status using disposable backups.
+- [ ] Run the GarlicSaves review checks in [the roadmap](RELEASE_ROADMAP.md#independent-review-of-the-garlicsaves-follow-up) on the exact IPA. Verify live revocation, replacement-key access, timed-out result recovery and queue checkpoint recovery.
 - [ ] Verify that transferred saves work in-game. Local JB Worker, ReRegion and LiveContainer remain experimental or require additional testing.
 - [ ] Verify anonymous public update checks, IPA checksum validation and signer handoffs.
 - [ ] Publish the tested unsigned alpha IPA and SHA-256 checksum from the reviewed source commit.
