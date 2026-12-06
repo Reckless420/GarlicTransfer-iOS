@@ -40,7 +40,7 @@ enum ConsoleUploadContext {
             if e.domain==NSCocoaErrorDomain && [NSFileNoSuchFileError,NSFileReadNoSuchFileError].contains(e.code) {
                 throw WorkerError.invalid("No saved catalogue for the selected PS5. Check the destination console or browse its save list and finish the session. Existing encrypted saves are kept.")
             }
-            throw WorkerError.invalid("Saved PS5 metadata is inaccessible. Unlock the iPhone and retry. If it remains unavailable, refresh the selected PS5 catalogue.")
+            throw WorkerError.invalid("Saved PS5 metadata is inaccessible. Unlock this device and retry. If it remains unavailable, refresh the selected PS5 catalogue.")
         }
         guard data.count==size else{throw WorkerError.invalid("Saved PS5 metadata changed while reading. Refresh the selected PS5 catalogue.")}
         let value:Context

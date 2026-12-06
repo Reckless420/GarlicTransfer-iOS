@@ -141,7 +141,7 @@
 "Reading PS5 save catalogue…" = "正在读取 PS5 存档目录…";
 "PS5 preparing save catalogue…" = "PS5 正在准备存档目录…";
 "Select PS5 saves to download." = "选择要下载的 PS5 存档。";
-"Closing download session. Originals are stored on your iPhone." = "正在关闭下载会话。原始文件已存入 iPhone。";
+"Closing download session. Originals are stored on this device." = "正在关闭下载会话。原始文件已存入此设备。";
 "Ending Data Transfer mode, PS5 will reboot." = "正在退出数据传输模式，PS5 将重启。";
 "Account ID found." = "已找到账户 ID。";
 "Account ID unavailable in this decrypted result." = "此解密结果中没有账户 ID。";
@@ -212,7 +212,7 @@
 "Keep a backup before transferring saves." = "传输存档前请保留备份。";
 "EBT · PS5 SAVE MANAGEMENT" = "EBT · PS5 存档管理";
 "Based on GarlicTransfer · GPL-3.0" = "基于 GarlicTransfer · GPL-3.0";
-"Original downloads are preserved on your iPhone. PS5 uploads are experimental and may overwrite saves." = "原始下载文件保存在 iPhone 上。PS5 上传为实验性功能，可能覆盖存档。";
+"Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves." = "原始下载文件保存在此设备上。PS5 上传为实验性功能，可能覆盖存档。";
 "Changing the selection does not change the queued jobs." = "更改选择不会影响已排队的任务。";
 "Account {0}" = "账户 {0}";
 "Hidden" = "已隐藏";
@@ -221,7 +221,7 @@
 "Local network" = "本地网络";
 "Automatically reconnect PS5" = "自动重新连接 PS5";
 "Restore your saved console when the app opens or returns to the foreground. Retry while the app is active if the console is offline. No transfer is started automatically." = "应用打开或返回前台时恢复已保存的主机连接。主机离线时在应用运行期间重试。不会自动启动传输。";
-"Open iOS app settings" = "打开 iOS 应用设置";
+"Open app settings" = "打开应用设置";
 "Allow Local Network access. Automatic discovery checks the saved address first, then up to 1,022 addresses on the current private Wi-Fi subnet. Enter the IP manually if your console is outside that search range." = "允许访问本地网络。自动发现先检查已保存的地址，再检查当前私有 Wi-Fi 子网中最多 1,022 个地址。如果主机不在搜索范围内，请手动输入 IP。";
 "Optional HTTP, HTTPS or SOCKS5 proxy for in-app authorization requests, online save tools and update checks. PS5 transfers stay on the local network. Blank uses iOS networking defaults." = "可选 HTTP、HTTPS 或 SOCKS5 代理，用于应用授权、在线存档工具和更新检查。PS5 传输仍在本地网络进行。留空则使用 iOS 默认网络设置。";
 "Only unauthenticated proxies are supported. External Safari and signing apps use their own network settings." = "仅支持无需身份验证的代理。Safari 和签名应用使用各自的网络设置。";
@@ -344,7 +344,7 @@
 "Background work" = "后台任务";
 "Keep screen awake during work" = "任务期间保持屏幕常亮";
 "Continue work in background" = "在后台继续任务";
-"iOS grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "iOS 自行决定后台运行时间。长时间 PS5 传输时请保持应用打开。已知工作任务可以恢复，但中断的 PS5 传输可能需要重新建立会话。首次解锁后，活动存档数据在重启前仍可访问。凭据始终由钥匙串保护。";
+"The system grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "系统 自行决定后台运行时间。长时间 PS5 传输时请保持应用打开。已知工作任务可以恢复，但中断的 PS5 传输可能需要重新建立会话。首次解锁后，活动存档数据在重启前仍可访问。凭据始终由钥匙串保护。";
 "Experimental" = "实验性功能";
 "Mode" = "模式";
 "Use account default" = "使用账户默认设置";
@@ -659,7 +659,7 @@
 "System default" = "系统默认";
 "Preview: GarlicTransfer" = "预览：GarlicTransfer";
 "Reset text size" = "重置文字大小";
-"Adjust the app's text size relative to your iPad's system setting." = "相对于 iPad 的系统设置调整应用的文字大小。";
+"Adjust the app's text size relative to your system setting." = "相对于系统设置调整应用的文字大小。";
 "Support is always optional." = "支持始终是自愿的。";
 "Priority access is managed by GarlicSaves." = "优先访问权限由 GarlicSaves 管理。";
 "Theme accent" = "主题强调色";
@@ -856,7 +856,7 @@
 "Batch resigning" = "批量重签名";
 "Batch resigning (Experimental)" = "批量重签名（实验性）";
 "Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "最多将 8 个兼容的 PS5 镜像合并为同一目标账户的任务，每个任务最多 128 MiB。结果不完整时保留已接受的任务。";
-"Place a ZIP in Files → On My iPhone → GarlicTransfer → Imports or Exports." = "将 ZIP 放入“文件 → 我的 iPhone → GarlicTransfer → Imports 或 Exports”。";
+"Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "将 ZIP 放入“文件 → GarlicTransfer → Imports 或 Exports”。";
 "Import (%lld)" = "导入（%lld）";
 "Title ID (PPSA12345)" = "游戏 ID（PPSA12345）";
 "Use PPSA followed by five digits." = "使用 PPSA 后接五位数字。";
@@ -865,7 +865,7 @@
 "Downloaded PS5 originals" = "已下载的 PS5 原始存档";
 "This is a saved list of games with PS5 saves, not a live list of installed games. Verify the destination region and account before transferring." = "这是含 PS5 存档的已保存游戏列表，并非实时安装列表。传输前请确认目标地区和账户。";
 "Destination game" = "目标游戏";
-"Browse PS5 to iPhone once to populate this list, or enter a Title ID manually." = "从 iPhone 浏览一次 PS5 以填充此列表，或手动输入游戏 ID。";
+"Browse saves on your PS5 once to populate this list, or enter a Title ID manually." = "浏览一次 PS5 上的存档以填充此列表，或手动输入游戏 ID。";
 "No matching games." = "没有匹配的游戏。";
 "PS5 firmware (e.g. 5.50)" = "PS5 固件（例如 5.50）";
 "Connect directly by IP" = "通过 IP 直接连接";

@@ -437,7 +437,7 @@ enum NativeDownload {
         // Complete the data connection before asking the command channel to end Data Transfer.
         // The user's finish intent is latched by the model; never replay the end command.
         data.close()
-        await report("Closing download session. Originals are stored on your iPhone.")
+        await report("Closing download session. Originals are stored on this device.")
         if try await finish() {
             await report("Ending Data Transfer mode, PS5 will reboot.")
             let end=Date().addingTimeInterval(20)

@@ -445,11 +445,11 @@ struct Item: Codable, Identifiable {
         uploadStatus="Ready to start a prepared transfer."
     }
     var uploadHistoryReport:String {
-        "GarlicTransfer iOS \(AppBuild.display) | iOS \(UIDevice.current.systemVersion)\n"+uploadHistory.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
+        "GarlicTransfer iOS \(AppBuild.display) | \(UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)\n"+uploadHistory.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
     }
     var uploadReport:String {
         let version=AppBuild.display
-        return "GarlicTransfers IOS \(version) | iOS \(UIDevice.current.systemVersion)\n"+uploadLogs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
+        return "GarlicTransfers IOS \(version) | \(UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)\n"+uploadLogs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
     }
     func noteUploadConsoleError(_ value:String) {
         let code=String(value.trimmingCharacters(in:.whitespacesAndNewlines).prefix(100))
@@ -805,7 +805,7 @@ struct Item: Codable, Identifiable {
         do {
             let urls=try LocalSkins.inboxFiles()
             guard !urls.isEmpty else {
-                reportSkinEvent("No ZIP or JSON files found in Files → On My iPhone → GarlicTransfer → Skins.")
+                reportSkinEvent("No ZIP or JSON files found in Files → GarlicTransfer → Skins.")
                 return
             }
             importSkinBatch(urls,removeStaged:false)
@@ -991,7 +991,7 @@ struct Item: Codable, Identifiable {
     }
     var reportText:String {
         let version=AppBuild.display
-        return "GarlicTransfer iOS \(version) | iOS \(UIDevice.current.systemVersion)\n"+logs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
+        return "GarlicTransfer iOS \(version) | \(UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)\n"+logs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
     }
     func currentBatch(_ op:GarlicCore.Operation)->[Item] {
         let matching=items.filter{$0.operation==op}
@@ -1246,7 +1246,7 @@ struct Item: Codable, Identifiable {
     private lazy var publicLibrary=PublicSaveLibrary(privateRoot:directory)
     private var didPublishExisting=false
     @Published private(set) var publishingFiles=false
-    @Published private(set) var filesStatus="Completed saves are copied to Files → On My iPhone → GarlicTransfer. Decrypted console saves are grouped by game."
+    @Published private(set) var filesStatus="Completed saves are copied to Files → GarlicTransfer. Decrypted console saves are grouped by game."
     func publishExistingFiles(once:Bool=false) {
         guard !publishingFiles, !once || !didPublishExisting else{return}
         didPublishExisting=true
@@ -1584,7 +1584,7 @@ struct Item: Codable, Identifiable {
                         let converted=staging.appendingPathComponent("converted.zip")
                         let rewrite=Task.detached(priority:.utility){
                             let size=try staged.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-                            guard SaveInputBudget.canBuffer(size,ceiling:inputLimit) else{throw WorkerError.invalid("Not enough available iOS memory for ReRegion.")}
+                            guard SaveInputBudget.canBuffer(size,ceiling:inputLimit) else{throw WorkerError.invalid("Not enough available device memory for ReRegion.")}
                             let original=try Data(contentsOf:staged,options:.mappedIfSafe)
                             let sourceTitle=try SaveOwner.regionSample(original).titleID
                             let match=GameTitles.regionMatch(region,source:sourceTitle)
@@ -1647,7 +1647,7 @@ struct Item: Codable, Identifiable {
         try Task.checkCancellation()
         let target=try await publicLibrary.writeWorkspaceExport(staged,name:url.lastPathComponent)
         workspaceExport=target
-        workspaceStatus="ZIP saved in Files → On My iPhone → GarlicTransfer → Exports → "+target.lastPathComponent
+        workspaceStatus="ZIP saved in Files → GarlicTransfer → Exports → "+target.lastPathComponent
         status=workspaceStatus
     }
     private func exportWorkspace(resolve:@escaping @MainActor () async throws ->URL) {
@@ -3020,7 +3020,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                 }
                 if usesEBT { EBTGuide() }
-                Text("Original downloads are preserved on your iPhone. PS5 uploads are experimental and may overwrite saves.")
+                Text("Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves.")
                     .garlicFont(.caption).foregroundStyle(.secondary)
             }.padding(16)
         }
@@ -3665,18 +3665,19 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink("View full activity log") {ReportLogView(model:model)}
                 if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
             }
-            Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
-                if model.currentBatch(model.operation).isEmpty { Text("Import files from the Saves tab.").foregroundStyle(.secondary) }
-                queueClearButton
-                if model.operation != .decrypt {completedImageExportControls}
-                if model.operation == .encrypt && model.groupEncryptionDisplay {
-                    ForEach(model.encryptionDisplayGroups(model.currentBatch(.encrypt))) {group in
-                        if group.members.count>1 {encryptionBatchRow(group)}
-                        else {activityFileRow(group.leader)}
-                    }
-                } else {
-                    ForEach(model.currentBatch(model.operation)) {item in
-                        activityFileRow(item)
+            if !model.currentBatch(model.operation).isEmpty {
+                Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
+                    queueClearButton
+                    if model.operation != .decrypt && (model.currentBatch(model.operation).contains{$0.phase == "done" && model.resultURL($0) != nil} || !model.completedBatchExportStatus.isEmpty || model.completedBatchExport != nil) {completedImageExportControls}
+                    if model.operation == .encrypt && model.groupEncryptionDisplay {
+                        ForEach(model.encryptionDisplayGroups(model.currentBatch(.encrypt))) {group in
+                            if group.members.count>1 {encryptionBatchRow(group)}
+                            else {activityFileRow(group.leader)}
+                        }
+                    } else {
+                        ForEach(model.currentBatch(model.operation)) {item in
+                            activityFileRow(item)
+                        }
                     }
                 }
             }
@@ -4100,7 +4101,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Button("Reset text size"){ipadTextScale=0}
                         .disabled(ipadTextScale==0)
                 } footer:{
-                    Text("Adjust the app's text size relative to your iPad's system setting.")
+                    Text("Adjust the app's text size relative to your system setting.")
                 }
                 .listRowBackground(usesCustomSurfaces ? surface : nil)
             }
@@ -4220,7 +4221,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Local network") {
                 Toggle("Automatically reconnect PS5",isOn:Binding(get:{model.autoReconnect},set:{model.setAutoReconnect($0)}))
                 Text("Restore your saved console when the app opens or returns to the foreground. Retry while the app is active if the console is offline. No transfer is started automatically.").garlicFont(.caption).foregroundStyle(.secondary)
-                Button("Open iOS app settings") {
+                Button("Open app settings") {
                     if let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 Text("Allow Local Network access. Automatic discovery checks the saved address first, then up to 1,022 addresses on the current private Wi-Fi subnet. Enter the IP manually if your console is outside that search range.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -4243,7 +4244,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Background work") {
                 Toggle("Keep screen awake during work",isOn:Binding(get:{model.keepAwake},set:{model.setKeepAwake($0)}))
                 Toggle("Continue work in background",isOn:Binding(get:{model.backgroundWork},set:{model.setBackgroundWork($0)})).disabled(model.busy)
-                Text("iOS grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("The system grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Background Work")
@@ -4340,7 +4341,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 } header:{settingsHeader("Original project")}
                 Section {
                     Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!) {
-                        settingsRow("GarlicTransfer iOS GitHub",symbol:"iphone",external:true)
+                        settingsRow("GarlicTransfer iOS GitHub",symbol:UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",external:true)
                     }
                     Link(destination:URL(string:"https://github.com/Rival99900/GarlicTransferEnhanced")!) {
                         settingsRow("GarlicTransfer Enhanced",symbol:"arrow.up.right",external:true)

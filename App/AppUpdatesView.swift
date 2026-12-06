@@ -329,7 +329,7 @@ private enum UpdateTokenStore {
                 guard !build.isActionsArtifact || self.developerAccessGranted else{return}
                 self.downloadedIPA=file
                 self.downloadedRunID=build.runID;self.downloadedArtifactID=build.artifactID
-                self.downloadMessage="IPA saved to Files → On My iPhone → GarlicTransfer → Updates."
+                self.downloadMessage="IPA saved to Files → GarlicTransfer → Updates."
                 if !Task.isCancelled {onReady?(file)}
             } catch {
                 self.downloadMessage=Task.isCancelled ? "Download cancelled." : (error is WorkerError ? error.localizedDescription : "Unable to download IPA. Check your connection or browse GitHub builds.")

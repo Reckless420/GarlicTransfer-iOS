@@ -52,7 +52,7 @@ enum UploadLibrary {
             var stmt:OpaquePointer?
             guard sqlite3_prepare_v2(db,sql,-1,&stmt,nil)==SQLITE_OK,let stmt else{throw WorkerError.invalid("Original console catalogue schema not supported")}
             defer{sqlite3_finalize(stmt)}
-            guard sqlite3_step(stmt)==SQLITE_ROW else{throw WorkerError.invalid("Original console user or save is missing. Refresh metadata in PS5 to iPhone.")}
+            guard sqlite3_step(stmt)==SQLITE_ROW else{throw WorkerError.invalid("Original console user or save is missing. Refresh metadata using Download Saves.")}
             let values=(0..<sqlite3_column_count(stmt)).map{index in sqlite3_column_text(stmt,index).map{String(cString:$0)} ?? ""}
             guard sqlite3_step(stmt)==SQLITE_DONE else{throw WorkerError.invalid("Ambiguous original console catalogue row")}
             return values

@@ -86,7 +86,7 @@ private struct TesterReportDocument:FileDocument {
             localJB ? "## Local JB Worker Bug Report" : "## GarlicTransfer iOS Bug Report",
             "### Device Information",
             "- Device: "+FeedbackReport.hardwareModel,
-            "- iOS Version: "+UIDevice.current.systemVersion,
+            "- OS Version: "+UIDevice.current.systemVersion,
             "- App Version / Build: "+AppBuild.display,
             "- Installation method: "+install
         ]
@@ -208,7 +208,7 @@ private struct TesterReportDocument:FileDocument {
     private var environmentSection:some View {
         Section("Environment") {
             LabeledContent("Device",value:FeedbackReport.hardwareModel)
-            LabeledContent("iOS",value:UIDevice.current.systemVersion)
+            LabeledContent(UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS",value:UIDevice.current.systemVersion)
             LabeledContent("Build",value:AppBuild.display)
             Picker("Installation method",selection:$install){ForEach(["Unknown","Feather","SideStore","AltStore","Sideloadly","LiveContainer","Other"],id:\.self){Text(LocalizedStringKey($0))}}
             if localJB {
