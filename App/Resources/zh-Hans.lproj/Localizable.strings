@@ -1139,3 +1139,6 @@
 "Original save account does not match the destination console user." = "原始存档账户与目标 PS5 用户不匹配。";
 "Confirm original PS5 account and console" = "确认原始 PS5 账户和主机";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "原始存档将原样恢复。若要使用其他账户或地区，请先重新签名或转换。";
+"Experimental original CoW reuse" = "实验性原始 CoW 重用";
+"For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "仅用于本地加密测试。需要关联的原始存档和对应的工作区。现有游戏文件可在可用容量内增大或缩小。不支持添加或删除文件或修改系统文件。请保留备份。";
+"Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "当前本地辅助程序不支持可变大小的 CoW 重用。请停止旧辅助程序并启动新的实验性辅助程序。";

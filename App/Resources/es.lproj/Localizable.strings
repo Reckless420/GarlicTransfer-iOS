@@ -1139,3 +1139,6 @@
 "Original save account does not match the destination console user." = "La cuenta original no coincide con el usuario de destino de PS5.";
 "Confirm original PS5 account and console" = "Confirmar cuenta y consola PS5 originales";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "Las partidas originales se restauran sin cambios. Para otra cuenta o región, vuelve a firmarlas o conviértelas primero.";
+"Experimental original CoW reuse" = "Reutilización experimental de CoW original";
+"For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "Solo para pruebas de cifrado local. Requiere el original vinculado y el espacio de trabajo correspondiente. Los archivos de juego existentes pueden aumentar o reducir su tamaño según el espacio disponible. No se admite añadir ni eliminar archivos ni modificar archivos del sistema. Conserva copias de seguridad.";
+"Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "El asistente local no admite la reutilización de CoW con cambios de tamaño. Detén el asistente antiguo e inicia el nuevo asistente experimental.";

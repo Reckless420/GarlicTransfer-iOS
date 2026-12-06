@@ -1139,3 +1139,6 @@
 "Original save account does not match the destination console user." = "Original save account does not match the destination console user.";
 "Confirm original PS5 account and console" = "Confirm original PS5 account and console";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "Original saves are restored unchanged. For a different account or region, resign or convert first.";
+"Experimental original CoW reuse" = "Experimental original CoW reuse";
+"For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups.";
+"Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper.";
