@@ -230,6 +230,7 @@ jobs:
               return excerpt
 
           details = []
+          ipa_attachment = None
           links = [f"[View GitHub Action]({url})"]
           version, tests = "Pending", "Pending"
           distribution = "Development" if run.get("event") == "push" else "Pending"
@@ -289,7 +290,8 @@ jobs:
               if packaged and version == "Unavailable" and expected_version:
                   version = expected_version
               # Actions updates are available in-app only from main. Candidate
-              # builds need a manual download link, not a Discord attachment.
+              # builds need a manual download; attach a verified small raw IPA
+              # when possible and retain the GitHub link as fallback.
               if status == "success" and build_ok and packaged and distribution == "Development" and branch != "main" and expected_version and version == expected_version:
                   def valid_ipa_artifact(artifact, name):
                       return (
@@ -309,6 +311,8 @@ jobs:
                       if matches:
                           artifact = max(matches, key=lambda a: a["id"])
                           links.append(f'[{label}](https://github.com/{repo}/actions/runs/{rid}/artifacts/{artifact["id"]})')
+                          if suffix == ".ipa" and artifact["size_in_bytes"] <= 8 * 1024 * 1024:
+                              ipa_attachment = artifact
                           break
 
               version_display = version
@@ -336,11 +340,38 @@ jobs:
               "allowed_mentions": {"parse": []},
           }
 
-          def discord(path, body=None):
+          def fetch_ipa(artifact):
+              # Never execute or extract the artifact. curl does not forward the
+              # GitHub Authorization header to a different redirect host.
+              try:
+                  result = subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                      "--max-time", "45", "--max-filesize", str(8 * 1024 * 1024),
+                      "--proto", "=https", "--proto-redir", "=https",
+                      "-H", "Authorization: Bearer " + os.environ["GH_TOKEN"],
+                      f'https://api.github.com/repos/{repo}/actions/artifacts/{artifact["id"]}/zip'],
+                      capture_output=True, timeout=50)
+                  data = result.stdout
+                  if result.returncode == 0 and len(data) == artifact["size_in_bytes"] and len(data) <= 8 * 1024 * 1024 and hashlib.sha256(data).hexdigest() == artifact["digest"].lower().removeprefix("sha256:"):
+                      return (artifact["name"], data)
+              except (subprocess.SubprocessError, OSError, KeyError, ValueError):
+                  pass
+              print("::notice::Verified raw IPA unavailable; using GitHub link.")
+              return None
+
+          def discord(path, body=None, attachment=None):
+              content_type = "application/json"
+              data = json.dumps(body).encode() if body is not None else None
+              if attachment is not None:
+                  filename, ipa = attachment
+                  boundary = "garlic-" + os.urandom(24).hex()
+                  content_type = "multipart/form-data; boundary=" + boundary
+                  body = {**body, "attachments": [{"id": 0, "filename": filename}]}
+                  data = (f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'.encode() + json.dumps(body).encode() +
+                          f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="files[0]"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + ipa + f'\r\n--{boundary}--\r\n'.encode())
               req = urllib.request.Request(
                   "https://discord.com/api/v10/" + path,
-                  data=json.dumps(body).encode() if body is not None else None,
-                  headers={"Authorization": "Bot " + token, "Content-Type": "application/json", "User-Agent": "DiscordBot (https://github.com/" + repo + ", 1.0)"},
+                  data=data,
+                  headers={"Authorization": "Bot " + token, "Content-Type": content_type, "User-Agent": "DiscordBot (https://github.com/" + repo + ", 1.0)"},
                   method="POST" if body is not None else "GET",
               )
               for n in range(3):
@@ -356,6 +387,10 @@ jobs:
                           if delay <= 15:
                               time.sleep(max(0.5, delay))
                               continue
+                      # A confirmed size rejection can safely fall back to the
+                      # normal message. Do not retry uncertain deliveries.
+                      if attachment is not None and e.code == 413:
+                          return discord(path, {k:v for k,v in body.items() if k != "attachments"})
                       raise RuntimeError(f"Discord HTTP {e.code}") from None
                   except (OSError, ValueError):
                       raise RuntimeError("Discord connection or response error") from None
@@ -401,6 +436,8 @@ jobs:
 
           sent = 0
           skipped = 0
+          attachment = None
+          attachment_checked = False
           for i, recipient in enumerate(ids, 1):
               try:
                   channel = discord("users/@me/channels", {"recipient_id": recipient})
@@ -414,7 +451,10 @@ jobs:
                           skipped += 1
                           continue
                   nonce = hashlib.sha256(f"{repo}:{rid}:{attempt}:{event['action']}:{channel_id}".encode()).hexdigest()[:25]
-                  discord(f"channels/{channel_id}/messages", {**payload, "nonce": nonce, "enforce_nonce": True})
+                  if ipa_attachment is not None and not attachment_checked:
+                      attachment = fetch_ipa(ipa_attachment)
+                      attachment_checked = True
+                  discord(f"channels/{channel_id}/messages", {**payload, "nonce": nonce, "enforce_nonce": True}, attachment=attachment)
                   sent += 1
               except (RuntimeError, KeyError, TypeError, ValueError) as e:
                   print(f"::warning::Could not DM recipient #{i}: {e}")
