@@ -288,6 +288,29 @@ jobs:
               packaged = any(s.get("name") == "Ad-hoc sign and package IPA" and s.get("conclusion") == "success" for j in jobs for s in j.get("steps", []))
               if packaged and version == "Unavailable" and expected_version:
                   version = expected_version
+              # Actions updates are available in-app only from main. Candidate
+              # builds need a manual download link, not a Discord attachment.
+              if status == "success" and build_ok and packaged and distribution == "Development" and branch != "main" and expected_version and version == expected_version:
+                  def valid_ipa_artifact(artifact, name):
+                      return (
+                          artifact.get("name") == name
+                          and artifact.get("expired") is False
+                          and isinstance(artifact.get("id"), int)
+                          and artifact["id"] > 0
+                          and isinstance(artifact.get("size_in_bytes"), int)
+                          and 0 < artifact["size_in_bytes"] <= 128 * 1024 * 1024
+                          and re.fullmatch(r"sha256:[0-9a-f]{64}", str(artifact.get("digest", "")).lower())
+                      )
+
+                  name = f"GarlicTransfer-iOS-{expected_version}"
+                  available = artifacts.get("artifacts", [])
+                  for suffix, label in ((".ipa", "Download IPA"), ("", "Download IPA archive")):
+                      matches = [a for a in available if valid_ipa_artifact(a, name + suffix)]
+                      if matches:
+                          artifact = max(matches, key=lambda a: a["id"])
+                          links.append(f'[{label}](https://github.com/{repo}/actions/runs/{rid}/artifacts/{artifact["id"]})')
+                          break
+
               version_display = version
               if packaged and build_number is not None and version == expected_version:
                   version_display += f" ({build_number})"
