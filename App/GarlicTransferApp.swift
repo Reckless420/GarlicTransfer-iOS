@@ -2044,12 +2044,12 @@ struct Item: Codable, Identifiable {
     }
     private func completeQueueItem(_ id:UUID,result:Data,op:GarlicCore.Operation,total:Int)async throws {
         try Task.checkCancellation()
-        guard let i=items.firstIndex(where:{$0.id==id}),items[i].job != nil || items[i].phase=="local-interrupted" else{throw WorkerError.invalid("Accepted job unavailable.")}
-        let previous=items[i]
-        let relative="\(id.uuidString)/result-\(previous.operation.rawValue).zip"
-        let outputURL=directory.appendingPathComponent(relative)
-        try result.write(to:outputURL,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
-        try await finalizeQueueItem(id,op:op,total:total)
+        guard let item=items.first(where:{$0.id==id}),item.phase=="local-interrupted" else{throw WorkerError.invalid("Local job unavailable.")}
+        let folder=try makeSaveIOStaging()
+        defer{try? FileManager.default.removeItem(at:folder)}
+        let staged=folder.appendingPathComponent("result.zip")
+        try result.write(to:staged,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+        try await commitSingleQueueResult(item,staged:staged,validationFolder:folder,op:op,total:total)
     }
     private func completeQueueFile(_ id:UUID,staged:URL,op:GarlicCore.Operation,total:Int)async throws {
         try Task.checkCancellation()
@@ -2059,11 +2059,26 @@ struct Item: Codable, Identifiable {
             else {try await completeDecryptBatch(item,staged:staged,total:total)}
             return
         }
-        let outputURL=directory.appendingPathComponent("\(id.uuidString)/result-\(item.operation.rawValue).zip")
+        let folder=try makeSaveIOStaging()
+        defer{try? FileManager.default.removeItem(at:folder)}
+        try await commitSingleQueueResult(item,staged:staged,validationFolder:folder,op:op,total:total)
+    }
+    private func commitSingleQueueResult(_ item:Item,staged:URL,validationFolder:URL,op:GarlicCore.Operation,total:Int)async throws {
+        let expectedTitle=downloadedFiles.first(where:{$0.id==item.sourceResultID})?.title
+        let operation=item.operation
+        let work=Task.detached(priority:.utility){
+            try SaveOwner.validateSingleResult(at:staged,operation:operation,staging:validationFolder,expectedTitle:expectedTitle)
+        }
+        let owner=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+        try Task.checkCancellation()
+        let outputURL=directory.appendingPathComponent("\(item.id.uuidString)/result-\(operation.rawValue).zip")
         let fm=FileManager.default
-        if fm.fileExists(atPath:outputURL.path) {try fm.removeItem(at:outputURL)}
-        try fm.moveItem(at:staged,to:outputURL)
-        try await finalizeQueueItem(id,op:op,total:total)
+        if fm.fileExists(atPath:outputURL.path) {
+            _=try fm.replaceItemAt(outputURL,withItemAt:staged)
+        } else {
+            try fm.moveItem(at:staged,to:outputURL)
+        }
+        try await finalizeQueueItem(item.id,op:op,total:total,owner:owner)
     }
     private func completeImageBatch(_ leader:Item,staged:URL,total:Int)async throws {
         let members=remoteBatchMembers(leader),op=leader.operation
@@ -2190,16 +2205,16 @@ struct Item: Codable, Identifiable {
         }
         recordLog("Queue","Verified and separated \(members.count) results from one decrypt job.")
     }
-    private func finalizeQueueItem(_ id:UUID,op:GarlicCore.Operation,total:Int)async throws {
+    private func finalizeQueueItem(_ id:UUID,op:GarlicCore.Operation,total:Int,owner:String?)async throws {
         guard let i=items.firstIndex(where:{$0.id==id}) else{throw WorkerError.invalid("Accepted job unavailable.")}
         let previous=items[i]
         let relative="\(id.uuidString)/result-\(previous.operation.rawValue).zip"
-        let outputURL=directory.appendingPathComponent(relative)
         var completed=previous
         completed.output=relative;completed.phase="done";completed.completedAt=Date()
         if completed.operation == .decrypt {
-            let metadata=await Task.detached(priority:.utility){Self.readOwner(outputURL)}.value
-            completed.ownerID=metadata.0;completed.ownerError=metadata.1;completed.ownerChecked=true
+            completed.ownerID=owner
+            completed.ownerError=owner==nil ? "No linked account ID found in the decrypted save." : nil
+            completed.ownerChecked=true
         }
         items[i]=completed
         do {try persist()} catch {items[i]=previous;throw error}
@@ -2282,7 +2297,7 @@ struct Item: Codable, Identifiable {
                     Task{@MainActor in self?.recordLog("Local worker",message)}
                 })
                 try await completeQueueItem(item.id,result:result,op:op,total:total)
-                TesterDiagnosticsStore.shared.capture("Local save processing",rows:[.init(title:op.rawValue.capitalized,state:"Pass",detail:"Worker returned a ZIP and the result was saved. In-game validity is not tested.")],started:started)
+                TesterDiagnosticsStore.shared.capture("Local save processing",rows:[.init(title:op.rawValue.capitalized,state:"Pass",detail:"Worker result passed local validation and was saved. In-game validity is not tested.")],started:started)
             }catch{
                 let detail=PrivacyText.redact(error.localizedDescription)
                 TesterDiagnosticsStore.shared.capture("Local save processing",rows:[.init(title:op.rawValue.capitalized,state:error is CancellationError ? "Not tested" : "Fail",detail:detail)],started:started)

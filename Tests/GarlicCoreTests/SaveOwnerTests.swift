@@ -87,6 +87,51 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertThrowsError(try SaveOwner.encryptedImage(zip([("save.bin",bytes),("second.bin",bytes)]),limit:16))
         XCTAssertThrowsError(try SaveOwner.encryptedImage(zip([("../save.bin",bytes)]),limit:16))
     }
+    func testSingleWorkerDecryptRequiresCompleteWorkspaceAndReadableSFO() throws {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:false)
+        defer{try? fm.removeItem(at:root)}
+        let source=root.appendingPathComponent("result.zip")
+        let required=[("slot/chives.json",Data("{}".utf8)),("slot/sce_sys/keystone",Data(repeating:1,count:96))]
+        func validate(_ entries:[(String,Data)])throws->String? {
+            let archive=zip(entries)
+            try archive.write(to:source)
+            let staging=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
+            try fm.createDirectory(at:staging,withIntermediateDirectories:false)
+            defer{XCTAssertEqual(try? Data(contentsOf:source),archive)}
+            return try SaveOwner.validateSingleResult(at:source,operation:.decrypt,staging:staging)
+        }
+        let owner=("slot/sce_sys/param.sfo",sfo([1,2,3,4,5,6,7,8]))
+        XCTAssertEqual(try validate(required+[owner]),"0102030405060708")
+        XCTAssertNil(try validate(required+[("slot/sce_sys/param.sfo",sfo(Array(repeating:0,count:8)))]))
+        XCTAssertThrowsError(try validate([owner]))
+        XCTAssertThrowsError(try validate(required+[("slot/sce_sys/param.sfo",Data([1]))]))
+        XCTAssertThrowsError(try validate(required+[owner,("unrelated.bin",Data([1]))]))
+    }
+    func testSingleWorkerEncryptedResultRejectsInvalidImageOrCRC() throws {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:false)
+        defer{try? fm.removeItem(at:root)}
+        let source=root.appendingPathComponent("result.zip")
+        func validate(_ archive:Data)throws {
+            try archive.write(to:source)
+            let staging=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
+            try fm.createDirectory(at:staging,withIntermediateDirectories:false)
+            _=try SaveOwner.validateSingleResult(at:source,operation:.encrypt,staging:staging)
+        }
+        var image=Data(repeating:0,count:8192)
+        image[0]=2
+        image.replaceSubrange(0x800..<0x808,with:"pfsSKKey".utf8)
+        var archive=zip([("save.bin",image)])
+        XCTAssertNoThrow(try validate(archive))
+        archive[30+"save.bin".utf8.count+100] ^= 1
+        XCTAssertThrowsError(try validate(archive))
+        image[0]=0
+        XCTAssertThrowsError(try validate(zip([("save.bin",image)])))
+        XCTAssertThrowsError(try validate(zip([("save.bin",Data([2]))])))
+    }
     private func encryptionBatchSFO(_ title:String)->Data {
         var b=Data([0,80,83,70])
         func put(_ value:UInt32,_ count:Int) {

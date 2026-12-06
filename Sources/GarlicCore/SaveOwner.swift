@@ -15,6 +15,11 @@ public enum SaveOwner {
         return lo | hi << 16
     }
     public static func fromSFO(_ data:Data) throws -> String {
+        let owner=try sfoOwner(data)
+        guard owner != "0000000000000000" else{throw invalid()}
+        return owner
+    }
+    private static func sfoOwner(_ data:Data) throws -> String {
         let b = Array(data)
         guard b.count >= 20,b.count <= 32768,Array(b.prefix(4)) == [0,80,83,70],try u32(b,4) == 0x101 else { throw invalid() }
         let keys = try u32(b,8), values = try u32(b,12), count = try u32(b,16)
@@ -33,7 +38,7 @@ public enum SaveOwner {
                 owner = b[start..<start+8].map { String(format:"%02x",Int($0)) }.joined()
             }
         }
-        guard let owner, owner != "0000000000000000" else { throw invalid() }
+        guard let owner else { throw invalid() }
         return owner
     }
     private static func crc32(_ bytes:[UInt8]) -> UInt32 {
@@ -644,6 +649,32 @@ extension SaveOwner {
               entry.size>0,entry.size<=limit else{throw WorkerError.invalid("Expected exactly one encrypted image within the supported size limit.")}
         try extractArchive(at:source,to:directory)
         return (entry.name,directory.appendingPathComponent(entry.name))
+    }
+    /// Verify a worker result before it becomes a completed queue item.
+    /// The caller owns the private staging directory and removes it afterward.
+    public static func validateSingleResult(at source:URL,operation:Operation,staging:URL,expectedTitle:String?=nil)throws->String? {
+        try Task.checkCancellation()
+        let extracted=staging.appendingPathComponent("validated",isDirectory:true)
+        if operation == .decrypt {
+            try SaveWorkspace.extractSingleFolder(from:source,to:extracted)
+            let sfo=extracted.appendingPathComponent("sce_sys/param.sfo")
+            let length=try sfo.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            guard length>0,length<=32768 else{throw invalid()}
+            let bytes=try Data(contentsOf:sfo)
+            if let expectedTitle {
+                let (_,title)=try patchRegionSFO(bytes,target:"PPSA00000")
+                guard title==expectedTitle else{throw WorkerError.invalid("Result title does not match the downloaded save.")}
+            }
+            let owner=try sfoOwner(bytes)
+            return owner=="0000000000000000" ? nil : owner
+        }
+        try FileManager.default.createDirectory(at:extracted,withIntermediateDirectories:false)
+        let image=try extractEncryptedResult(at:source,to:extracted,limit:WorkerClient.maxRemoteInput)
+        let header=try DiskSaveIO.prefix(image.url,count:0x808)
+        guard header.count==0x808,header.first==2,header[0x800..<0x808].elementsEqual("pfsSKKey".utf8) else {
+            throw WorkerError.invalid("Invalid returned PS5 image.")
+        }
+        return nil
     }
     /// Inspect the actual TITLE_ID in a single decrypted ZIP, not its filename.
     public static func archiveTitle(at url:URL)throws->String {
