@@ -1123,3 +1123,8 @@
 "The destination differs from the detected title. This changes the transfer location, not the save metadata." = "目标与检测到的游戏不同。这会更改传输位置，而不会更改存档元数据。";
 "Confirm manual destination" = "确认手动目标";
 "Confirm the manual destination title before transferring." = "传输前请确认手动输入的目标游戏 ID。";
+
+// Shared PPSA storefronts
+"Verified storefronts" = "已验证的商店";
+"Catalogue region (not exclusive)" = "目录地区（非独占）";
+"Same PPSA across storefronts; no ReRegion needed for that ID." = "多个商店共用同一 PPSA；此 ID 无需跨区转换。";

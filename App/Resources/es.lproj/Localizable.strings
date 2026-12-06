@@ -1123,3 +1123,8 @@
 "The destination differs from the detected title. This changes the transfer location, not the save metadata." = "El destino difiere del título detectado. Esto cambia la ubicación de transferencia, no los metadatos de la partida.";
 "Confirm manual destination" = "Confirmar destino manual";
 "Confirm the manual destination title before transferring." = "Confirma el ID de destino manual antes de transferir.";
+
+// Shared PPSA storefronts
+"Verified storefronts" = "Tiendas verificadas";
+"Catalogue region (not exclusive)" = "Región del catálogo (no exclusiva)";
+"Same PPSA across storefronts; no ReRegion needed for that ID." = "Mismo PPSA en varias tiendas; no se necesita cambiar de región para ese ID.";

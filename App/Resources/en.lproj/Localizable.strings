@@ -1123,3 +1123,8 @@
 "The destination differs from the detected title. This changes the transfer location, not the save metadata." = "The destination differs from the detected title. This changes the transfer location, not the save metadata.";
 "Confirm manual destination" = "Confirm manual destination";
 "Confirm the manual destination title before transferring." = "Confirm the manual destination title before transferring.";
+
+// Shared PPSA storefronts
+"Verified storefronts" = "Verified storefronts";
+"Catalogue region (not exclusive)" = "Catalogue region (not exclusive)";
+"Same PPSA across storefronts; no ReRegion needed for that ID." = "Same PPSA across storefronts; no ReRegion needed for that ID.";

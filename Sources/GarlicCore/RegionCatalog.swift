@@ -28,11 +28,21 @@ public struct RegionCatalog: Sendable {
         public let concept: Int
         public let region: Region
         public let name: String
+        /// Storefronts independently verified to list this exact PPSA.
+        public let storefronts: [Region]
+        public var displayRegions: [Region] { Region.allCases.filter { $0 == region || storefronts.contains($0) } }
     }
     private let entries: [String: Entry]
     private let byConcept: [Int: [Entry]]
 
-    public init(tsv: String) {
+    public init(tsv: String, storefrontTSV: String = "") {
+        var verified: [String: Set<Region>] = [:]
+        for line in storefrontTSV.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count == 2, SaveOwner.validTitle(String(fields[0])) else { continue }
+            let regions = fields[1].split(separator: ",").compactMap { Region(rawValue: String($0)) }
+            verified[String(fields[0]), default: []].formUnion(regions)
+        }
         var result: [String: Entry] = [:]
         var ambiguous = Set<String>()
         for line in tsv.split(whereSeparator: \.isNewline) {
@@ -41,7 +51,9 @@ public struct RegionCatalog: Sendable {
                   let concept = Int(fields[1]), concept > 0,
                   let region = Region(rawValue: String(fields[2])),
                   !fields[3].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-            let entry = Entry(id: String(fields[0]), concept: concept, region: region, name: String(fields[3]))
+            let id = String(fields[0])
+            let storefronts = Region.allCases.filter { verified[id]?.contains($0) == true }
+            let entry = Entry(id: id, concept: concept, region: region, name: String(fields[3]), storefronts: storefronts)
             if let previous = result[entry.id], previous != entry { ambiguous.insert(entry.id) }
             else { result[entry.id] = entry }
         }

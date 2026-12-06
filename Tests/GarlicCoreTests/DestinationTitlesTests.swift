@@ -11,6 +11,15 @@ final class DestinationTitlesTests:XCTestCase {
         XCTAssertTrue(catalog.alternatives(for:"PPSA11111").isEmpty)
         XCTAssertNil(catalog.entry(for:"PPSA33333"))
     }
+    func testSharedStorefrontsAreNotDuplicateDestinations() {
+        let catalog=RegionCatalog(tsv:"PPSA01547\t10000730\tEU\tGrand Theft Auto VI\nPPSA29660\t10000730\tJP\tGrand Theft Auto VI\nPPSA38500\t10000730\tEU\tGrand Theft Auto VI",storefrontTSV:"PPSA01547\tUS,EU\nPPSA01547\tUS\nPPSA99999\tXX")
+        XCTAssertEqual(catalog.entry(for:"PPSA01547")?.region,.eu)
+        XCTAssertEqual(catalog.entry(for:"PPSA01547")?.storefronts,[.us,.eu])
+        XCTAssertEqual(catalog.entry(for:"PPSA01547")?.displayRegions,[.us,.eu])
+        XCTAssertEqual(catalog.alternatives(for:"PPSA01547").map(\.id),["PPSA38500","PPSA29660"])
+        XCTAssertEqual(catalog.alternatives(for:"PPSA29660").filter{$0.id=="PPSA01547"}.count,1)
+        XCTAssertEqual(catalog.entry(for:"PPSA38500")?.storefronts,[])
+    }
     func testValidUniqueTitleIDs() {
         XCTAssertEqual(DestinationTitles.normalized(["ppsa01284"," PPSA01284 ","CUSA12345","123","PPSA01285"]),["PPSA01284","PPSA01285"])
     }

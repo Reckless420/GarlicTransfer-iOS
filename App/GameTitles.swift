@@ -15,7 +15,9 @@ enum GameTitles {
     static let regions:RegionCatalog = {
         let url=Bundle.main.url(forResource:"PS5Regions",withExtension:"tsv")
         let text=url.flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
-        return RegionCatalog(tsv:text)
+        let storefrontURL=Bundle.main.url(forResource:"PS5VerifiedStorefronts",withExtension:"tsv")
+        let storefronts=storefrontURL.flatMap{try? String(contentsOf:$0,encoding:.utf8)} ?? ""
+        return RegionCatalog(tsv:text,storefrontTSV:storefronts)
     }()
     static func regionMatch(_ id:String,source:String)->DestinationTitles.RegionMatch {
         DestinationTitles.regionMatch(id,source:source,index:index,concepts:coverCatalogue)

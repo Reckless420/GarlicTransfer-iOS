@@ -76,6 +76,26 @@ import GarlicCore
         }
         return item.filename
     }
+    @ViewBuilder private func regionLabels(_ entry:RegionCatalog.Entry)->some View {
+        VStack(alignment:.leading,spacing:3) {
+            if !entry.storefronts.isEmpty {
+                Text("Verified storefronts").garlicFont(.caption).foregroundStyle(.secondary)
+                ForEach(entry.storefronts,id:\.self) { region in
+                    HStack(spacing:6) {
+                        Text(region.flag).accessibilityHidden(true)
+                        Text(LocalizedStringKey(region.label))
+                    }
+                }
+            }
+            if entry.storefronts.isEmpty || !entry.storefronts.contains(entry.region) {
+                HStack(spacing:6) {
+                    Text(entry.region.flag).accessibilityHidden(true)
+                    Text(LocalizedStringKey(entry.region.label))
+                    Text("Catalogue region (not exclusive)").garlicFont(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
     private func queueConversion() {
         guard ready,let source else{return}
         let key=useDestinationSample ? selectedKey : nil
@@ -98,10 +118,10 @@ import GarlicCore
                     if let sourceInfo {
                         Text(GameTitles.name(sourceInfo.titleID)+" ("+sourceInfo.titleID+")").font(.caption).foregroundStyle(.secondary)
                         if let entry=GameTitles.regions.entry(for:sourceInfo.titleID) {
-                            HStack(spacing:6) {
-                                Text(entry.region.flag).accessibilityHidden(true)
-                                Text(LocalizedStringKey(entry.region.label))
-                            }.garlicFont(.caption).foregroundStyle(.secondary)
+                            regionLabels(entry).garlicFont(.caption).foregroundStyle(.secondary)
+                            if entry.displayRegions.count>1 {
+                                Text("Same PPSA across storefronts; no ReRegion needed for that ID.").garlicFont(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     if !sourceError.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : sourceError)).garlicFont(.caption).foregroundStyle(.orange)}
@@ -118,9 +138,8 @@ import GarlicCore
                                     title=variant.id
                                 } label:{
                                     HStack(spacing:12) {
-                                        Text(variant.region.flag).font(.title2).accessibilityHidden(true)
                                         VStack(alignment:.leading,spacing:4) {
-                                            Text(LocalizedStringKey(variant.region.label)).foregroundStyle(.primary)
+                                            regionLabels(variant).foregroundStyle(.primary)
                                             Text(variant.name).garlicFont(.caption).foregroundStyle(.secondary)
                                             Text(variant.id).font(.caption.monospaced()).foregroundStyle(.secondary)
                                         }

@@ -12,3 +12,5 @@
 - IPA validation and signing-app source generation inspired by [GarlicTransfer Enhanced by Rival99900](https://github.com/Rival99900/GarlicTransferEnhanced/commit/21f6bf5156efd6779f7d1c189b55cd67f9b0b83b). Adapted for the standalone release workflow.
 
 Sony, PlayStation and PS5 are trademarks of their respective owners. This is an unofficial project.
+
+- ReRegion verified storefront overrides: independently verified exact PPSA product listings, separate from the registered catalogue region. PPSA01547 appears on the [US](https://store.playstation.com/en-us/product/EP1004-PPSA01547_00-GTAVISTANDARD001/) and [UK](https://store.playstation.com/en-gb/product/EP1004-PPSA01547_00-GTAVISTANDARD001/) PlayStation Stores (checked 2026-12-06). These entries are not exhaustive and do not assert save compatibility.
