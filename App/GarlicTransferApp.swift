@@ -572,7 +572,7 @@ struct Item: Codable, Identifiable {
         guard !selected.isEmpty,selected.count==ids.count,selected.allSatisfy({$0.phase=="done" && $0.operation != .decrypt}) else{throw WorkerError.invalid("Select completed encrypted results")}
         guard let console=selectedConsole else{throw WorkerError.invalid("Locate the paired PS5 first")}
         recordLog("Upload","Checking saved metadata for the selected transfer PS5…")
-        let context=try ConsoleUploadContext.load(root:downloadsRoot,host:console.info.hostID)
+        let context=try ConsoleUploadContext.load(root:downloadsRoot,host:console.info.hostID,deviceName:DeviceCopy.name)
         recordLog("Upload","Saved PS5 catalogue loaded.")
         let title=destinationTitle.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
         let root=directory.appendingPathComponent("UploadStaging",isDirectory:true)
@@ -805,7 +805,7 @@ struct Item: Codable, Identifiable {
         do {
             let urls=try LocalSkins.inboxFiles()
             guard !urls.isEmpty else {
-                reportSkinEvent("No ZIP or JSON files found in Files → GarlicTransfer → Skins.")
+                reportSkinEvent(DeviceCopy.text("No ZIP or JSON files found in Files → GarlicTransfer → Skins."))
                 return
             }
             importSkinBatch(urls,removeStaged:false)
@@ -1079,7 +1079,7 @@ struct Item: Codable, Identifiable {
     func queueRemovalDescription(_ ids:Set<UUID>)->String {
         let selected=items.filter{ids.contains($0.id)}
         let warning=selected.contains{ $0.job != nil || $0.phase != "pending" }
-        return localized("Remove \(selected.count) save(s) from this device's queue? Original files and completed results are kept.")+(warning ? " "+localized("A server job may already exist. This does not cancel it or recover its result.") : "")
+        return localized(DeviceCopy.text("Remove \(selected.count) save(s) from this device's queue? Original files and completed results are kept."))+(warning ? " "+localized("A server job may already exist. This does not cancel it or recover its result.") : "")
     }
     func removeQueueItems(_ ids:Set<UUID>) {
         guard !busy,queueAvailable,!ids.isEmpty else{return}
@@ -1152,7 +1152,7 @@ struct Item: Codable, Identifiable {
                 try Task.checkCancellation()
                 let exported=try await publicLibrary.writeWorkspaceExport(zip,name:op.rawValue.capitalized+" Batch")
                 completedBatchExport=exported
-                completedBatchExportStatus="Exported \(chosen.count) saves to Files → GarlicTransfer → Exports."
+                completedBatchExportStatus=DeviceCopy.text("Exported \(chosen.count) saves to Files → GarlicTransfer → Exports.")
                 status=completedBatchExportStatus
             }catch{
                 completedBatchExportStatus=error is CancellationError ? "Batch export cancelled." : "Batch export failed: "+error.localizedDescription
@@ -1246,7 +1246,7 @@ struct Item: Codable, Identifiable {
     private lazy var publicLibrary=PublicSaveLibrary(privateRoot:directory)
     private var didPublishExisting=false
     @Published private(set) var publishingFiles=false
-    @Published private(set) var filesStatus="Completed saves are copied to Files → GarlicTransfer. Decrypted console saves are grouped by game."
+    @Published private(set) var filesStatus=DeviceCopy.text("Completed saves are copied to Files → GarlicTransfer. Decrypted console saves are grouped by game.")
     func publishExistingFiles(once:Bool=false) {
         guard !publishingFiles, !once || !didPublishExisting else{return}
         didPublishExisting=true
@@ -1647,7 +1647,7 @@ struct Item: Codable, Identifiable {
         try Task.checkCancellation()
         let target=try await publicLibrary.writeWorkspaceExport(staged,name:url.lastPathComponent)
         workspaceExport=target
-        workspaceStatus="ZIP saved in Files → GarlicTransfer → Exports → "+target.lastPathComponent
+        workspaceStatus=DeviceCopy.text("ZIP saved in Files → GarlicTransfer → Exports → ")+target.lastPathComponent
         status=workspaceStatus
     }
     private func exportWorkspace(resolve:@escaping @MainActor () async throws ->URL) {
@@ -1683,7 +1683,7 @@ struct Item: Codable, Identifiable {
                 try Task.checkCancellation()
                 let target=try await publicLibrary.writeWorkspaceExport(staged,name:name)
                 workspaceExport=target
-                workspaceStatus="ZIP saved in Files → GarlicTransfer → Exports → "+target.lastPathComponent
+                workspaceStatus=DeviceCopy.text("ZIP saved in Files → GarlicTransfer → Exports → ")+target.lastPathComponent
                 status=workspaceStatus
             } catch {
                 workspaceStatus=error is CancellationError ? "Save export cancelled." : "Save export failed: "+error.localizedDescription
@@ -2472,7 +2472,7 @@ struct Item: Codable, Identifiable {
             // Refresh all approval-dependent UI even when forgetting an
             // unselected console; Keychain itself is not observable.
             located=Array(located)
-            pairingStatus="PS5 pairing forgotten on this device."
+            pairingStatus=DeviceCopy.text("PS5 pairing forgotten on this device.")
             nextProbe=Date().addingTimeInterval(15)
         } catch {pairingStatus=error.localizedDescription}
     }
@@ -2727,7 +2727,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Button("Forget PS5",role:.destructive){model.forgetConsole(result);consoleToForget=nil}
             Button("Cancel",role:.cancel){consoleToForget=nil}
         } message:{_ in
-            Text("Removes the saved pairing from this device. Downloaded saves, accounts and results are kept.")
+            Text(LocalizedStringKey(DeviceCopy.text("Removes the saved pairing from this device. Downloaded saves, accounts and results are kept.")))
         }
         .sheet(item:$accountEditor) { draft in AccountEditorView(draft:draft,model:model) }
         .sheet(item:$handoff) { draft in
@@ -3020,7 +3020,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                 }
                 if usesEBT { EBTGuide() }
-                Text("Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves.")
+                Text(LocalizedStringKey(DeviceCopy.text("Original downloads are preserved on this device. PS5 uploads are experimental and may overwrite saves.")))
                     .garlicFont(.caption).foregroundStyle(.secondary)
             }.padding(16)
         }
@@ -3448,7 +3448,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Button("Choose folder in Files"){openImport(.export)}
                     } label: {Label("Export Decrypted Game ZIP",systemImage:"archivebox")}
                     .disabled(model.busy || model.publishingFiles)
-                    Text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(DeviceCopy.text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB."))).garlicFont(.caption).foregroundStyle(.secondary)
                     if model.exportingWorkspace {ProgressView("Creating ZIP…")}
                     if !model.workspaceStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.workspaceStatus)).garlicFont(.caption).textSelection(.enabled)}
                     if let url=model.workspaceExport {ShareLink(item:url){Label("Share Save ZIP",systemImage:"square.and.arrow.up")}}
@@ -4067,7 +4067,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)
-                Text("Downloads artwork from PlayStation's image CDN and caches it on this device.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text(LocalizedStringKey(DeviceCopy.text("Downloads artwork from PlayStation's image CDN and caches it on this device."))).garlicFont(.caption).foregroundStyle(.secondary)
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
                 Picker("Appearance",selection:Binding(get:{model.appearanceMode},set:{model.setAppearanceMode($0)})) {
@@ -4101,7 +4101,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Button("Reset text size"){ipadTextScale=0}
                         .disabled(ipadTextScale==0)
                 } footer:{
-                    Text("Adjust the app's text size relative to your system setting.")
+                    Text(LocalizedStringKey(DeviceCopy.text("Adjust the app's text size relative to your system setting.")))
                 }
                 .listRowBackground(usesCustomSurfaces ? surface : nil)
             }

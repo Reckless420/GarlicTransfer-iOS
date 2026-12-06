@@ -1081,3 +1081,25 @@
 "Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves." = "在本地解密、加密和重签存档。关闭后使用 GarlicSaves 处理存档。";
 "Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing." = "使用越狱 PS5 进行配对和生成传输会话密钥。关闭后使用 GarlicSaves 传输，不改变存档处理方式。";
 "Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off." = "在调查 5.50 本地传输密钥生成问题期间，建议开启本地存档处理，关闭本地传输 Oracle。";
+
+// Device-specific wording
+"Closing download session. Originals are stored on your iPhone." = "正在关闭下载会话。原始文件已存入你的 iPhone。";
+"Closing download session. Originals are stored on your iPad." = "正在关闭下载会话。原始文件已存入你的 iPad。";
+"Original downloads are preserved on your iPhone. PS5 uploads are experimental and may overwrite saves." = "原始下载文件保存在你的 iPhone上。PS5 上传为实验性功能，可能覆盖存档。";
+"Original downloads are preserved on your iPad. PS5 uploads are experimental and may overwrite saves." = "原始下载文件保存在你的 iPad上。PS5 上传为实验性功能，可能覆盖存档。";
+"Downloads artwork from PlayStation's image CDN and caches it on your iPhone." = "从 PlayStation 图片 CDN 下载游戏图片并缓存在你的 iPhone上。";
+"Downloads artwork from PlayStation's image CDN and caches it on your iPad." = "从 PlayStation 图片 CDN 下载游戏图片并缓存在你的 iPad上。";
+"Exports all decrypted slots to Files → On My iPhone → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB." = "将所有已解密存档槽位导出到“文件”→ 我的 iPhone → GarlicTransfer → Exports。请在“加密”中导入此 ZIP，而不是在“解密”中导入。上限为 128 MiB。";
+"Exports all decrypted slots to Files → On My iPad → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB." = "将所有已解密存档槽位导出到“文件”→ 我的 iPad → GarlicTransfer → Exports。请在“加密”中导入此 ZIP，而不是在“解密”中导入。上限为 128 MiB。";
+"Adjust the app's text size relative to your iPhone's system setting." = "相对于你的 iPhone 系统设置调整应用的文字大小。";
+"Adjust the app's text size relative to your iPad's system setting." = "相对于你的 iPad 系统设置调整应用的文字大小。";
+"Use Share IPA or import the downloaded file directly inside your signing app from Files → On My iPhone → GarlicTransfer → Updates." = "使用分享 IPA，或在签名应用中从“文件 → 我的 iPhone → GarlicTransfer → Updates”导入下载的文件。";
+"Use Share IPA or import the downloaded file directly inside your signing app from Files → On My iPad → GarlicTransfer → Updates." = "使用分享 IPA，或在签名应用中从“文件 → 我的 iPad → GarlicTransfer → Updates”导入下载的文件。";
+"Place a ZIP in Files → On My iPhone → GarlicTransfer → Imports or Exports." = "将 ZIP 放入“文件 → 我的 iPhone → GarlicTransfer → Imports 或 Exports”。";
+"Place a ZIP in Files → On My iPad → GarlicTransfer → Imports or Exports." = "将 ZIP 放入“文件 → 我的 iPad → GarlicTransfer → Imports 或 Exports”。";
+"Remove {0} save(s) from your iPhone's queue? Original files and completed results are kept." = "从你的 iPhone队列移除 {0} 个存档？原始文件和已完成结果将保留。";
+"Remove {0} save(s) from your iPad's queue? Original files and completed results are kept." = "从你的 iPad队列移除 {0} 个存档？原始文件和已完成结果将保留。";
+"Removes the saved pairing from your iPhone. Downloaded saves, accounts and results are kept." = "移除你的 iPhone保存的配对。已下载的存档、账户和结果将保留。";
+"Removes the saved pairing from your iPad. Downloaded saves, accounts and results are kept." = "移除你的 iPad保存的配对。已下载的存档、账户和结果将保留。";
+"PS5 pairing forgotten on your iPhone." = "你的 iPhone已忘记 PS5 配对。";
+"PS5 pairing forgotten on your iPad." = "你的 iPad已忘记 PS5 配对。";

@@ -1081,3 +1081,25 @@
 "Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves." = "Descriptografe, criptografe e reassine saves localmente. Desative para processar pelo GarlicSaves.";
 "Use the JB PS5 for pairing and transfer session keys. Turn off to use GarlicSaves for transfers without changing save processing." = "Use o PS5 com jailbreak para pareamento e chaves de sessão. Desative para usar GarlicSaves nas transferências sem alterar o processamento.";
 "Recommended on 5.50 while local transfer key derivation is under investigation: local save processing on, local transfer Oracle off." = "Recomendado no 5.50 durante a investigação das chaves locais: processamento local ativado, Oracle de transferência local desativado.";
+
+// Device-specific wording
+"Closing download session. Originals are stored on your iPhone." = "Encerrando download. Os originais estão no seu iPhone.";
+"Closing download session. Originals are stored on your iPad." = "Encerrando download. Os originais estão no seu iPad.";
+"Original downloads are preserved on your iPhone. PS5 uploads are experimental and may overwrite saves." = "Os originais são mantidos no seu iPhone. Envios ao PS5 são experimentais e podem sobrescrever dados salvos.";
+"Original downloads are preserved on your iPad. PS5 uploads are experimental and may overwrite saves." = "Os originais são mantidos no seu iPad. Envios ao PS5 são experimentais e podem sobrescrever dados salvos.";
+"Downloads artwork from PlayStation's image CDN and caches it on your iPhone." = "Baixa imagens da CDN da PlayStation e as armazena em cache no seu iPhone.";
+"Downloads artwork from PlayStation's image CDN and caches it on your iPad." = "Baixa imagens da CDN da PlayStation e as armazena em cache no seu iPad.";
+"Exports all decrypted slots to Files → On My iPhone → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB." = "Exporta todos os slots descriptografados para Arquivos → No Meu iPhone → GarlicTransfer → Exports. Importe este ZIP em Criptografar, não em Descriptografar. Limite: 128 MiB.";
+"Exports all decrypted slots to Files → On My iPad → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB." = "Exporta todos os slots descriptografados para Arquivos → No Meu iPad → GarlicTransfer → Exports. Importe este ZIP em Criptografar, não em Descriptografar. Limite: 128 MiB.";
+"Adjust the app's text size relative to your iPhone's system setting." = "Ajuste o tamanho do texto do app em relação à configuração do sistema do seu iPhone.";
+"Adjust the app's text size relative to your iPad's system setting." = "Ajuste o tamanho do texto do app em relação à configuração do sistema do seu iPad.";
+"Use Share IPA or import the downloaded file directly inside your signing app from Files → On My iPhone → GarlicTransfer → Updates." = "Use Compartilhar IPA ou importe o arquivo baixado de Arquivos → No Meu iPhone → GarlicTransfer → Updates no app de assinatura.";
+"Use Share IPA or import the downloaded file directly inside your signing app from Files → On My iPad → GarlicTransfer → Updates." = "Use Compartilhar IPA ou importe o arquivo baixado de Arquivos → No Meu iPad → GarlicTransfer → Updates no app de assinatura.";
+"Place a ZIP in Files → On My iPhone → GarlicTransfer → Imports or Exports." = "Coloque um ZIP em Arquivos → No Meu iPhone → GarlicTransfer → Imports ou Exports.";
+"Place a ZIP in Files → On My iPad → GarlicTransfer → Imports or Exports." = "Coloque um ZIP em Arquivos → No Meu iPad → GarlicTransfer → Imports ou Exports.";
+"Remove {0} save(s) from your iPhone's queue? Original files and completed results are kept." = "Remover {0} saves da fila do seu iPhone? Os originais e resultados concluídos são mantidos.";
+"Remove {0} save(s) from your iPad's queue? Original files and completed results are kept." = "Remover {0} saves da fila do seu iPad? Os originais e resultados concluídos são mantidos.";
+"Removes the saved pairing from your iPhone. Downloaded saves, accounts and results are kept." = "Remove o pareamento salvo do seu iPhone. Saves baixados, contas e resultados são mantidos.";
+"Removes the saved pairing from your iPad. Downloaded saves, accounts and results are kept." = "Remove o pareamento salvo do seu iPad. Saves baixados, contas e resultados são mantidos.";
+"PS5 pairing forgotten on your iPhone." = "Pareamento do PS5 removido do seu iPhone.";
+"PS5 pairing forgotten on your iPad." = "Pareamento do PS5 removido do seu iPad.";
