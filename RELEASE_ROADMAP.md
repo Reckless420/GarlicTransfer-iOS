@@ -37,7 +37,7 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 | S5 | Documented Files and Finder access to the app Documents folder and the separate private queue/staging location. Retained File Sharing for imports, exports and IPA handoff. Verify fresh install and share visibility on-device. |
 | S6 | Artwork requests are opt-in for fresh installs. Existing explicit preferences and cover functionality remain available. The privacy policy identifies PlayStation’s Store and CDN requests. Verify no cover traffic on a clean install, then enable, fetch and disable again. |
 | GT-003, GT-006 | Full scans collect responses during the 4 ms pacing interval and retain every target and the final response window. Cached probes remain fast; lifecycle cancellation stops active probes and guards stale results. Cancellation and scope regressions passed. Compare one and two-console discovery on a /24 and /22, including a late second reply, app backgrounding and auto-reconnect off. |
-| P5 | Wi-Fi interface binding and IPv6 scope are intentional safety boundaries today. USB-C Ethernet support requires PS5/iPad testing with Wi-Fi both on and off, correct scope selection and proof that VPN interfaces remain excluded. |
+| P5 | Physical testing confirmed app operation with an Ethernet-connected PS5 and an iPhone on Wi-Fi. USB-C Ethernet on the iPhone or iPad remains untested. Wi-Fi interface binding and IPv6 scope remain in place. Test a USB-C adapter with device Wi-Fi on and off, verify scope selection, and verify VPN interfaces stay excluded before claiming device-side Ethernet support. |
 | GT-004, performance notes | ZIP reads share the bounded zlib stream and CRC, without whole-archive array copies. Standard local worker input and output use temporary files. Native uploads verify the full prepared image first, then verify and send individual existing-size wire records. Experimental CoW and ReRegion still have bounded in-memory assembly. Profile 80 MiB images, 128 MiB results and a multi-image transfer on the lowest-memory supported device, including disk-full and cancellation cases. |
 | GT-008, maintainability and enhancements | Added executor cancellation, EOF classification and disk worker compatibility regressions. Existing wire, checkpoint recovery, discovery scope, IPA and packaging tests continue in CI. Physical application integration remains open. A full app/UI test target, monolith split, general lint migration, resumable downloads and new network features are outside the targeted changes. |
 
@@ -87,7 +87,7 @@ Follow-up native CI [47675860958](https://github.com/jxz4y/GarlicTransfer-iOS/ac
 4. Throttle and interrupt a transfer before the first image, between images and during the final acknowledgement. Check that partial header, body EOF and reset produce no success. Lock the phone between images, exercise both background lease paths, and reopen the queue after killing the app during completion.
 5. Check resident memory and remaining disk space during 80 MiB image and 128 MiB result processing, plus the largest supported multi-image transfer. Exercise disk-full cleanup and the experimental helper separately.
 
-S1 key ownership and verification enforcement, S3 authenticated helper protocol, P5 Ethernet support, and the remaining rights and maintainer approvals in the public checklist remain open.
+S1 key ownership and verification enforcement, S3 authenticated helper protocol, P5 USB-C Ethernet on iPhone and iPad, and the remaining rights and maintainer approvals in the public checklist remain open.
 
 ## GarlicSaves API contract follow-up
 
@@ -131,3 +131,9 @@ Live verification remains open. On the exact IPA, revoke a key with outstanding 
 Exact-IPA follow-up remains open. Use disposable saves to verify a resign batch appears as one expandable row before and after completion. Watch decrypt, encrypt and resign progress in Activity, then pause and resume with Privacy Mode enabled. Test eligible encryption with developer access off, incompatible saves falling back individually, and the original and processed transfer confirmations without submitting a restore to the wrong account. Existing live revocation, checkpoint-recovery, in-game verification and approval gates still apply.
 
 [Native iOS CI run 47684510238](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47684510238) passed on `7565aaa`. All 193 macOS and 190 Linux Swift core tests passed, including four new regressions. All seven IPA distribution tests and localization parity passed. Xcode 26.3 built the app, and CI validated [0.4.23 build 361](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47684510238/artifacts/16003140060) for `dev.garlictransfer.ios`. The IPA SHA-256 is `3b8650efe5472c5717bf8dcb6d3d8125266983d59735b01a2fb7bdb1e0bc29ad`. The release job was skipped.
+
+## Final UI polish and network topology
+
+The Upload Saves panel keeps “Waiting for PS5 to continue…” and its spinner after power confirmation. The main console heading reads “Locating PS5…” during discovery before a console is selected. Both messages are localized in English, Spanish, French, Brazilian Portuguese and Simplified Chinese. The changes are limited to display text.
+
+Physical testing reported successful operation with the PS5 connected by Ethernet and the iPhone connected by Wi-Fi. Device-side USB-C Ethernet on iPhone and iPad remains untested. Recheck the two UI states on the exact candidate IPA.

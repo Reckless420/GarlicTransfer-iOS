@@ -1139,3 +1139,5 @@
 "Confirm transfer to PS5" = "Confirm transfer to PS5";
 "%lld of %lld completed" = "%lld of %lld completed";
 "The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "The server confirmed that the encryption batch failed. Retry individually to requeue these saves.";
+"Locating PS5…" = "Locating PS5…";
+"Waiting for PS5 to continue…" = "Waiting for PS5 to continue…";

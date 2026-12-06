@@ -743,10 +743,7 @@ import GarlicCore
                             .garlicFont(.caption,weight:.medium).monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    Text("Waiting for PS5 to continue").garlicFont(.subheadline,weight:.medium)
-                    Text("The PS5 screen may take time to change. No additional power confirmation is needed.")
-                        .garlicFont(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal:false,vertical:true)
+                    Text("Waiting for PS5 to continue…").garlicFont(.subheadline,weight:.medium)
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
             ScrollViewReader {proxy in

@@ -1139,3 +1139,5 @@
 "Confirm transfer to PS5" = "Confirmar transferência para o PS5";
 "%lld of %lld completed" = "%1$lld de %2$lld concluídos";
 "The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "O servidor confirmou que a criptografia em lote falhou. Tente novamente um por um para recolocar estes saves na fila.";
+"Locating PS5…" = "Localizando o PS5…";
+"Waiting for PS5 to continue…" = "Aguardando o PS5 continuar…";

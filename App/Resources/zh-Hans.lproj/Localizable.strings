@@ -1139,3 +1139,5 @@
 "Confirm transfer to PS5" = "确认传输至 PS5";
 "%lld of %lld completed" = "已完成 %1$lld / %2$lld";
 "The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "服务器确认批量加密失败。请逐个重试以将这些存档重新加入队列。";
+"Locating PS5…" = "正在查找 PS5…";
+"Waiting for PS5 to continue…" = "正在等待 PS5 继续…";

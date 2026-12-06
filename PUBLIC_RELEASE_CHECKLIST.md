@@ -21,6 +21,9 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 ## Binary release gate
 
 - [x] Successful Swift core tests and native iOS build on clean candidate source `7565aaa`. See [CI run 47684510238](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47684510238) and [the validated 0.4.23 build 361 IPA](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47684510238/artifacts/16003140060).
+- [x] Physical testing confirmed an Ethernet-connected PS5 with an iPhone on Wi-Fi.
+- [ ] USB-C Ethernet on iPhone and iPad remains untested. Validate device-side Ethernet separately before claiming support.
+- [ ] On the exact candidate IPA, verify the “Locating PS5…” heading and the Upload Saves waiting label and spinner.
 - [ ] Test clean installation, data-preserving upgrades, pairing, downloads, decrypt, encrypt, resign, supported uploads, destination selection, group deletion, interrupted queue recovery and actual supporter status using disposable backups.
 - [ ] Run the GarlicSaves review checks in [the roadmap](RELEASE_ROADMAP.md#independent-review-of-the-garlicsaves-follow-up) on the exact IPA. Verify live revocation, replacement-key access, timed-out result recovery and queue checkpoint recovery.
 - [ ] Recheck the [build 357 device findings](RELEASE_ROADMAP.md#physical-testing-follow-up-for-0423-build-357) on the exact candidate IPA. Cover resign grouping and batch controls, hosted progress and Privacy Mode, default batch encryption with developer access off, and both upload confirmations.
