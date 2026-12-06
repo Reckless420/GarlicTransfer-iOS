@@ -283,34 +283,45 @@ public enum SaveOwner {
     }
     /// Extract only the expected IPA, never arbitrary artifact paths.
     public static func updateIPA(_ data:Data,expected:AppBuildVersion?=nil)throws->Data {
-        let b=Array(data)
-        let (entries,offset)=try handoffEntries(b)
-        guard entries.count==1,let entry=entries.first,!entry.directory,
-              (entry.name=="GarlicTransfer-iOS-prototype-unsigned.ipa" || AppBuildVersion(ipaFilename:entry.name,build:1) != nil),entry.size>22 else {
+        let (entries,offset)=try handoffEntries(data)
+        guard entries.count==1,let entry=entries.first,!entry.directory,entry.size>22,
+              (entry.name=="GarlicTransfer-iOS-prototype-unsigned.ipa" || AppBuildVersion(ipaFilename:entry.name,build:1) != nil) else {
             throw WorkerError.invalid("Unexpected update artifact contents.")
         }
-        let bytes=try entryBytes(b,entry,offset:offset,limit:128*1024*1024)
-        if let expected {
-            guard entry.name==expected.ipaFilename else{throw WorkerError.invalid("Actions IPA filename does not match its build.")}
-            let inner=Array(bytes)
-            let (files,offset)=try handoffEntries(inner)
-            guard let info=files.first(where:{$0.name=="Payload/GarlicTransferIOS.app/Info.plist" && !$0.directory}) else{throw invalid()}
-            let plist=try entryBytes(inner,info,offset:offset,limit:65536)
-            guard let values=try PropertyListSerialization.propertyList(from:plist,options:[],format:nil) as? [String:Any],
-                  let version=values["GarlicBuildVersion"] as? String,
-                  let number=values["GarlicBuildNumber"] as? String,
-                  let build=Int(number),AppBuildVersion(version:version,build:build)==expected else {
-                throw WorkerError.invalid("Actions IPA version does not match its build.")
-            }
+        if let expected,entry.name != expected.ipaFilename {
+            throw WorkerError.invalid("Actions IPA filename does not match its build.")
         }
-        return try validateRawUpdateIPA(bytes)
+        var bytes=Data()
+        try streamEntry(data,entry,offset:offset){bytes.append($0)}
+        return try validateRawUpdateIPA(bytes,expected:expected)
     }
-    public static func validateRawUpdateIPA(_ bytes:Data)throws->Data {
-        guard bytes.count<=128*1024*1024 else{throw WorkerError.invalid("IPA exceeds the update size limit.")}
-        let inner=try handoffEntries(Array(bytes)).0
-        guard inner.contains(where:{$0.name=="Payload/GarlicTransferIOS.app/Info.plist" && !$0.directory}),
-              inner.contains(where:{$0.name=="Payload/GarlicTransferIOS.app/GarlicTransferIOS" && !$0.directory && $0.size>0}) else {
-            throw WorkerError.invalid("The downloaded IPA does not contain the GarlicTransfer application.")
+    public static func validateRawUpdateIPA(_ bytes:Data,expected:AppBuildVersion?=nil)throws->Data {
+        let (entries,offset)=try handoffEntries(bytes)
+        let app="Payload/GarlicTransferIOS.app/"
+        guard entries.allSatisfy({$0.name=="Payload/" || $0.name.hasPrefix(app)}),
+              let info=entries.first(where:{$0.name==app+"Info.plist" && !$0.directory}),info.size<=65536,
+              let executable=entries.first(where:{$0.name==app+"GarlicTransferIOS" && !$0.directory}),executable.size>=32 else {
+            throw WorkerError.invalid("The downloaded IPA does not contain the expected GarlicTransfer application.")
+        }
+        var plist=Data()
+        try streamEntry(bytes,info,offset:offset){plist.append($0)}
+        guard let values=try PropertyListSerialization.propertyList(from:plist,options:[],format:nil) as? [String:Any],
+              values["CFBundleIdentifier"] as? String=="dev.garlictransfer.ios",
+              values["CFBundleExecutable"] as? String=="GarlicTransferIOS",
+              let version=values["CFBundleShortVersionString"] as? String,values["GarlicBuildVersion"] as? String==version,
+              let number=values["CFBundleVersion"] as? String,values["GarlicBuildNumber"] as? String==number,
+              let build=Int(number),let actual=AppBuildVersion(version:version,build:build),
+              actual.version==version,String(build)==number,expected==nil || actual==expected else {
+            throw WorkerError.invalid("Downloaded IPA identity or version does not match the update.")
+        }
+        var header=Data()
+        try streamEntry(bytes,executable,offset:offset){block in
+            if header.count<32 {header.append(contentsOf:block.prefix(32-header.count))}
+        }
+        guard try u32(header,0)==0xfeedfacf,try u32(header,4)==0x0100000c,try u32(header,12)==2,
+              try u32(header,16)>0,try u32(header,16)<=u32(header,20)/8,
+              try u32(header,20)<=executable.size-32 else {
+            throw WorkerError.invalid("Downloaded IPA executable is not a supported arm64 Mach-O.")
         }
         return bytes
     }
@@ -531,6 +542,31 @@ extension SaveOwner {
               png.starts(with:[137,80,78,71,13,10,26,10]) else{return nil}
         return png
     }
+    private static func streamEntry(_ b:Data,_ entry:Entry,offset:Int,write:(Data)throws->Void)throws {
+        let p=entry.local
+        guard p<=offset-30,try u32(b,p)==0x04034b50,try u16(b,p+6)==entry.flags,try u16(b,p+8)==entry.method else{throw invalid()}
+        let n=try u16(b,p+26),extra=try u16(b,p+28),start=p+30+n+extra
+        guard start<=offset,entry.packed<=offset-start,b[p+30..<p+30+n].elementsEqual(entry.name.utf8) else{throw invalid()}
+        var written=0,crc=UInt32(0)
+        func emit(_ bytes:Data)throws {
+            guard bytes.count<=entry.size-written else{throw invalid()}
+            crc=DiskSaveIO.checksum(bytes,previous:crc)
+            try write(bytes)
+            written+=bytes.count
+        }
+        if entry.method==0 {
+            guard entry.size==entry.packed else{throw invalid()}
+            var cursor=start
+            while cursor<start+entry.packed {
+                try Task.checkCancellation()
+                let end=min(cursor+DiskSaveIO.blockSize,start+entry.packed)
+                try emit(b.subdata(in:cursor..<end));cursor=end
+            }
+        } else {
+            try DiskSaveIO.inflateRaw(b,range:start..<(start+entry.packed),emit:emit)
+        }
+        guard written==entry.size,crc==entry.checksum else{throw invalid()}
+    }
     /// Map the archive read-only and stream each entry into a fresh private
     /// staging directory. No full-size uncompressed buffer is allocated.
     public static func extractArchive(at source:URL,to directory:URL)throws {
@@ -543,32 +579,10 @@ extension SaveOwner {
             try Task.checkCancellation()
             guard entry.name.utf8.count<=4096,
                   entry.name.split(separator:"/").allSatisfy({$0.utf8.count<=255 && !$0.utf8.contains(where:{$0<32 || $0==127})}) else{throw invalid()}
-            let p=entry.local
-            guard p<=offset-30,try u32(b,p)==0x04034b50,try u16(b,p+6)==entry.flags,try u16(b,p+8)==entry.method else{throw invalid()}
-            let n=try u16(b,p+26),extra=try u16(b,p+28),start=p+30+n+extra
-            guard start<=offset,entry.packed<=offset-start,Array(b[p+30..<p+30+n])==Array(entry.name.utf8) else{throw invalid()}
             let target=directory.appendingPathComponent(entry.name)
             try fm.createDirectory(at:target.deletingLastPathComponent(),withIntermediateDirectories:true)
-            guard !fm.fileExists(atPath:target.path) else{throw invalid()}
             try DiskSaveIO.writeNewFile(target){out in
-                var written=0,crc=UInt32(0)
-                func emit(_ bytes:Data)throws {
-                    guard bytes.count<=entry.size-written else{throw invalid()}
-                    crc=DiskSaveIO.checksum(bytes,previous:crc)
-                    try out.write(contentsOf:bytes);written+=bytes.count
-                }
-                if entry.method==0 {
-                    guard entry.size==entry.packed else{throw invalid()}
-                    var cursor=start
-                    while cursor<start+entry.packed {
-                        try Task.checkCancellation()
-                        let end=min(cursor+DiskSaveIO.blockSize,start+entry.packed)
-                        try emit(b.subdata(in:cursor..<end));cursor=end
-                    }
-                } else {
-                    try DiskSaveIO.inflateRaw(b,range:start..<(start+entry.packed),emit:emit)
-                }
-                guard written==entry.size,crc==entry.checksum else{throw invalid()}
+                try streamEntry(b,entry,offset:offset){try out.write(contentsOf:$0)}
             }
             #if os(iOS)
             try fm.setAttributes([.protectionKey:FileProtectionType.complete],ofItemAtPath:target.path)
