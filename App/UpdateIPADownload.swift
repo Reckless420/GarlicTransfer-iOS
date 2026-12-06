@@ -27,7 +27,7 @@ enum UpdateIPADownload {
         OnlineNetworkSettings.apply(OnlineNetworkSettings.savedProxy,to:configuration)
         configuration.urlCache=nil;configuration.httpCookieStorage=nil;configuration.httpShouldSetCookies=false
         configuration.urlCredentialStorage=nil
-        configuration.timeoutIntervalForRequest=30;configuration.timeoutIntervalForResource=180
+        configuration.timeoutIntervalForRequest=30;configuration.timeoutIntervalForResource=1800
         let delegate=UpdateDownloadDelegate(limit:limit,progress:progress)
         let session=URLSession(configuration:configuration,delegate:delegate,delegateQueue:nil)
         defer{session.finishTasksAndInvalidate()}

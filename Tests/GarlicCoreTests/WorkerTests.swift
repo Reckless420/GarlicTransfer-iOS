@@ -1,6 +1,13 @@
 import XCTest
 @testable import GarlicCore
 final class WorkerTests: XCTestCase {
+    func testWorkerResultLimitChecksReportedAndActualBytes() {
+        let limit=Int64(128*1024*1024)
+        XCTAssertTrue(WorkerClient.resultFitsLimit(written:limit,expected:-1))
+        XCTAssertTrue(WorkerClient.resultFitsLimit(written:limit,expected:limit))
+        XCTAssertFalse(WorkerClient.resultFitsLimit(written:0,expected:limit+1))
+        XCTAssertFalse(WorkerClient.resultFitsLimit(written:limit+1,expected:-1))
+    }
     func testWorkerInputLimit() throws {
         XCTAssertEqual(WorkerClient.maxInput, 80 * 1024 * 1024)
         XCTAssertThrowsError(try WorkerClient.multipart(operation:.decrypt,account:"",filename:"empty",input:Data(),boundary:"TEST"))

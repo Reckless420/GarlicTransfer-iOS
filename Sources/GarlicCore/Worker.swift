@@ -127,8 +127,12 @@ public struct ConsoleInfo: Equatable, Sendable {
         return ConsoleInfo(name:name,hostID:id,firmware:fields["system-version"] ?? "unknown")
     }
 }
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+private final class WorkerSessionDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL) {}
+    func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didWriteData bytesWritten:Int64,totalBytesWritten:Int64,totalBytesExpectedToWrite:Int64) {
+        if !WorkerClient.resultFitsLimit(written:totalBytesWritten,expected:totalBytesExpectedToWrite) {downloadTask.cancel()}
+    }
 }
 public final class WorkerClient: @unchecked Sendable {
     private let session: URLSession
@@ -139,12 +143,15 @@ public final class WorkerClient: @unchecked Sendable {
     // Bound archive processing to the existing validated ZIP parser ceiling.
     public static let maxRemoteInput = 128 * 1024 * 1024
     public static let chunkSize = 10 * 1024 * 1024
+    static func resultFitsLimit(written:Int64,expected:Int64)->Bool {
+        written<=Int64(maxRemoteInput) && expected<=Int64(maxRemoteInput)
+    }
     public init(origin:URL=OnlineNetworkSettings.defaultOrigin,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil) {
         self.origin=origin;self.localDeriver=localDeriver
-        let config = URLSessionConfiguration.ephemeral; config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 180; config.httpCookieStorage = nil; config.urlCache = nil
+        let config = URLSessionConfiguration.ephemeral; config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 1800; config.httpCookieStorage = nil; config.urlCache = nil
         config.urlCredentialStorage=nil
         OnlineNetworkSettings.apply(proxy,to:config)
-        session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+        session = URLSession(configuration: config, delegate: WorkerSessionDelegate(), delegateQueue: nil)
     }
     deinit {session.invalidateAndCancel()}
     public func testConnection()async throws {
@@ -385,22 +392,13 @@ public final class WorkerClient: @unchecked Sendable {
         throw WorkerError.expired
     }
     public func finish(job: Job, key: String, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
-        let deadline = Date().addingTimeInterval(30*60)
-        while Date() < deadline {
-            let data = try await retryGet(jobRequest(job,key:key), deadline: deadline, onTransientHTTP:onTransientHTTP, report: report)
-            let status = try JSONDecoder().decode(JobStatus.self, from: data)
-            if status.status == "failed" { throw WorkerError.invalid(status.error ?? "Worker job failed") }
-            if status.status == "done" {
-                await report("Downloading result")
-                let zip = try await retryGet(jobRequest(job,key:key,result:true), deadline: deadline, onTransientHTTP:onTransientHTTP, report: report)
-                guard zip.count > 4, Array(zip.prefix(4)) == [80,75,3,4] else { throw WorkerError.invalid("Result is not a nonempty ZIP archive") }
-                return zip
-            }
-            guard ["queued","running"].contains(status.status) else { throw WorkerError.invalid("Unexpected worker status: \(status.status)") }
-            await report(status.progressLabel)
-            try await Task.sleep(for: .seconds(2))
-        }
-        throw WorkerError.expired
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        defer{try? FileManager.default.removeItem(at:folder)}
+        let file=folder.appendingPathComponent("result.zip")
+        do {try await finishToFile(job:job,key:key,destination:file,onTransientHTTP:onTransientHTTP,report:report)}
+        catch let failure as WorkerJobFailed {throw WorkerError.invalid(failure.reason)}
+        return try Data(contentsOf:file)
     }
 
     /// The app uses a private per-job staging URL. A failed or interrupted
@@ -422,8 +420,11 @@ public final class WorkerClient: @unchecked Sendable {
                         let (temporary,response)=try await session.download(for:req)
                         defer{try? FileManager.default.removeItem(at:temporary)}
                         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Missing HTTP response")}
+                        let size=try temporary.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                        guard Self.resultFitsLimit(written:Int64(size),expected:http.expectedContentLength) else {
+                            throw WorkerError.invalid("Worker result exceeds the supported size limit.")
+                        }
                         if (200..<300).contains(http.statusCode) {
-                            let size=try temporary.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
                             guard size>4,try DiskSaveIO.prefix(temporary,count:4)==Data([80,75,3,4]) else{throw WorkerError.invalid("Result is not a nonempty ZIP archive")}
                             try Task.checkCancellation()
                             let fm=FileManager.default
@@ -439,6 +440,9 @@ public final class WorkerClient: @unchecked Sendable {
                         retryAfter=http.value(forHTTPHeaderField:"Retry-After");message="HTTP \(http.statusCode)"
                     } catch let e as WorkerError {throw e}
                     catch let e as URLError {
+                        if e.code == .cancelled,!Task.isCancelled {
+                            throw WorkerError.invalid("Worker result download stopped before it could be validated.")
+                        }
                         guard !Task.isCancelled,[.timedOut,.networkConnectionLost,.notConnectedToInternet,.cannotConnectToHost,.cannotFindHost,.dnsLookupFailed].contains(e.code),attempt<5 else{throw e}
                     }
                     let delay=RetryPolicy.delay(attempt:attempt,retryAfter:retryAfter)
