@@ -122,6 +122,30 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertNil(try parse([missing]))
     }
 
+    func testMultipleBuildsUnderOneVersionTag()throws {
+        let digest="sha256:"+String(repeating:"a",count:64)
+        func pair(_ build:Int,_ id:Int)->[[String:Any]] {
+            let name="GarlicTransfer-iOS-0.4.23-b\(build).ipa"
+            return [["id":id,"name":name,"state":"uploaded","size":1024,"digest":digest],
+                    ["id":id+1000,"name":name+".sha256","state":"uploaded","size":96,"label":"SHA-256 checksum (build \(build), run \(id))"]]
+        }
+        let assets=pair(367,1)+pair(369,2)+[["id":3,"name":"GarlicTransfer-iOS-0.4.23-b370.ipa","state":"uploaded","size":1024,"digest":digest]]
+        let data=try JSONSerialization.data(withJSONObject:[["tag_name":"v0.4.23","draft":false,"prerelease":false,"assets":assets]])
+        let result=try XCTUnwrap(AppUpdateCheck.latestPublicBuild(data))
+        XCTAssertEqual(result.version.build,369)
+        XCTAssertEqual(result.assetName,"GarlicTransfer-iOS-0.4.23-b369.ipa")
+        XCTAssertTrue(result.isNewer(than:try XCTUnwrap(AppBuildVersion(version:"0.4.23",build:367))))
+    }
+    func testPublicPublishingPreviewRequest()throws {
+        let draft=try XCTUnwrap(PublicPublishingDraft(version:"0.4.23",build:"369",notes:"Fixed queue display",updateREADME:true))
+        let request=try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:true,token:"synthetic-token")
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:try XCTUnwrap(request.httpBody)) as? [String:Any])
+        XCTAssertEqual(body["ref"] as? String,"release/public-candidate")
+        XCTAssertEqual((body["inputs"] as? [String:String])?["preview_only"],"true")
+        XCTAssertNil(PublicPublishingDraft(version:"00.4.23",build:"369",notes:"",updateREADME:true))
+        XCTAssertNil(PublicPublishingDraft(version:"0.4.23",build:"107",notes:"",updateREADME:true))
+        XCTAssertNil(PublicPublishingDraft(version:"0.4.23",build:"369",notes:"<!-- injected -->",updateREADME:true))
+    }
     func testActionsMetadata()throws {
         let version=try XCTUnwrap(ActionsUpdateCheck.versionFromProject(Data("MARKETING_VERSION: 0.4.98\nCURRENT_PROJECT_VERSION: 109\n".utf8)))
         XCTAssertEqual(version.build,109)

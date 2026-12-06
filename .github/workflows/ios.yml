@@ -7,6 +7,26 @@ on:
         type: boolean
         required: false
         default: false
+      marketing_version:
+        description: Marketing version (blank uses project version)
+        type: string
+        required: false
+      build_number:
+        description: Build number (blank uses automatic CI number)
+        type: string
+        required: false
+      release_notes:
+        description: Optional release notes
+        type: string
+        required: false
+      update_readme:
+        description: Update README Release History
+        type: boolean
+        default: true
+      preview_only:
+        description: Read-only publishing preview (no build or publication)
+        type: boolean
+        default: false
       release_type:
         description: Choose how to distribute this build
         type: choice
@@ -28,8 +48,32 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  publishing-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview_only && inputs.release_type != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Preview release and README without writing to GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          PUBLISH_VERSION: ${{ inputs.marketing_version }}
+          PUBLISH_BUILD: ${{ inputs.build_number }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          UPDATE_README: ${{ inputs.update_readme }}
+        run: python3 Scripts/PublishingPreview.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: publishing-preview
+          path: publishing-preview/
+          if-no-files-found: error
   native-helper:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.experimental_helper && inputs.release_type == 'none')
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && !inputs.preview_only && inputs.experimental_helper && inputs.release_type == 'none')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -47,7 +91,7 @@ jobs:
           if-no-files-found: error
   build:
     needs: native-helper
-    if: ${{ always() && !cancelled() && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') }}
+    if: ${{ always() && !cancelled() && !inputs.preview_only && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
@@ -78,7 +122,7 @@ jobs:
       - name: Audit localization resources
         run: python3 Scripts/AuditLocalization.py
       - name: Test IPA validation and source generation
-        run: python3 -m unittest discover -s Scripts -p 'test_IPADistribution.py'
+        run: python3 -m unittest discover -s Scripts -p 'test_*.py'
       - name: Identify Swift test toolchain
         id: swift-toolchain
         shell: bash
@@ -159,7 +203,14 @@ jobs:
           swift Scripts/GenerateAppIcon.swift
           "$tmp/xcodegen/bin/xcodegen" generate
       - name: Calculate monotonic build number
+        env:
+          PUBLISH_VERSION: ${{ inputs.marketing_version }}
+          PUBLISH_BUILD: ${{ inputs.build_number }}
         run: |
+          if [[ -n "$PUBLISH_VERSION" || -n "$PUBLISH_BUILD" ]]; then
+            echo "::error::Custom public publishing is preview-only until approved."
+            exit 1
+          fi
           set -euo pipefail
           offset="$(awk '$1 == "GARLIC_CI_BUILD_OFFSET:" {print $2}' project.yml)"
           [[ "$offset" =~ ^[0-9]+$ && "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
@@ -251,7 +302,7 @@ jobs:
             echo 'The ZIP remains available for older clients. New clients can hand the raw IPA to a signing app.'
           } >> "$GITHUB_STEP_SUMMARY"
   ipa-release:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.release_type == 'prerelease' || inputs.release_type == 'stable')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.preview_only && (inputs.release_type == 'prerelease' || inputs.release_type == 'stable')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5

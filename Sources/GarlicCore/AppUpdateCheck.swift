@@ -161,18 +161,25 @@ public enum AppUpdateCheck {
         let fields=tag.dropFirst().components(separatedBy:"-beta.")
         let isBeta=fields.count==2
         guard (release.prerelease == true)==isBeta else{return nil}
-        let filename="GarlicTransfer-iOS-\(fields[0]).ipa"
-        let checksums=release.assets.filter{$0.name==filename+".sha256" && $0.state=="uploaded" && $0.id>0 && $0.size>0 && $0.size<=4096}
-        guard checksums.count==1,let label=checksums[0].label else{return nil}
+        let base="GarlicTransfer-iOS-\(fields[0])"
         let pattern=#"^SHA-256 checksum \(build ([1-9][0-9]*), run ([1-9][0-9]*)\)$"#
-        guard label.range(of:pattern,options:.regularExpression) != nil else{return nil}
-        let metadata=label.dropFirst("SHA-256 checksum (build ".count).dropLast().components(separatedBy:", run ")
-        guard metadata.count==2,let build=Int(metadata[0]),build>=108,let run=Int64(metadata[1]),run>0,
-            let version=AppBuildVersion(ipaFilename:filename,build:build) else{return nil}
-        let assets=release.assets.filter{$0.name==filename && $0.state=="uploaded" && $0.id>0 && $0.size>0 && $0.size<=128*1024*1024}
-        guard assets.count==1,let asset=assets.first,let digest=asset.digest?.lowercased(),
-            digest.range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil else{return nil}
-        return AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size,assetName:asset.name,tag:tag,isPrerelease:isBeta)
+        var best:AvailableAppBuild?
+        for checksum in release.assets where checksum.state=="uploaded" && checksum.id>0 && checksum.size>0 && checksum.size<=4096 {
+            guard let label=checksum.label,label.range(of:pattern,options:.regularExpression) != nil else{continue}
+            let metadata=label.dropFirst("SHA-256 checksum (build ".count).dropLast().components(separatedBy:", run ")
+            guard metadata.count==2,let build=Int(metadata[0]),build>=108,let run=Int64(metadata[1]),run>0,
+                  let version=AppBuildVersion(version:fields[0],build:build),version.version==fields[0] else{continue}
+            let filename=String(checksum.name.dropLast(7))
+            guard checksum.name==filename+".sha256",
+                  filename==base+".ipa" || filename==base+"-b\(build).ipa",
+                  release.assets.filter({$0.name==checksum.name && $0.state=="uploaded"}).count==1 else{continue}
+            let assets=release.assets.filter{$0.name==filename && $0.state=="uploaded" && $0.id>0 && $0.size>0 && $0.size<=128*1024*1024}
+            guard assets.count==1,let asset=assets.first,let digest=asset.digest?.lowercased(),
+                  digest.range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil else{continue}
+            let candidate=AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size,assetName:asset.name,tag:tag,isPrerelease:isBeta)
+            if isPreferred(candidate,over:best) {best=candidate}
+        }
+        return best
     }
     public static func latest()async throws->AvailableAppBuild? {
         let config=URLSessionConfiguration.ephemeral
@@ -198,6 +205,23 @@ public enum AppUpdateCheck {
 
 public enum PublicReleaseType:String,Hashable,Sendable {
     case stable, prerelease
+}
+
+public struct PublicPublishingDraft:Sendable {
+    public let version:AppBuildVersion
+    public let notes:String
+    public let updateREADME:Bool
+    public init?(version:String,build:String,notes:String,updateREADME:Bool) {
+        guard let n=Int(build),n>=108,n<=999999999,build==String(n),
+              let parsed=AppBuildVersion(version:version,build:n),parsed.version==version,
+              version.utf8.count<=29,notes.utf8.count<=4000,
+              !notes.contains("<!--"),!notes.contains("-->") else{return nil}
+        self.version=parsed;self.notes=notes;self.updateREADME=updateREADME
+    }
+    public func inputs(type:PublicReleaseType,preview:Bool)->[String:String] {
+        ["release_type":type.rawValue,"marketing_version":version.version,"build_number":String(version.build),
+         "release_notes":notes,"update_readme":String(updateREADME),"preview_only":String(preview)]
+    }
 }
 
 /// Optional authenticated Actions channel. The token is only used on api.github.com.
@@ -274,14 +298,14 @@ public enum ActionsUpdateCheck {
         req.setValue("2022-11-28",forHTTPHeaderField:"X-GitHub-Api-Version")
         return req
     }
-    private static func dispatchRequest(workflow:String,inputs:[String:String],token:String)throws->URLRequest {
+    private static func dispatchRequest(workflow:String,inputs:[String:String],token:String,ref:String="main")throws->URLRequest {
         guard !token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else {
             throw WorkerError.invalid("Add a valid GitHub token.")
         }
         var req=apiRequest("actions/workflows/\(workflow)/dispatches",token:token)
         req.httpMethod="POST"
         req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        req.httpBody=try JSONSerialization.data(withJSONObject:["ref":"main","inputs":inputs])
+        req.httpBody=try JSONSerialization.data(withJSONObject:["ref":ref,"inputs":inputs])
         return req
     }
     public static func publicReleaseRequest(_ type:PublicReleaseType,token:String)throws->URLRequest {
@@ -310,8 +334,11 @@ public enum ActionsUpdateCheck {
         default:throw WorkerError.invalid("Could not verify publishing access.")
         }
     }
-    public static func dispatchPublicRelease(_ type:PublicReleaseType,token:String)async throws {
-        let req=try publicReleaseRequest(type,token:token)
+    public static func publicReleaseRequest(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,token:String)throws->URLRequest {
+        try dispatchRequest(workflow:"ios.yml",inputs:draft.inputs(type:type,preview:preview),token:token,ref:preview ? "release/public-candidate" : "main")
+    }
+    public static func dispatchPublicRelease(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,token:String)async throws {
+        let req=try publicReleaseRequest(type,draft:draft,preview:preview,token:token)
         let s=session()
         defer{s.invalidateAndCancel()}
         let (_,response)=try await s.data(for:req)

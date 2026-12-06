@@ -187,20 +187,20 @@ private enum UpdateTokenStore {
             self.permissionTask=nil
         }
     }
-    func publish(_ type:PublicReleaseType) {
+    func publish(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool) {
         guard !busy,developerAccessGranted,canPublish else{return}
         guard let token=UpdateTokenStore.load(),!token.isEmpty else{resetPublishingAccess();return}
         guard permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{resetPublishingAccess();refreshPublishingAccess();return}
         // The real dispatch is itself an authenticated Actions write request.
         // Never trust a cached permission to bypass GitHub authorization.
-        publishing=true;publishMessage="Requesting public release build…"
+        publishing=true;publishMessage=preview ? "Requesting publishing preview…" : "Requesting public release build…"
         Task { [weak self] in
             guard let self else{return}
             defer{self.publishing=false}
             do {
-                try await ActionsUpdateCheck.dispatchPublicRelease(type,token:token)
+                try await ActionsUpdateCheck.dispatchPublicRelease(type,draft:draft,preview:preview,token:token)
                 self.rememberPublishingAccess(.allowed,fingerprint:Data(SHA256.hash(data:Data(token.utf8))))
-                self.publishMessage="Release build requested. Check GitHub Actions for progress. Publication requires a successful build and tests."
+                self.publishMessage=preview ? "Preview requested. Open GitHub Actions for the proposed release and README changes." : "Release build requested. Check GitHub Actions for progress. Publication requires a successful build and tests."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
                 self.resetPublishingAccess()
@@ -424,6 +424,13 @@ private enum UpdateTokenStore {
     @State private var tokenInput=""
     @State private var releaseType:PublicReleaseType = .stable
     @State private var confirmPublish=false
+    @State private var publishVersion=AppBuild.installed?.version ?? "0.4.23"
+    @State private var publishBuild=String((AppBuild.installed?.build ?? 112)+1)
+    @State private var releaseNotes=""
+    @State private var updateREADME=true
+    private var publishingDraft:PublicPublishingDraft? {
+        PublicPublishingDraft(version:publishVersion,build:publishBuild,notes:releaseNotes,updateREADME:updateREADME)
+    }
     @State private var useLiveContainer=false
     @State private var handoffFile:URL?
     @State private var handoffRequest=0
@@ -572,18 +579,25 @@ private enum UpdateTokenStore {
                     Text("Stable").tag(PublicReleaseType.stable)
                     Text("Prerelease").tag(PublicReleaseType.prerelease)
                 }.disabled(monitor.busy)
-                Button {confirmPublish=true} label:{
+                TextField("Version",text:$publishVersion).keyboardType(.decimalPad).autocorrectionDisabled()
+                TextField("Build number",text:$publishBuild).keyboardType(.numberPad)
+                Text("Release notes (optional)").garlicFont(.caption).foregroundStyle(.secondary)
+                TextEditor(text:$releaseNotes).frame(minHeight:80)
+                Toggle("Automatically update README changelog",isOn:$updateREADME).disabled(monitor.busy)
+                if publishingDraft == nil {
+                    Text("Enter a valid version and build number; notes must be under 4000 bytes.").garlicFont(.caption).foregroundStyle(.orange)
+                }
+                Button {
+                    if let draft=publishingDraft {monitor.publish(releaseType,draft:draft,preview:true)}
+                } label:{
                     HStack {
-                        Label("Push Public Update",systemImage:"arrow.up.circle")
+                        Label("Preview public update",systemImage:"doc.text.magnifyingglass")
                         if monitor.publishing {Spacer();ProgressView()}
                     }
-                }.disabled(monitor.busy)
-                .confirmationDialog("Publish a public update?",isPresented:$confirmPublish,titleVisibility:.visible) {
-                    Button(LocalizedStringKey(releaseType == .stable ? "Publish stable release" : "Publish prerelease")) {monitor.publish(releaseType)}
-                    Button("Cancel",role:.cancel){}
-                } message:{
-                    Text(LocalizedStringKey(releaseType == .stable ? "Build main, run tests and publish a stable release marked as latest if successful." : "Build main, run tests and publish a public testing release if successful."))
-                }
+                }.disabled(monitor.busy || publishingDraft == nil)
+                Button {confirmPublish=true} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
+                    .disabled(true)
+                Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
                 }

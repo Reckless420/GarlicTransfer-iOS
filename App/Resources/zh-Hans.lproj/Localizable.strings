@@ -1146,3 +1146,10 @@
 "Experimental original CoW reuse" = "实验性原始 CoW 重用";
 "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "仅用于本地加密测试。需要关联的原始存档和对应的工作区。现有游戏文件可在可用容量内增大或缩小。不支持添加或删除文件或修改系统文件。请保留备份。";
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "当前本地辅助程序不支持可变大小的 CoW 重用。请停止旧辅助程序并启动新的实验性辅助程序。";
+"Requesting publishing preview…" = "正在请求发布预览…";
+"Preview requested. Open GitHub Actions for the proposed release and README changes." = "已请求预览。打开 GitHub Actions 查看拟发布版本和 README 变更。";
+"Release notes (optional)" = "发行说明（可选）";
+"Automatically update README changelog" = "自动更新 README 更新日志";
+"Enter a valid version and build number; notes must be under 4000 bytes." = "请输入有效的版本和构建号；说明必须少于 4000 字节。";
+"Preview public update" = "预览公开更新";
+"Publishing is locked during candidate preview testing." = "候选版本预览测试期间已锁定发布。";

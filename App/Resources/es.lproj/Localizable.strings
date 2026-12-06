@@ -1146,3 +1146,10 @@
 "Experimental original CoW reuse" = "Reutilización experimental de CoW original";
 "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "Solo para pruebas de cifrado local. Requiere el original vinculado y el espacio de trabajo correspondiente. Los archivos de juego existentes pueden aumentar o reducir su tamaño según el espacio disponible. No se admite añadir ni eliminar archivos ni modificar archivos del sistema. Conserva copias de seguridad.";
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "El asistente local no admite la reutilización de CoW con cambios de tamaño. Detén el asistente antiguo e inicia el nuevo asistente experimental.";
+"Requesting publishing preview…" = "Solicitando vista previa de publicación…";
+"Preview requested. Open GitHub Actions for the proposed release and README changes." = "Vista previa solicitada. Abre GitHub Actions para ver la versión y los cambios del README.";
+"Release notes (optional)" = "Notas de la versión (opcional)";
+"Automatically update README changelog" = "Actualizar automáticamente el historial del README";
+"Enter a valid version and build number; notes must be under 4000 bytes." = "Introduce una versión y un número de compilación válidos; las notas deben tener menos de 4000 bytes.";
+"Preview public update" = "Previsualizar actualización pública";
+"Publishing is locked during candidate preview testing." = "La publicación está bloqueada durante las pruebas de vista previa.";
