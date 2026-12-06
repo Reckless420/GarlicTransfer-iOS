@@ -174,10 +174,10 @@ public final class WorkerClient: @unchecked Sendable {
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw WorkerError.invalid("Missing HTTP response") }; return (data, http)
     }
-    private func check(_ data: Data, _ http: HTTPURLResponse) throws {
+    private func check(_ data: Data, _ http: HTTPURLResponse, known:[String]=[]) throws {
         guard (200..<300).contains(http.statusCode) else {
             let decoded = (try? JSONSerialization.jsonObject(with: data)) as? [String:Any]
-            let reason = (decoded?["error"] as? String).map { String($0.prefix(180)) } ?? "Server request failed"
+            let reason = (decoded?["error"] as? String).map { String(PrivacyText.redactCredentials($0,known:known).prefix(180)) } ?? "Server request failed"
             throw WorkerError.http(http.statusCode, reason)
         }
     }
@@ -215,7 +215,7 @@ public final class WorkerClient: @unchecked Sendable {
             let (data,http) = try await raw(jsonPost("api/v1/device/token", fields: ["device_code": code.device_code]))
             if http.statusCode == 202 { wait = interval; continue }
             if RetryPolicy.recoverable(http.statusCode) { wait = max(interval, RetryPolicy.delay(attempt: 2, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))); continue }
-            try check(data,http); let result = try JSONDecoder().decode(Credentials.self, from: data)
+            try check(data,http,known:[code.device_code,code.user_code]); let result = try JSONDecoder().decode(Credentials.self, from: data)
             guard !result.worker_key.isEmpty, !result.installation_id.isEmpty else { throw WorkerError.invalid("Missing authorization credentials") }; return result
         }
         throw WorkerError.expired
@@ -274,7 +274,7 @@ public final class WorkerClient: @unchecked Sendable {
         }
         if http.statusCode == 429 {throw WorkerSubmissionRateLimit(header:http.value(forHTTPHeaderField:"Retry-After"))}
         if http.statusCode >= 500 || http.statusCode == 408 { throw WorkerError.submissionUnconfirmed("HTTP \(http.statusCode)") }
-        try check(data,http)
+        try check(data,http,known:[key])
         return try Self.decodeCreatedJob(data,status:http.statusCode)
     }
     public static func writeMultipart(operation:Operation,account:String,file:URL,size:Int,boundary:String,to destination:URL)throws {
@@ -310,7 +310,7 @@ public final class WorkerClient: @unchecked Sendable {
         start.setValue("application/json",forHTTPHeaderField:"Content-Type")
         start.httpBody=try JSONSerialization.data(withJSONObject:["filename":filename,"total_size":size,"chunk_size":Self.chunkSize])
         let (data,http)=try await raw(start)
-        try check(data,http)
+        try check(data,http,known:[key])
         struct InitResponse:Decodable {let upload_id:String}
         let id=try JSONDecoder().decode(InitResponse.self,from:data).upload_id
         guard UUID(uuidString:id) != nil,id==id.lowercased() else{throw WorkerError.invalid("Invalid staged upload ID.")}
@@ -325,7 +325,7 @@ public final class WorkerClient: @unchecked Sendable {
             chunk.setValue("application/octet-stream",forHTTPHeaderField:"Content-Type")
             chunk.httpBody=bytes
             let (response,status)=try await raw(chunk)
-            try check(response,status)
+            try check(response,status,known:[key])
             struct ChunkResponse:Decodable {let ok:Bool;let index:Int}
             let ack=try JSONDecoder().decode(ChunkResponse.self,from:response)
             guard ack.ok,ack.index==index else{throw WorkerError.invalid("Chunk confirmation failed.")}
@@ -333,7 +333,7 @@ public final class WorkerClient: @unchecked Sendable {
         }
         guard (try reader.read(upToCount:1) ?? Data()).isEmpty else{throw WorkerError.invalid("Save changed while uploading.")}
         let (completed,status)=try await raw(request("api/upload/\(id)/complete",method:"POST",key:key))
-        try check(completed,status)
+        try check(completed,status,known:[key])
         struct CompleteResponse:Decodable {let ok:Bool;let upload_id:String}
         let ack=try JSONDecoder().decode(CompleteResponse.self,from:completed)
         guard ack.ok,ack.upload_id==id else{throw WorkerError.invalid("Upload completion was not confirmed.")}
@@ -379,7 +379,7 @@ public final class WorkerClient: @unchecked Sendable {
                 let (data,http) = try await raw(req)
                 if (200..<300).contains(http.statusCode) { return data }
                 if RetryPolicy.recoverable(http.statusCode) {await onTransientHTTP(http.statusCode)}
-                if !RetryPolicy.recoverable(http.statusCode) || attempt == 5 { try check(data,http) }
+                if !RetryPolicy.recoverable(http.statusCode) || attempt == 5 { try check(data,http,known:[req.value(forHTTPHeaderField:"X-Worker-Key"),req.value(forHTTPHeaderField:"X-Job-Token")].compactMap{$0}) }
                 retryAfter = http.value(forHTTPHeaderField: "Retry-After"); message = "HTTP \(http.statusCode)"
             } catch let e as WorkerError { throw e } catch let e as URLError {
                 guard !Task.isCancelled, [.timedOut,.networkConnectionLost,.notConnectedToInternet,.cannotConnectToHost,.cannotFindHost,.dnsLookupFailed].contains(e.code), attempt < 5 else { throw e }
@@ -408,7 +408,7 @@ public final class WorkerClient: @unchecked Sendable {
         while Date()<deadline {
             let data=try await retryGet(jobRequest(job,key:key),deadline:deadline,onTransientHTTP:onTransientHTTP,report:report)
             let status=try JSONDecoder().decode(JobStatus.self,from:data)
-            if status.status=="failed" {throw WorkerJobFailed(status.error ?? "Worker job failed")}
+            if status.status=="failed" {throw WorkerJobFailed(PrivacyText.redactCredentials(status.error ?? "Worker job failed",known:[key,job.job_token ?? ""]))}
             if status.status=="done" {
                 await report("Downloading result")
                 let req=try jobRequest(job,key:key,result:true)
@@ -436,7 +436,7 @@ public final class WorkerClient: @unchecked Sendable {
                             return
                         }
                         if RetryPolicy.recoverable(http.statusCode) {await onTransientHTTP(http.statusCode)}
-                        if !RetryPolicy.recoverable(http.statusCode) || attempt==5 {try check(try DiskSaveIO.prefix(temporary,count:65536),http)}
+                        if !RetryPolicy.recoverable(http.statusCode) || attempt==5 {try check(try DiskSaveIO.prefix(temporary,count:65536),http,known:[key,job.job_token ?? ""])}
                         retryAfter=http.value(forHTTPHeaderField:"Retry-After");message="HTTP \(http.statusCode)"
                     } catch let e as WorkerError {throw e}
                     catch let e as URLError {
@@ -484,7 +484,7 @@ public final class WorkerClient: @unchecked Sendable {
             throw WorkerError.submissionUnconfirmed("pairing transport error \((error as NSError).code)")
         }
         if http.statusCode>=500 || http.statusCode==408 { throw WorkerError.submissionUnconfirmed("pairing HTTP \(http.statusCode)") }
-        try check(data,http)
+        try check(data,http,known:[key])
         let job=try Self.decodeCreatedJob(data,status:http.statusCode)
         await report("Pairing job accepted. Waiting for session keys…")
         while Date()<deadline {

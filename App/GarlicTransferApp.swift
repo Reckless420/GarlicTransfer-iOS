@@ -1038,7 +1038,7 @@ struct Item: Codable, Identifiable {
         var safe=message.trimmingCharacters(in:.whitespacesAndNewlines)
         var secrets=items.flatMap{[$0.account,$0.ownerID ?? "",$0.job?.job_token ?? ""]}
         secrets.append(contentsOf:[credentials?.worker_key ?? "",authorization?.user_code ?? "",authorization?.device_code ?? ""])
-        for secret in secrets where !secret.isEmpty {safe=safe.replacingOccurrences(of:secret,with:"[redacted]",options:.caseInsensitive)}
+        safe=PrivacyText.redactCredentials(safe,known:secrets)
         safe=ReportLine.redact(safe)
         // Preserve useful diagnostics but do not store recognized personal names or addresses.
         safe=privateReport(safe,enabled:true)
