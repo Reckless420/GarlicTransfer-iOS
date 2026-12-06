@@ -63,25 +63,54 @@ enum UpdateIPADownload {
         try fm.createDirectory(at:root,withIntermediateDirectories:true)
         let values=try root.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
         guard values.isDirectory==true,values.isSymbolicLink != true else{throw WorkerError.invalid("Updates folder is not a regular directory.")}
-        // Keep the exact IPA filename even when multiple Actions builds
-        // share a marketing version. Never replace a user-signed copy.
-        // Reserve a fresh, human-readable directory for each download.
-        let stem="Build \(build.version.build)"
-        var directory:URL?
-        for index in 1...1000 {
-            try Task.checkCancellation()
-            let name=index==1 ? stem : "\(stem) (\(index))"
-            let candidate=root.appendingPathComponent(name,isDirectory:true)
-            do {
-                try fm.createDirectory(at:candidate,withIntermediateDirectories:false)
-                directory=candidate
-                break
-            } catch let error as NSError {
-                guard error.domain==NSCocoaErrorDomain,error.code==NSFileWriteFileExists else{throw error}
+        // Organize by marketing version first. A version with a single
+        // downloaded build has a plain IPA; additional builds get folders.
+        let versionFolder=root.appendingPathComponent(build.version.version,isDirectory:true)
+        try fm.createDirectory(at:versionFolder,withIntermediateDirectories:true)
+        let versionValues=try versionFolder.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+        guard versionValues.isDirectory==true,versionValues.isSymbolicLink != true else{throw WorkerError.invalid("Updates version folder is not a regular directory.")}
+        let filename=build.version.ipaFilename
+        let direct=versionFolder.appendingPathComponent(filename)
+        let marker=versionFolder.appendingPathComponent(".build-number")
+        func reserveFolder(_ stem:String)throws->URL {
+            for index in 1...1000 {
+                try Task.checkCancellation()
+                let name=index==1 ? stem : "\(stem) (\(index))"
+                let candidate=versionFolder.appendingPathComponent(name,isDirectory:true)
+                do {
+                    try fm.createDirectory(at:candidate,withIntermediateDirectories:false)
+                    return candidate
+                } catch let error as NSError {
+                    guard error.domain==NSCocoaErrorDomain,error.code==NSFileWriteFileExists else{throw error}
+                }
             }
+            throw WorkerError.invalid("Too many downloaded copies of this build.")
         }
-        guard let directory else{throw WorkerError.invalid("Too many downloaded copies of this build.")}
-        let target=directory.appendingPathComponent(build.version.ipaFilename)
+        let children=try fm.contentsOfDirectory(at:versionFolder,includingPropertiesForKeys:nil,options:[.skipsHiddenFiles])
+        let hasBuildFolders=children.contains{$0.lastPathComponent.hasPrefix("Build ") || $0.lastPathComponent.hasPrefix("Previous build")}
+        if fm.fileExists(atPath:direct.path) {
+            let info=try direct.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+            guard info.isRegularFile==true,info.isSymbolicLink != true else{throw WorkerError.invalid("Existing update is not a regular IPA file.")}
+            let markerInfo=try? marker.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+            let oldBuild:Int? = (markerInfo?.isRegularFile==true && markerInfo?.isSymbolicLink != true && (markerInfo?.fileSize ?? 100)>0 && (markerInfo?.fileSize ?? 100)<32) ? (try? String(contentsOf:marker,encoding:.utf8)).flatMap{Int($0)} : nil
+            if oldBuild==build.version.build,let existing=try? Data(contentsOf:direct,options:.mappedIfSafe),existing==ipa {return direct}
+            let previous=try reserveFolder(oldBuild.flatMap{$0>0 ? "Build \($0)" : nil} ?? "Previous build")
+            do {
+                try fm.moveItem(at:direct,to:previous.appendingPathComponent(filename))
+            } catch {
+                try? fm.removeItem(at:previous)
+                throw error
+            }
+            try? fm.removeItem(at:marker)
+        } else if !hasBuildFolders {
+            // Write the marker first so a successfully saved plain IPA always
+            // has its original build number available for a later migration.
+            try Data(String(build.version.build).utf8).write(to:marker,options:[.atomic,.completeFileProtection])
+            try ipa.write(to:direct,options:[.completeFileProtection,.withoutOverwriting])
+            return direct
+        }
+        let directory=try reserveFolder("Build \(build.version.build)")
+        let target=directory.appendingPathComponent(filename)
         do {
             try ipa.write(to:target,options:[.atomic,.completeFileProtection])
             return target
