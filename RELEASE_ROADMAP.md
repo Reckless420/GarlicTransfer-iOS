@@ -45,8 +45,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 362.
-- [x] Candidate 0.4.23 build 362 compiles with Xcode 26.3.
+- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 363.
+- [x] Candidate 0.4.23 build 363 compiles with Xcode 26.3.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -145,3 +145,5 @@ Physical testing reported successful operation with the PS5 connected by Etherne
 - Ported the experimental original-image changes from `9b3e127` and `c308f61`, with the five-language guidance from `cbdafd3`. The `v1.7.5-local-ios3` manifest and both `original_cow_reuse` and `original_cow_resize` are required for this local-only path. Existing game files may grow or shrink on the private copy. Linked-original geometry, system files, path shape, protected metadata, capacity, remount and read-back checks still govern whether a result is returned.
 - Adopted the `9240164` Actions build comparison and regression. Development artifacts use the embedded build number across a marketing-version reset. Version-tagged public releases keep semantic-version precedence and the existing digest and identity requirements. The candidate was already on `0.4.23`, so project metadata did not need a second change.
 - The 5 CoW tree tests and 14 native tests from the pinned upstream helper passed locally. The identical helper sources and build scripts passed both suites and cross-compiled with the pinned SDK in [main helper CI 47683044852](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47683044852/job/146188259311). The default candidate pipeline keeps the proven helper. Variable-size original CoW still needs an opt-in device build and disposable-save growth, shrink, capacity rejection, and in-game verification. Existing exact-IPA, live recovery and approval gates remain open.
+
+[Native iOS CI run 47686871363](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47686871363) passed on `2222f36`. All 194 macOS and 191 Linux Swift core tests passed, including the Actions comparison regression. All seven IPA distribution tests and localization parity passed. Xcode 26.3 built [0.4.23 build 363](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47686871363/artifacts/16003352384) for `dev.garlictransfer.ios`. CI validated IPA SHA-256 `2a0fa1bc6c19b123b14a7acec01d9bac78978f5607cad1736a2609377d304ad6`, bundled the pinned standard helper and skipped the experimental bundle steps and release job.

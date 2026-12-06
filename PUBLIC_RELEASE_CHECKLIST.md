@@ -20,7 +20,7 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 
 ## Binary release gate
 
-- [x] Successful Swift core tests and native iOS build on clean candidate source `3d60bfb`. See [CI run 47685483105](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47685483105) and [the validated 0.4.23 build 362 IPA](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47685483105/artifacts/16002963131).
+- [x] Successful Swift core tests and native iOS build on clean candidate source `2222f36`. See [CI run 47686871363](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47686871363) and [the validated 0.4.23 build 363 IPA](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47686871363/artifacts/16003352384).
 - [x] Physical testing confirmed an Ethernet-connected PS5 with an iPhone on Wi-Fi.
 - [ ] USB-C Ethernet on iPhone and iPad remains untested. Validate device-side Ethernet separately before claiming support.
 - [ ] On the exact candidate IPA, verify the “Locating PS5…” heading and the Upload Saves waiting label and spinner.
