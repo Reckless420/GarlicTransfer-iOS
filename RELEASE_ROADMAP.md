@@ -45,8 +45,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 361.
-- [x] Candidate 0.4.23 build 361 compiles with Xcode 26.3.
+- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 362.
+- [x] Candidate 0.4.23 build 362 compiles with Xcode 26.3.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -137,3 +137,5 @@ Exact-IPA follow-up remains open. Use disposable saves to verify a resign batch 
 The Upload Saves panel keeps “Waiting for PS5 to continue…” and its spinner after power confirmation. The main console heading reads “Locating PS5…” during discovery before a console is selected. Both messages are localized in English, Spanish, French, Brazilian Portuguese and Simplified Chinese. The changes are limited to display text.
 
 Physical testing reported successful operation with the PS5 connected by Ethernet and the iPhone connected by Wi-Fi. Device-side USB-C Ethernet on iPhone and iPad remains untested. Recheck the two UI states on the exact candidate IPA.
+
+[Native iOS CI run 47685483105](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47685483105) passed on `3d60bfb`. All 193 macOS and 190 Linux Swift core tests passed, plus the seven IPA distribution tests and localization parity. Xcode 26.3 built and CI validated [0.4.23 build 362](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47685483105/artifacts/16002963131) for `dev.garlictransfer.ios`. The IPA SHA-256 is `e8e5e7feed25301bb9c0d68a3fdffccd7f55451f1260d6e6e8b338b356ff8db6`. The release job was skipped.
