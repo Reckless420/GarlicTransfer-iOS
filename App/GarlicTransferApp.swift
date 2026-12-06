@@ -1631,8 +1631,13 @@ struct Item: Codable, Identifiable {
                     let staging=try makeSaveIOStaging()
                     defer{try? FileManager.default.removeItem(at:staging)}
                     let work=Task.detached(priority:.utility){
-                        let snapshot=try SaveImportSnapshot.copy(url,into:staging)
-                        return try SaveOwner.importToDisk(snapshot,operation:op,limit:inputLimit,staging:staging)
+                        let snapshot:URL
+                        do {snapshot=try SaveImportSnapshot.copy(url,into:staging)}
+                        catch is CancellationError {throw CancellationError()}
+                        catch {throw WorkerError.invalid("Could not copy selected file: "+error.localizedDescription)}
+                        do {return try SaveOwner.importToDisk(snapshot,operation:op,limit:inputLimit,staging:staging)}
+                        catch is CancellationError {throw CancellationError()}
+                        catch {throw WorkerError.invalid("Could not validate selected save: "+error.localizedDescription)}
                     }
                     let entries=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                     for entry in entries {
@@ -2868,7 +2873,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             },onCancel:{
                 filePickRequest=nil
                 model.reportImportEvent("File selection cancelled.")
-            })
+            }).id(request.id)
         }
         .sheet(item:$localPickRequest) {request in
             LocalSaveZIPPicker(operation:request.operation,onPick:{urls in
@@ -4443,6 +4448,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     VStack(alignment:.leading,spacing:4) {
                         Text(verbatim:"nobunaga_ita")
                         Text("PS5 Jailbreak & Compatibility Testing").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("Firmware 5.50").garlicFont(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 Section("Artwork & Attribution") {
