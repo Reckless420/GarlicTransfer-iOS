@@ -337,6 +337,108 @@ import GarlicCore
             manualDestination=true;confirmedOverride=false;destinationTitle=value
         })
     }
+    private struct UploadChoice<Entry:Identifiable> where Entry.ID == UUID {
+        let entry:Entry
+        let game:String
+        let session:String
+        let date:Date?
+        let name:String
+    }
+    private struct UploadDateGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
+        let id:String
+        let date:Date?
+        let entries:[Entry]
+    }
+    private struct UploadGameGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
+        let id:String
+        let dates:[UploadDateGroup<Entry>]
+        var title:String {id == "imported" ? "Imported saves" : GameTitles.name(id)}
+    }
+    private func fileDate(_ url:URL?)->Date? {
+        guard let url else{return nil}
+        return try? url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
+    }
+    private func downloadSession(_ file:DownloadedFile)->String {
+        file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
+    }
+    private func groups<Entry>(_ choices:[UploadChoice<Entry>])->[UploadGameGroup<Entry>] where Entry:Identifiable,Entry.ID == UUID {
+        Dictionary(grouping:choices,by:\.game).map { game,values in
+            let dates=Dictionary(grouping:values,by:\.session).map { session,rows in
+                let sorted=rows.sorted {
+                    let order=$0.name.localizedStandardCompare($1.name)
+                    return order == .orderedSame ? $0.entry.id.uuidString<$1.entry.id.uuidString : order == .orderedAscending
+                }
+                return UploadDateGroup(id:session,date:rows.compactMap(\.date).min(),entries:sorted.map(\.entry))
+            }.sorted {
+                let a=$0.date ?? .distantPast,b=$1.date ?? .distantPast
+                return a==b ? $0.id<$1.id : a>b
+            }
+            return UploadGameGroup(id:game,dates:dates)
+        }.sorted {
+            let order=$0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id<$1.id : order == .orderedAscending
+        }
+    }
+    private var processedGroups:[UploadGameGroup<Item>] {
+        let files=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let items=Dictionary(model.items.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        return groups(candidates.map { item in
+            let title=SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{files[$0]?.title}) ?? "imported"
+            var parent=item.sourceResultID,seen=Set<UUID>(),source:DownloadedFile?
+            while let id=parent,seen.insert(id).inserted {
+                if let file=files[id] {source=file;break}
+                parent=items[id]?.sourceResultID
+            }
+            let session=SaveGameGrouping.sessionKey(id:item.id,importSession:item.importSessionID,batch:item.batchID,originalSelection:source.map{downloadSession($0)})
+            // Keep accounts and operations separate even within one processing session.
+            let kind=item.operation == .encrypt ? "encrypt" : "resign"
+            return UploadChoice(entry:item,game:title,session:session+":"+item.account.lowercased()+":"+kind,date:item.importedAt ?? item.completedAt ?? fileDate(model.resultURL(item)),name:item.filename)
+        })
+    }
+    private var originalGroups:[UploadGameGroup<DownloadedFile>] {
+        groups(originals.map { file in
+            let url=model.downloadedURL(file)
+            let folderDate=(try? url.deletingLastPathComponent().resourceValues(forKeys:[.creationDateKey]))?.creationDate
+            return UploadChoice(entry:file,game:SaveGameGrouping.titleID(file.title) ?? "imported",session:downloadSession(file)+":"+file.owner.lowercased(),date:file.downloadedAt ?? folderDate ?? fileDate(url),name:file.name)
+        })
+    }
+    private func changeSelection(_ ids:Set<UUID>,select:Bool,original:Bool) {
+        guard !model.busy else{return}
+        if select {
+            if original {selected.formIntersection(originalIDs)}
+            else {selected.subtract(originalIDs)}
+            selected.formUnion(ids)
+        } else {selected.subtract(ids)}
+    }
+    private func gameHeader(_ id:String,title:String)->some View {
+        VStack(alignment:.leading,spacing:3) {
+            if id=="imported" {Text("Imported saves").garlicFont(.headline)}
+            else {
+                Text(title).garlicFont(.headline)
+                Text(id).garlicFont(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+    private func dateHeader(_ date:Date?,ids:Set<UUID>,original:Bool)->some View {
+        let count=ids.intersection(selected).count
+        let all=count==ids.count
+        return HStack {
+            VStack(alignment:.leading,spacing:3) {
+                if let date {Text(date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.subheadline,weight:.semibold)}
+                else {Text("Unknown date").garlicFont(.subheadline,weight:.semibold)}
+                Text("\(count) of \(ids.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button {
+                changeSelection(ids,select:!all,original:original)
+            } label:{
+                Label(all ? "Deselect all" : "Select all",systemImage:all ? "checkmark.square.fill" : (count>0 ? "minus.square.fill" : "square"))
+                    .garlicFont(.subheadline)
+            }.buttonStyle(.borderless).disabled(model.busy || ids.isEmpty)
+        }
+    }
+
     private func sendSelected() {
         guard readyDestination else{return}
         model.startUpload(selected,destinationTitle:destinationTitle,allowTitleOverride:confirmedOverride,confirmOriginalAccount:confirmedOriginalAccount)
@@ -353,33 +455,32 @@ import GarlicCore
                 }
                 Section("Ready results") {
                     if candidates.isEmpty {Text("Encrypt or resign a save first.")}
-                    let processed=Set(candidates.map(\.id))
-                    Button(selected==processed ? "Deselect all" : "Select all") {
-                        selected=selected==processed ? [] : processed
-                    }.disabled(model.busy || candidates.isEmpty)
-                    if !selected.isEmpty {
-                        Text("\(selected.count) of \(candidateIDs.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
-                    }
-                    ForEach(candidates) {item in
-                        VStack(alignment:.leading,spacing:5) {
-                            Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{if $0 {selected.subtract(originalIDs);selected.insert(item.id)} else {selected.remove(item.id)}})).disabled(model.busy)
-                            if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
-                            if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
+                    Text("\(selected.count) of \(candidateIDs.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
+                    ForEach(processedGroups) {game in
+                        gameHeader(game.id,title:game.title)
+                        ForEach(game.dates) {batch in
+                            dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:false)
+                            ForEach(batch.entries) {item in
+                                VStack(alignment:.leading,spacing:5) {
+                                    Toggle(item.filename,isOn:Binding(get:{selected.contains(item.id)},set:{changeSelection([item.id],select:$0,original:false)})).disabled(model.busy)
+                                    if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
+                                    if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
+                                }.padding(.leading,12)
+                            }
                         }
                     }
                 }
                 Section("Downloaded PS5 Originals") {
-                    ForEach(originals) {file in
-                        VStack(alignment:.leading,spacing:4) {
-                            Toggle(file.name,isOn:Binding(get:{selected.contains(file.id)},set:{value in
-                                if value {
-                                    selected.formIntersection(originalIDs)
-                                    selected.insert(file.id)
-                                } else {selected.remove(file.id)}
-                            })).disabled(model.busy)
-                            Text(file.gameName+" · "+file.title).garlicFont(.caption).foregroundStyle(.secondary)
-                            Text(privacyMode ? model.localized("Hidden in Privacy mode") : file.displayOwner).garlicFont(.caption).foregroundStyle(.secondary)
-                            if let date=file.downloadedAt {Text(date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.caption).foregroundStyle(.secondary)}
+                    ForEach(originalGroups) {game in
+                        gameHeader(game.id,title:game.title)
+                        ForEach(game.dates) {batch in
+                            dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:true)
+                            ForEach(batch.entries) {file in
+                                VStack(alignment:.leading,spacing:4) {
+                                    Toggle(file.name,isOn:Binding(get:{selected.contains(file.id)},set:{changeSelection([file.id],select:$0,original:true)})).disabled(model.busy)
+                                    Text(privacyMode ? model.localized("Hidden in Privacy mode") : file.displayOwner).garlicFont(.caption).foregroundStyle(.secondary)
+                                }.padding(.leading,12)
+                            }
                         }
                     }
                     if restoringOriginals {
