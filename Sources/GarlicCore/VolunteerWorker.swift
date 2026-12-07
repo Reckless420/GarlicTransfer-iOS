@@ -98,6 +98,10 @@ public extension VolunteerWorkerConfig {
               (30...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
         return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
     }
+    static func permitsFTPKey(_ entered:String?,personalKey:String?)->Bool {
+        guard let entered else{return true}
+        return entered != personalKey
+    }
     static func validWorkerKey(_ key:String)->Bool {
         (1...255).contains(key.utf8.count) && key != "changeme" &&
         key.utf8.allSatisfy{(33...126).contains($0)}

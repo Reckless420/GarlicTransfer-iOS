@@ -277,7 +277,7 @@ struct Item: Codable, QueueSubmissionEntry {
             recordLog("Volunteer worker warning",volunteerFTPStatus)
             return
         }
-        if let workerKey,workerKey==credentials?.worker_key {
+        guard VolunteerWorkerConfig.permitsFTPKey(workerKey,personalKey:credentials?.worker_key) else{
             volunteerFTPStatus="Generate a separate volunteer worker key on GarlicSaves."
             return
         }
@@ -1323,10 +1323,8 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     private func recordLog(_ category:String,_ message:String,hostedJobFingerprint:String?=nil,persist:Bool=true) {
         guard !message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
-        var safe=message.trimmingCharacters(in:.whitespacesAndNewlines)
-        safe=ReportLine.redact(PrivacyText.redactCredentials(safe,known:diagnosticCredentials))
-        // Preserve useful diagnostics but do not store recognized personal names or addresses.
-        safe=privateReport(safe,enabled:true)
+        // Filter recognized secrets and personal details before shortening the log line.
+        let safe=ReportLine.redact(privateReport(message.trimmingCharacters(in:.whitespacesAndNewlines),enabled:true))
         let line=ReportLine(date:Date(),category:category,message:safe,hostedJobFingerprint:hostedJobFingerprint)
         if category=="Volunteer worker" || category.hasPrefix("Volunteer worker ") {
             volunteerLogs.append(line)

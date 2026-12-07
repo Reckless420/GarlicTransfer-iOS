@@ -136,6 +136,19 @@ final class WorkerAPIContractTests:XCTestCase {
         return (WorkerClient(origin:URL(string:"https://"+host)!,configuration:configuration),host)
     }
 
+    func testReplacementErrorRedactsInstallationAndJobCredentials()async {
+        let (worker,host)=client {_ in (403,[:],Data(#"{"error":"Denied installation demo-install and job demo-job with demo-worker and demo-token"}"#.utf8))}
+        defer{ContractURLProtocol.set(host,nil)}
+        let replacement=Credentials(worker_key:"demo-worker",installation_id:"demo-install",username:"owner")
+        do {
+            try await worker.verifyAccess(to:Job(job_id:"demo-job",job_token:"demo-token"),key:replacement.worker_key,replacement:replacement)
+            XCTFail("Expected authorization error")
+        } catch {
+            guard case WorkerError.http(403,let reason)=error else{return XCTFail("Unexpected error type")}
+            XCTAssertEqual(reason,"Denied installation [hidden] and job [hidden] with [hidden] and [hidden]")
+        }
+    }
+
     func testReplacementCanPreserveMissingJobAfterLiveAccountVerification()async throws {
         let requests=RequestCounter()
         let (worker,host)=client {request in

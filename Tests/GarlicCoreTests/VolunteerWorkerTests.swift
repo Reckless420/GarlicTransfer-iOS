@@ -67,6 +67,12 @@ final class VolunteerWorkerTests:XCTestCase {
         XCTAssertEqual(parsed.httpWorkers,1)
         XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(parsed.mergedExisting(official)),parsed)
     }
+    func testFTPSetupRejectsCurrentPersonalWorkerKey() {
+        XCTAssertFalse(VolunteerWorkerConfig.permitsFTPKey("example-personal",personalKey:"example-personal"))
+        XCTAssertTrue(VolunteerWorkerConfig.permitsFTPKey("example-volunteer",personalKey:"example-personal"))
+        XCTAssertTrue(VolunteerWorkerConfig.permitsFTPKey("example-volunteer",personalKey:nil))
+        XCTAssertTrue(VolunteerWorkerConfig.permitsFTPKey(nil,personalKey:"example-personal"))
+    }
     func testFirstTimeVolunteerConfiguration()throws {
         let config=VolunteerWorkerConfig(pollInterval:120,httpWorkers:1)
         let fresh=try config.newConfiguration(workerKey:"example-volunteer-key")
