@@ -263,6 +263,7 @@ private struct VolunteerConfigDocument:FileDocument {
                         LabeledContent("FTP port") {
                             TextField("2121",value:$ftpPort,format:.number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                         }.disabled(blocked)
+                        Text("Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct.").garlicFont(.caption).foregroundStyle(.secondary)
                         Button("Read configuration"){requestFTP(apply:false)}
                             .disabled(!model.canConfigureVolunteerFTP || validFTPPort==nil)
                         Button("Apply to PS5"){requestFTP(apply:true)}

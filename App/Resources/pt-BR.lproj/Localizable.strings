@@ -1370,3 +1370,4 @@
 "Priority access" = "Acesso prioritário";
 "Service capacity and limits may vary." = "A capacidade e os limites do serviço podem variar.";
 "Check GarlicSaves for current pricing, renewal and refund terms." = "Confira no GarlicSaves os preços atuais e os termos de renovação e reembolso.";
+"Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct." = "Inicie um servidor FTP no PS5 antes de ler ou aplicar a configuração. Informe a porta exibida pelo servidor FTP. 2121 é apenas o padrão deste app. Se a porta não estiver respondendo, verifique se o servidor FTP está ativo e se a porta está correta.";
