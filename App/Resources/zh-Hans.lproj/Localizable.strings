@@ -1405,3 +1405,4 @@
 "Share activity log" = "分享活动日志";
 "Clear completed batch" = "清除已完成的批次";
 "Keeps original saves and completed results." = "保留原始存档和已完成的结果。";
+"Review before sharing. Redaction may miss personal details." = "分享前请检查。部分个人信息可能未被遮盖。";

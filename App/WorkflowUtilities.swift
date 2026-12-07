@@ -74,17 +74,22 @@ struct ReportLine: Codable, Identifiable {
     var body:some View {
         ScrollViewReader {proxy in
             ScrollView {
-                LazyVStack(alignment:.leading,spacing:8) {
+                LazyVStack(alignment:.leading,spacing:3) {
                     if entries.isEmpty {Text(model.localized(uploadsOnly ? "No cached upload logs." : "No log entries yet."))}
                     ForEach(entries) {line in
-                        Text(AppLocalization.displayCopy(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode))).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                        Text(AppLocalization.displayCopy(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode)))
+                            .font(.system(.caption2,design:.monospaced))
+                            .lineSpacing(0)
+                            .textSelection(.enabled)
+                            .frame(maxWidth:.infinity,alignment:.leading)
                     }
                     Color.clear.frame(height:1).id("end")
-                }.padding()
+                }.padding(.horizontal,12).padding(.vertical,6)
             }.onAppear{proxy.scrollTo("end",anchor:.bottom)}
             .onChange(of:entries.last?.id){_,_ in proxy.scrollTo("end",anchor:.bottom)}
         }
         .navigationTitle(model.localized(uploadsOnly ? "Upload History" : "Activity log"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
                 ShareLink(item:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode)) {Image(systemName:"square.and.arrow.up")}
@@ -92,8 +97,14 @@ struct ReportLine: Codable, Identifiable {
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }
         }
-        .safeAreaInset(edge:.bottom) {
-            Text("Review logs before sharing. Keys and common identifiers are redacted, error messages may contain other personal details.").garlicFont(.caption).padding().frame(maxWidth:.infinity).background(.regularMaterial)
+        .safeAreaInset(edge:.bottom,spacing:0) {
+            Text("Review before sharing. Redaction may miss personal details.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal,12)
+                .padding(.vertical,6)
+                .frame(maxWidth:.infinity,alignment:.leading)
+                .background(.regularMaterial)
         }
         .confirmationDialog("Clear diagnostic history?",isPresented:$confirmClear) {
             Button("Clear log",role:.destructive){if uploadsOnly {model.clearUploadHistory()} else {model.clearLogs()}}
