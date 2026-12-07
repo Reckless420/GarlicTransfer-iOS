@@ -1390,3 +1390,4 @@
 "Saved inputs from cleared jobs" = "已清除任务的保留存档";
 "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "授权撤销时已保留这些存档。重新加入队列前，请查看 GarlicSaves 控制面板。旧任务可能仍存在于服务器上。";
 "Queue saved input" = "将保留的存档加入队列";
+"Generate a separate volunteer worker key on GarlicSaves." = "请在 GarlicSaves 上单独生成志愿工作节点密钥。";

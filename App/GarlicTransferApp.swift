@@ -277,6 +277,10 @@ struct Item: Codable, QueueSubmissionEntry {
             recordLog("Volunteer worker warning",volunteerFTPStatus)
             return
         }
+        if let workerKey,workerKey==credentials?.worker_key {
+            volunteerFTPStatus="Generate a separate volunteer worker key on GarlicSaves."
+            return
+        }
         let existingSession=volunteerMayBeRunning
         volunteerFTPSettings=nil
         volunteerFTPStatus=settings==nil ? "Reading worker configuration…" : "Applying worker configuration…"
@@ -1312,13 +1316,15 @@ struct Item: Codable, QueueSubmissionEntry {
         resetCustomPalette()
         if value == .neon {setAppearanceMode(.dark)}
     }
+    var diagnosticCredentials:[String] {
+        items.flatMap{[$0.job?.job_token ?? "",$0.job?.job_id ?? ""]} +
+            [credentials?.worker_key ?? "",credentials?.installation_id ?? "",
+             authorization?.user_code ?? "",authorization?.device_code ?? ""]
+    }
     private func recordLog(_ category:String,_ message:String,hostedJobFingerprint:String?=nil,persist:Bool=true) {
         guard !message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         var safe=message.trimmingCharacters(in:.whitespacesAndNewlines)
-        var secrets=items.flatMap{[$0.account,$0.ownerID ?? "",$0.job?.job_token ?? ""]}
-        secrets.append(contentsOf:[credentials?.worker_key ?? "",authorization?.user_code ?? "",authorization?.device_code ?? ""])
-        safe=PrivacyText.redactCredentials(safe,known:secrets)
-        safe=ReportLine.redact(safe)
+        safe=ReportLine.redact(PrivacyText.redactCredentials(safe,known:diagnosticCredentials))
         // Preserve useful diagnostics but do not store recognized personal names or addresses.
         safe=privateReport(safe,enabled:true)
         let line=ReportLine(date:Date(),category:category,message:safe,hostedJobFingerprint:hostedJobFingerprint)

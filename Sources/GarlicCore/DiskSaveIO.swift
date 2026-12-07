@@ -1,5 +1,10 @@
 import Foundation
 import CZlib
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 #if canImport(CryptoKit)
 import CryptoKit
 #endif
@@ -14,17 +19,23 @@ public enum DiskSaveIO {
     }
     public static func writeNewFile(_ url:URL,body:(FileHandle)throws->Void)throws {
         let fm=FileManager.default
-        guard !fm.fileExists(atPath:url.path),fm.createFile(atPath:url.path,contents:nil,attributes:[.posixPermissions:0o600]) else {
-            throw WorkerError.invalid("Cannot create private staging file.")
+        let descriptor=url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else{return -1}
+            return open(path,O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,mode_t(0o600))
         }
+        guard descriptor>=0 else{throw WorkerError.invalid("Cannot create private staging file.")}
+        let out=FileHandle(fileDescriptor:descriptor,closeOnDealloc:true)
         do {
             #if os(iOS)
             try fm.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:url.path)
             #endif
-            let out=try FileHandle(forWritingTo:url)
-            do {try body(out);try out.close()}
-            catch {try? out.close();throw error}
-        } catch {try? fm.removeItem(at:url);throw error}
+            try body(out)
+            try out.close()
+        } catch {
+            try? out.close()
+            try? fm.removeItem(at:url)
+            throw error
+        }
     }
     public static func copy(_ source:URL,to out:FileHandle,expected:Int,onBlock:(Data)->Void={_ in})throws {
         let input=try FileHandle(forReadingFrom:source)

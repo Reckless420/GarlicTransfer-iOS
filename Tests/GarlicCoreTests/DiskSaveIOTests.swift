@@ -24,6 +24,34 @@ final class DiskSaveIOTests:XCTestCase {
         }
     }
     #endif
+    func testStagingDoesNotReplaceExistingFilesOrLinks()throws {
+        try withFolder {root in
+            let first=root.appendingPathComponent("original")
+            let link=root.appendingPathComponent("staging")
+            let notYetCreated=root.appendingPathComponent("missing")
+            let bytes=Data("original".utf8)
+            try bytes.write(to:first)
+            XCTAssertThrowsError(try DiskSaveIO.writeNewFile(first){_ in XCTFail("Existing file opened")})
+            try FileManager.default.createSymbolicLink(at:link,withDestinationURL:notYetCreated)
+            XCTAssertThrowsError(try DiskSaveIO.writeNewFile(link){_ in XCTFail("Symbolic link opened")})
+            XCTAssertEqual(try Data(contentsOf:first),bytes)
+            XCTAssertFalse(FileManager.default.fileExists(atPath:notYetCreated.path))
+        }
+    }
+
+    func testZIPRequiresFreshDirectoryWithoutExistingLinks()throws {
+        try withFolder {root in
+            let output=root.appendingPathComponent("output")
+            let outside=root.appendingPathComponent("other")
+            let zip=root.appendingPathComponent("save.zip")
+            try FileManager.default.createDirectory(at:output,withIntermediateDirectories:false)
+            try FileManager.default.createDirectory(at:outside,withIntermediateDirectories:false)
+            try SaveOwner.storedZIP([.init(name:"folder/data.bin",bytes:Data([1]))],limit:1024).write(to:zip)
+            try FileManager.default.createSymbolicLink(at:output.appendingPathComponent("folder"),withDestinationURL:outside)
+            XCTAssertThrowsError(try SaveOwner.extractArchive(at:zip,to:output))
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath:outside.path).isEmpty)
+        }
+    }
     func testStoredArchiveRoundTripAndLimit()throws {
         try withFolder {root in
             let input=root.appendingPathComponent("input")

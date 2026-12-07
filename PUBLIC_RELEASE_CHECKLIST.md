@@ -14,7 +14,7 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [ ] Review rights for the bundled game-cover URL index and opt-in runtime artwork requests before official upstream distribution. The build can exclude the index with ENABLE_GAME_COVER_INDEX=false.
 - [x] Use pinned GitHub Actions, minimal job permissions and opt-in alpha release publication.
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
-- [x] Run a dedicated secret scanner against the full reachable history. Gitleaks 8.28.0 reported zero findings in the 0.4.23 candidate checkout.
+- [x] Run a dedicated secret scanner against the full reachable history. See the December 7 [security audit](SECURITY_AUDIT.md) for the fresh redacted reachable-history scan.
 - [ ] Confirm remaining branding permissions with the upstream maintainer.
 - [ ] Review repository settings, private vulnerability reporting, branch protection and repository secrets. Do not expose the private development archive.
 
@@ -30,16 +30,15 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [x] Experimental helper host tests passed locally. The matching source cross-compiled with the pinned SDK in [native helper CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47683044852/job/146188259311).
 - [ ] Verify variable-size original CoW on hardware using a separate opt-in build and disposable backups. Include growth, shrink, capacity rejection and in-game loading.
 - [ ] Verify that transferred saves work in-game. Local JB Worker, ReRegion and LiveContainer remain experimental or require additional testing.
-- [ ] Verify anonymous public update checks, IPA checksum validation and signer handoffs.
+- [ ] Verify anonymous public update checks, IPA checksum validation and signer handoffs. Resolve the independent update signature and enforcement decision in [the security audit](SECURITY_AUDIT.md).
 - [ ] Publish the tested unsigned alpha IPA and SHA-256 checksum from the reviewed source commit.
 
-GitHub Actions builds unsigned IPAs without automatically publishing a release by default. Use the manual publish option after validation, or enable AUTO_PUBLISH_ALPHA only when automatic alpha publishing is intended.
+GitHub Actions builds candidate IPAs without publishing. Live promotion stays disabled until explicitly approved and requires a separate main-branch dispatch confirming the exact prepared IPA digest.
 
 Source publication and a verified binary release are separate milestones. The candidate has passed native CI. Physical hardware validation and release approval remain open.
 
 ## Non-blocking experimental follow-up
 
-- [ ] Volunteer Worker and FTP configuration hardware testing. Remain opt-in and experimental; no server registration or compatibility claims until verified.
 - [ ] Cross-installation accepted-job recovery would require upstream support. No recovery or remote cancellation is promised after revocation.
 
 ## Legal, privacy and accessibility release gate

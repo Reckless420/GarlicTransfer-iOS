@@ -549,6 +549,9 @@ extension SaveOwner {
     /// staging directory. No full-size uncompressed buffer is allocated.
     public static func extractArchive(at source:URL,to directory:URL,temporary:Bool=false)throws {
         let fm=FileManager.default
+        let destination=try directory.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+        guard destination.isDirectory==true,destination.isSymbolicLink != true,
+              try fm.contentsOfDirectory(atPath:directory.path).isEmpty else{throw invalid()}
         let size=try source.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard size>0,size<=WorkerClient.maxRemoteInput else{throw invalid()}
         let b=try Data(contentsOf:source,options:.alwaysMapped)

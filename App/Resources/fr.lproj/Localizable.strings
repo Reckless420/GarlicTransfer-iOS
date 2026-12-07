@@ -1390,3 +1390,4 @@
 "Saved inputs from cleared jobs" = "Fichiers conservés des tâches retirées";
 "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "Ces sauvegardes ont été conservées après révocation. Vérifiez le tableau de bord GarlicSaves avant de les remettre en file. Les anciennes tâches peuvent toujours exister sur le serveur.";
 "Queue saved input" = "Mettre le fichier conservé en file";
+"Generate a separate volunteer worker key on GarlicSaves." = "Générez une clé distincte pour le worker bénévole sur GarlicSaves.";

@@ -131,7 +131,7 @@ private struct TesterReportDocument:FileDocument {
             lines += ["### Optional logs (review before posting)",store.lines.joined(separator:"\n"),"Recent activity",model.reportText]
         }
         lines.append("\nNot tested means no verified result. Review all text for private information before sharing.")
-        return PrivacyText.redact(lines.joined(separator:"\n"))
+        return model.privateReport(lines.joined(separator:"\n"),enabled:true)
     }
     var body:some View {
         List {
