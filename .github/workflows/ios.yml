@@ -172,9 +172,15 @@ jobs:
         run: |
           set -euo pipefail
           for doc in PRIVACY TERMS SECURITY THIRD_PARTY_NOTICES; do
-            cmp "$doc.md" "App/Resources/$doc.md"
+            if ! cmp "$doc.md" "App/Resources/$doc.md"; then
+              echo "::error file=App/Resources/$doc.md::Bundled legal document must exactly match $doc.md"
+              exit 1
+            fi
           done
-          cmp LICENSE App/Resources/LICENSE.txt
+          if ! cmp LICENSE App/Resources/LICENSE.txt; then
+            echo "::error file=App/Resources/LICENSE.txt::Bundled license must exactly match LICENSE"
+            exit 1
+          fi
       - name: Audit localization resources
         run: python3 Scripts/AuditLocalization.py
       - name: Test IPA validation and source generation
