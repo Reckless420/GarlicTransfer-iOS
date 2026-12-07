@@ -246,7 +246,7 @@ import GarlicCore
                 }
             }
             }.listRowBackground(palette.card)
-        }.garlicListBackground(palette.background).navigationTitle(volunteerSetup ? "Configure JB PS5" : "Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}
+        }.garlicListBackground(palette.background).navigationTitle(model.localized(volunteerSetup ? "Configure JB PS5" : "Local JB Worker - Experimental")).onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}
         .confirmationDialog("Confirm direct PS5 connection",isPresented:$confirmDirect,titleVisibility:.visible){
             Button("Connect to my jailbroken PS5"){direct()}
             Button("Cancel",role:.cancel){}
@@ -343,6 +343,7 @@ import GarlicCore
         guard !inspectionBlocked else{return}
         guard let port=UInt16(exactly:loaderPort),port>0 else{message="Invalid payload port.";return}
         let deploy=autoDeploy
+        let contribution=volunteerSetup
         let experimental=experimentalHelper && LocalJBSession.experimentalAvailable
         let enteredFirmware=firmware ?? (manualFirmware.isEmpty ? savedFirmware : manualFirmware)
         let maximum=limit
@@ -409,11 +410,13 @@ import GarlicCore
                 let chosen=detected ?? firmware
                 if let chosen,model.canConfigureLocalWorker,JBFirmware.eligible(chosen,limit:limit),
                    !detailedChecks.contains(where:{$0.state=="Fail" && ["Reported firmware","Worker-reported firmware","Saved console identity"].contains($0.title)}),
-                   (firmware != nil || ip==savedIP && savedManual),worker || (deploy && listener){
+                   (firmware != nil || ip==savedIP && savedManual),worker || ((deploy || contribution) && listener){
                     savedIP=ip;savedHostID="";savedFirmware=chosen;savedManual=true
                     savedReportedFirmware=detected ?? ""
                 }
-                if worker {message="Compatible helper detected."}
+                if contribution && worker {message="Stop the personal local helper before contributing."}
+                else if contribution && listener {message="Payload listener reachable. Return to Contribute as a Worker to continue."}
+                else if worker {message="Compatible helper detected."}
                 else if listener {message=deploy ? "Payload listener reachable. Start local helper to verify compatibility." : "Payload listener reachable. Enable automatic deployment or start the compatible helper manually."}
                 else {message="No compatible worker or payload listener detected. Check the IP, local network access and PS5 listener."}
             }

@@ -1302,3 +1302,6 @@
 "Select your jailbroken PS5. Start the official worker from Contribute as a Worker after setup." = "选择您的越狱 PS5。设置完成后，从贡献工作节点页面启动官方节点。";
 "Use official payload port" = "使用官方载荷端口";
 "Firmware is detected when available. Enter it manually only if detection fails. The maximum is not the console firmware." = "可用时会自动检测固件。仅在检测失败时手动输入。最高版本不是主机实际固件。";
+
+"Stop the personal local helper before contributing." = "贡献前请停止个人本地助手。";
+"Payload listener reachable. Return to Contribute as a Worker to continue." = "载荷监听器可访问。返回贡献工作节点页面继续。";

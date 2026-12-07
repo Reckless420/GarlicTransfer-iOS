@@ -1302,3 +1302,6 @@
 "Select your jailbroken PS5. Start the official worker from Contribute as a Worker after setup." = "Selecciona tu PS5 con jailbreak. Inicia el worker oficial desde Contribuir como worker tras configurarlo.";
 "Use official payload port" = "Usar puerto oficial del payload";
 "Firmware is detected when available. Enter it manually only if detection fails. The maximum is not the console firmware." = "El firmware se detecta cuando es posible. Introdúcelo manualmente solo si falla la detección. El máximo no es el firmware de la consola.";
+
+"Stop the personal local helper before contributing." = "Detén el helper local personal antes de contribuir.";
+"Payload listener reachable. Return to Contribute as a Worker to continue." = "Cargador accesible. Vuelve a Contribuir como worker para continuar.";
