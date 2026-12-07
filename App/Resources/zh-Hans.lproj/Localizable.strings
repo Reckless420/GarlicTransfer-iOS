@@ -522,6 +522,7 @@
 "Support the project" = "支持本项目";
 "Original project" = "原始项目";
 "earthonion on Ko-fi" = "earthonion 的 Ko-fi";
+"Jxzvy on Ko-fi" = "Jxzvy 的 Ko-fi";
 "Rival960 on Ko-fi" = "Rival960 的 Ko-fi";
 "GarlicSaves priority queue" = "GarlicSaves 优先队列";
 "GarlicTransfer Enhanced" = "GarlicTransfer Enhanced";
@@ -969,12 +970,10 @@
 "Includes {0} additional linked result(s) or jobs." = "包含 {0} 个额外关联结果或任务。";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "已提交的 GarlicSaves 任务不会在服务器上取消。";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "对应的 GarlicTransfer 文件副本也会删除。PS5 存档和单独导出的文件将保留。此操作无法撤销。";
-"Batch encryption (Experimental)" = "批量加密（实验性）";
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "导入包含已解密存档的文件夹。每个存档使用独立的服务器任务加密，并在队列中分组。";
 "Import save folder" = "导入存档文件夹";
 "Encrypt batch" = "加密批次";
-"%lld saves · separate jobs" = "%lld 个存档 · 独立任务";
-"Experimental batch encryption is disabled." = "实验性批量加密已关闭。";
+"Decrypt batch" = "解密批次";
 "Discovered PS5s" = "已发现的 PS5";
 "Switch PS5" = "切换 PS5";
 "Re-Pair PS5" = "重新配对 PS5";
@@ -1033,7 +1032,6 @@
 "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection." = "3. 保持自动部署开启，然后选择启动本地助手。仅当 worker 端口拒绝连接时，应用才会发送内置助手。";
 "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol." = "4. 重新运行 JB 诊断。9023 端口的兼容响应可验证 worker 协议。";
 "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started." = "启动完成后重新运行诊断。成功连接加载器并不代表助手已启动。";
-"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "尝试通过一个服务器加密任务处理最多八个属于同一游戏和目标账户的兼容 PS5 存档。Worker API 支持仍处于实验阶段。不完整的结果会被拒绝，原始文件和已接受的任务会保留。";
 "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually." = "自动发现分别检查 Sony 和兼容 worker。仅发现 worker 时需要确认固件版本。如果只有 ELF 监听器在运行，请手动输入 IP。";
 "Border thickness" = "边框粗细";
 "Bundled local helper — upstream source" = "内置本地助手 — 上游源代码";
@@ -1139,9 +1137,44 @@
 "Original save account does not match the destination console user." = "原始存档账户与目标 PS5 用户不匹配。";
 "Confirm original PS5 account and console" = "确认原始 PS5 账户和主机";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "原始存档将原样恢复。若要使用其他账户或地区，请先重新签名或转换。";
+"Folder import (Experimental)" = "文件夹导入（实验性）";
+"Confirm transfer to PS5" = "确认传输至 PS5";
+"%lld of %lld completed" = "已完成 %1$lld / %2$lld";
+"The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "服务器确认批量加密失败。请逐个重试以将这些存档重新加入队列。";
+"Locating PS5…" = "正在查找 PS5…";
+"Waiting for PS5 to continue…" = "正在等待 PS5 继续…";
 "Experimental original CoW reuse" = "实验性原始 CoW 重用";
 "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "仅用于本地加密测试。需要关联的原始存档和对应的工作区。现有游戏文件可在可用容量内增大或缩小。不支持添加或删除文件或修改系统文件。请保留备份。";
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "当前本地辅助程序不支持可变大小的 CoW 重用。请停止旧辅助程序并启动新的实验性辅助程序。";
+"Requesting publishing preview…" = "正在请求发布预览…";
+"Preview requested. Open GitHub Actions for the proposed release and README changes." = "已请求预览。打开 GitHub Actions 查看拟发布版本和 README 变更。";
+"Release notes" = "发行说明";
+"Automatically update README changelog" = "自动更新 README 更新日志";
+"Enter a valid version and build number; notes must be under 4000 bytes." = "请输入有效的版本和构建号；说明必须少于 4000 字节。";
+"Preview public update" = "预览公开更新";
+"Publishing is locked during candidate preview testing." = "候选版本预览测试期间已锁定发布。";
+"Simulate multiple builds" = "模拟多个构建";
+"Preparing public IPA…" = "正在准备公开 IPA…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "已请求准备。CI 通过后下载并测试 IPA。不会发布任何内容。";
+"Prepare public IPA" = "准备公开 IPA";
+"Prepare a public IPA?" = "准备公开 IPA？";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "构建选定的版本和构建号并演练发布。不会修改发行版、标签或 README。";
+"Choose preview or prepare. Live publishing is locked." = "请选择预览或准备。正式发布已锁定。";
+"Release candidate builds" = "候选版本构建";
+"Generate changelog" = "生成更新日志";
+"Replace current release notes?" = "替换当前发行说明？";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "预览或准备前可编辑生成的说明。留空将在工作流中自动生成。";
+"Could not generate changelog. Enter notes manually or try again." = "无法生成更新日志。请手动输入或重试。";
+"Release history is too large. Enter notes manually." = "发行历史过大。请手动输入说明。";
+"Existing release requires manual review." = "现有发行版需要手动审核。";
+"Enter a valid version and GitHub token." = "请输入有效版本和 GitHub 令牌。";
+"Could not identify the candidate source commit." = "无法识别候选源提交。";
+"Incomplete or divergent commit comparison. Enter notes manually." = "提交比较不完整或已分叉。请手动输入说明。";
+
+"Batch encryption (Experimental)" = "批量加密（实验性）";
+"%lld saves · separate jobs" = "%lld 个存档 · 独立任务";
+"Experimental batch encryption is disabled." = "实验性批量加密已关闭。";
+"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "尝试通过一个服务器加密任务处理最多八个属于同一游戏和目标账户的兼容 PS5 存档。Worker API 支持仍处于实验阶段。不完整的结果会被拒绝，原始文件和已接受的任务会保留。";
 "Contribute as a Worker" = "贡献为工作节点";
 "Volunteer your own jailbroken PS5 to process GarlicSaves community jobs. This is separate from personal local processing." = "使用自己的越狱 PS5 处理 GarlicSaves 社区任务。这与个人本地处理相互独立。";
 "Official payload" = "官方载荷";
@@ -1183,7 +1216,6 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "选择本地处理或 Oracle 前，请确认志愿节点已停止。";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "使用个人本地辅助程序前，请确认志愿节点已停止。";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "向该 PS5 传输存档或从中下载存档前，请停止志愿节点。";
-
 "Volunteer Worker Logs" = "志愿工作节点日志";
 "Volunteer worker" = "志愿工作节点";
 "Volunteer worker success" = "志愿工作节点成功";
@@ -1201,7 +1233,6 @@
 "Copy Logs" = "复制日志";
 "Export Logs" = "导出日志";
 "Clear Logs" = "清除日志";
-
 "Worker configuration" = "工作节点配置";
 "Configure JB PS5" = "配置越狱 PS5";
 "Volunteer worker configuration" = "志愿工作节点配置";
@@ -1223,7 +1254,6 @@
 "Export worker configuration?" = "导出工作节点配置？";
 "I understand — export" = "我已了解。导出设置";
 "This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "仅导出设置，不会应用设置或启动工作节点。请保留现有工作节点密钥。";
-
 "Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet." = "使用可信的私有网络。确认 PS5 使用 GarlicSaves 服务器、紧急停止端口 8088 和兼容固件。加载器使用端口 9021。请勿将这些端口暴露到互联网。";
 "The worker uses HTTP by default. Emergency stop has no authentication and can interrupt active jobs. Stop the worker on your PS5 after jobs finish when possible. Closing this app does not stop the worker." = "工作节点默认使用 HTTP。紧急停止未经身份验证，可能中断正在运行的任务。尽量在任务完成后从 PS5 停止节点。关闭应用不会停止节点。";
 "I agree to start the worker" = "我同意启动工作节点";
@@ -1253,7 +1283,6 @@
 "Applying worker configuration…" = "正在应用配置…";
 "Worker configuration loaded." = "已加载配置。";
 "Worker configuration verified on PS5." = "已在 PS5 上验证配置。";
-
 "Generate volunteer worker key" = "生成志愿工作节点密钥";
 "Volunteer worker key" = "志愿工作节点密钥";
 "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "在 GarlicSaves 生成单独的工作节点密钥并粘贴到这里进行首次设置。不要使用个人 API 密钥。";

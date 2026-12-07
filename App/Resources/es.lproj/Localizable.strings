@@ -522,6 +522,7 @@
 "Support the project" = "Apoyar el proyecto";
 "Original project" = "Proyecto original";
 "earthonion on Ko-fi" = "earthonion en Ko-fi";
+"Jxzvy on Ko-fi" = "Jxzvy en Ko-fi";
 "Rival960 on Ko-fi" = "Rival960 en Ko-fi";
 "GarlicSaves priority queue" = "Cola prioritaria de GarlicSaves";
 "GarlicTransfer Enhanced" = "GarlicTransfer Enhanced";
@@ -969,12 +970,10 @@
 "Includes {0} additional linked result(s) or jobs." = "Incluye {0} resultados o trabajos vinculados adicionales.";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "Los trabajos enviados a GarlicSaves no se cancelan en el servidor.";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "También se eliminan las copias correspondientes en Archivos de GarlicTransfer. Se conservan las partidas de PS5 y las exportaciones separadas. No se puede deshacer.";
-"Batch encryption (Experimental)" = "Cifrado por lotes (experimental)";
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Importa una carpeta con partidas descifradas. Cada partida se cifra en un trabajo del servidor independiente, agrupado en la cola.";
 "Import save folder" = "Importar carpeta de partidas";
 "Encrypt batch" = "Lote de cifrado";
-"%lld saves · separate jobs" = "%lld partidas · trabajos separados";
-"Experimental batch encryption is disabled." = "El cifrado por lotes experimental está desactivado.";
+"Decrypt batch" = "Lote de descifrado";
 "Discovered PS5s" = "PS5 detectadas";
 "Switch PS5" = "Cambiar de PS5";
 "Re-Pair PS5" = "Volver a emparejar PS5";
@@ -1033,7 +1032,6 @@
 "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection." = "3. Mantén activado el despliegue automático y elige Iniciar asistente local. La app solo envía el asistente incluido si el puerto del worker rechaza la conexión.";
 "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol." = "4. Repite el diagnóstico JB. Una respuesta compatible en 9023 verifica el protocolo del worker.";
 "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started." = "Cuando termine el inicio, repite el diagnóstico. Conectarse al cargador no demuestra que el asistente se haya iniciado.";
-"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Intenta una tarea de cifrado en el servidor para hasta ocho partidas PS5 compatibles del mismo juego y cuenta de destino. La API del worker es experimental. Se rechazan los resultados incompletos y se conservan los originales y las tareas aceptadas.";
 "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually." = "La detección automática comprueba Sony y el worker compatible por separado. Un resultado solo del worker requiere confirmar el firmware. Si solo funciona el receptor ELF, introduce la IP manualmente.";
 "Border thickness" = "Grosor del borde";
 "Bundled local helper — upstream source" = "Asistente local incluido — código fuente original";
@@ -1139,9 +1137,44 @@
 "Original save account does not match the destination console user." = "La cuenta original no coincide con el usuario de destino de PS5.";
 "Confirm original PS5 account and console" = "Confirmar cuenta y consola PS5 originales";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "Las partidas originales se restauran sin cambios. Para otra cuenta o región, vuelve a firmarlas o conviértelas primero.";
+"Folder import (Experimental)" = "Importar carpetas (experimental)";
+"Confirm transfer to PS5" = "Confirmar transferencia a PS5";
+"%lld of %lld completed" = "%1$lld de %2$lld completadas";
+"The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "El servidor confirmó que el cifrado por lotes falló. Reintenta por separado para volver a poner estas partidas en cola.";
+"Locating PS5…" = "Buscando PS5…";
+"Waiting for PS5 to continue…" = "Esperando a que la PS5 continúe…";
 "Experimental original CoW reuse" = "Reutilización experimental de CoW original";
 "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "Solo para pruebas de cifrado local. Requiere el original vinculado y el espacio de trabajo correspondiente. Los archivos de juego existentes pueden aumentar o reducir su tamaño según el espacio disponible. No se admite añadir ni eliminar archivos ni modificar archivos del sistema. Conserva copias de seguridad.";
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "El asistente local no admite la reutilización de CoW con cambios de tamaño. Detén el asistente antiguo e inicia el nuevo asistente experimental.";
+"Requesting publishing preview…" = "Solicitando vista previa de publicación…";
+"Preview requested. Open GitHub Actions for the proposed release and README changes." = "Vista previa solicitada. Abre GitHub Actions para ver la versión y los cambios del README.";
+"Release notes" = "Notas de la versión";
+"Automatically update README changelog" = "Actualizar automáticamente el historial del README";
+"Enter a valid version and build number; notes must be under 4000 bytes." = "Introduce una versión y un número de compilación válidos; las notas deben tener menos de 4000 bytes.";
+"Preview public update" = "Previsualizar actualización pública";
+"Publishing is locked during candidate preview testing." = "La publicación está bloqueada durante las pruebas de vista previa.";
+"Simulate multiple builds" = "Simular varias compilaciones";
+"Preparing public IPA…" = "Preparando IPA pública…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "Preparación solicitada. Descarga y prueba la IPA cuando CI termine correctamente. No se publicará nada.";
+"Prepare public IPA" = "Preparar IPA pública";
+"Prepare a public IPA?" = "¿Preparar una IPA pública?";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Compila la versión y el número de compilación seleccionados y simula la publicación. No se modificarán versiones, etiquetas ni README.";
+"Choose preview or prepare. Live publishing is locked." = "Elige vista previa o preparación. La publicación está bloqueada.";
+"Release candidate builds" = "Compilaciones candidatas";
+"Generate changelog" = "Generar registro de cambios";
+"Replace current release notes?" = "¿Reemplazar las notas actuales?";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "Edita las notas generadas antes de previsualizar o preparar. Si las dejas vacías, se generarán durante el flujo.";
+"Could not generate changelog. Enter notes manually or try again." = "No se pudo generar el registro. Introduce notas manualmente o inténtalo de nuevo.";
+"Release history is too large. Enter notes manually." = "El historial es demasiado grande. Introduce notas manualmente.";
+"Existing release requires manual review." = "La versión existente requiere revisión manual.";
+"Enter a valid version and GitHub token." = "Introduce una versión y un token de GitHub válidos.";
+"Could not identify the candidate source commit." = "No se pudo identificar el commit candidato.";
+"Incomplete or divergent commit comparison. Enter notes manually." = "Comparación incompleta o divergente. Introduce notas manualmente.";
+
+"Batch encryption (Experimental)" = "Cifrado por lotes (experimental)";
+"%lld saves · separate jobs" = "%lld partidas · trabajos separados";
+"Experimental batch encryption is disabled." = "El cifrado por lotes experimental está desactivado.";
+"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Intenta una tarea de cifrado en el servidor para hasta ocho partidas PS5 compatibles del mismo juego y cuenta de destino. La API del worker es experimental. Se rechazan los resultados incompletos y se conservan los originales y las tareas aceptadas.";
 "Contribute as a Worker" = "Contribuir como worker";
 "Volunteer your own jailbroken PS5 to process GarlicSaves community jobs. This is separate from personal local processing." = "Usa tu propia PS5 con jailbreak para procesar trabajos de la comunidad GarlicSaves. Es independiente del procesamiento local personal.";
 "Official payload" = "Payload oficial";
@@ -1183,7 +1216,6 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "Confirma la detención del worker voluntario antes de seleccionar procesamiento local u Oracle.";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "Confirma la detención del worker voluntario antes de usar el asistente local personal.";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "Detén el worker voluntario antes de transferir partidas desde o hacia esa PS5.";
-
 "Volunteer Worker Logs" = "Registros del worker voluntario";
 "Volunteer worker" = "Worker voluntario";
 "Volunteer worker success" = "Worker voluntario (éxito)";
@@ -1201,7 +1233,6 @@
 "Copy Logs" = "Copiar registros";
 "Export Logs" = "Exportar registros";
 "Clear Logs" = "Borrar registros";
-
 "Worker configuration" = "Configuración del worker";
 "Configure JB PS5" = "Configurar PS5 con jailbreak";
 "Volunteer worker configuration" = "Configuración del worker voluntario";
@@ -1223,7 +1254,6 @@
 "Export worker configuration?" = "¿Exportar configuración?";
 "I understand — export" = "Entiendo. Exportar ajustes";
 "This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "Solo exporta ajustes. No los aplica ni inicia el worker. Conserva la clave existente.";
-
 "Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet." = "Usa una red privada de confianza. Comprueba que tu PS5 usa el servidor GarlicSaves, el puerto 8088 para la parada de emergencia y un firmware compatible. El cargador usa el puerto 9021. No expongas estos puertos a Internet.";
 "The worker uses HTTP by default. Emergency stop has no authentication and can interrupt active jobs. Stop the worker on your PS5 after jobs finish when possible. Closing this app does not stop the worker." = "El worker usa HTTP de forma predeterminada. La parada de emergencia no tiene autenticación y puede interrumpir trabajos activos. Si es posible, detén el worker en la PS5 cuando termine los trabajos. Cerrar la app no detiene el worker.";
 "I agree to start the worker" = "Acepto iniciar el worker";
@@ -1253,7 +1283,6 @@
 "Applying worker configuration…" = "Aplicando configuración…";
 "Worker configuration loaded." = "Configuración cargada.";
 "Worker configuration verified on PS5." = "Configuración verificada en PS5.";
-
 "Generate volunteer worker key" = "Generar clave del worker voluntario";
 "Volunteer worker key" = "Clave del worker voluntario";
 "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "Genera una clave del worker en GarlicSaves y pégala aquí para la primera configuración. No uses tu clave API personal.";

@@ -145,8 +145,7 @@ final class LocalJBSession:@unchecked Sendable {
     private var ownedInstance:String?
     init(configuration:LocalJBConfiguration){self.configuration=configuration}
     private func background<T:Sendable>(_ work:@escaping @Sendable ()throws->T)async throws->T {
-        let task=Task.detached(priority:.userInitiated){try work()}
-        return try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
+        try await BlockingIO.run(work)
     }
     private func verifyConsole()throws {
         // Direct mode uses a user-confirmed IP and firmware, not Sony discovery.
@@ -157,7 +156,7 @@ final class LocalJBSession:@unchecked Sendable {
               JBFirmware.eligible(console.info.firmware,limit:configuration.limit) else{throw WorkerError.invalid("The selected JB PS5 is offline, changed identity, or exceeds the firmware limit.")}
     }
     private func connect(_ port:UInt16,deadline:Date)throws->Int32 {
-        try Task.checkCancellation()
+        try BlockingIO.checkCancellation()
         let (local,mask)=try LANDiscovery.wifi()
         guard let peer=IPv4DiscoveryScope.parse(configuration.ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else{throw WorkerError.invalid("Connect to the same private Wi-Fi network as the JB PS5.")}
         let fd=try NativePairing.socket(false)
@@ -172,7 +171,7 @@ final class LocalJBSession:@unchecked Sendable {
                 if error==ECONNREFUSED{throw LocalConnectError.refused(port)}
                 guard error==EINPROGRESS else{throw LocalConnectError.transport(port,error)}
                 while true {
-                    try Task.checkCancellation()
+                    try BlockingIO.checkCancellation()
                     guard Date()<deadline else{throw LocalConnectError.transient(port,ETIMEDOUT)}
                     var p=pollfd(fd:fd,events:Int16(POLLOUT),revents:0)
                     let n=Darwin.poll(&p,1,100)
@@ -342,7 +341,7 @@ final class LocalJBSession:@unchecked Sendable {
             do{return try open()}
             catch LocalConnectError.transient(_,_) {
                 // Retry only a fresh connection, before sending any payload.
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 Thread.sleep(forTimeInterval:0.5)
                 return try open()
             }
@@ -351,7 +350,7 @@ final class LocalJBSession:@unchecked Sendable {
             try deploy()
             let until=min(deadline,Date().addingTimeInterval(45))
             while Date()<until {
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 do {
                     let pair=try open();ownedInstance=instance(pair.1);return pair
                 }catch LocalConnectError.refused(_) {Thread.sleep(forTimeInterval:0.5)}
@@ -361,7 +360,7 @@ final class LocalJBSession:@unchecked Sendable {
     }
     private func synchronized<T>(_ work:()throws->T)throws->T {
         lock.lock();defer{lock.unlock()}
-        try Task.checkCancellation()
+        try BlockingIO.checkCancellation()
         return try work()
     }
     func prepare()async throws {
@@ -389,14 +388,21 @@ final class LocalJBSession:@unchecked Sendable {
             catch {throw WorkerError.invalid("Local transfer key derivation failed at "+stage+": "+error.localizedDescription)}
         }}
     }
-    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,reuseOriginal:URL?=nil,report:@escaping @Sendable (String)->Void = {_ in})async throws->Data {
+    func process(operation:GarlicCore.Operation,account:String,file:URL,targetTitle:String?,destination:URL,reuseOriginal:URL?=nil,report:@escaping @Sendable (String)->Void = {_ in})async throws->Int {
         try await background{[self] in try synchronized{
             var originalInput:LocalWorkerArchive.OriginalReuseInput?
             if let reuseOriginal {
                 guard configuration.experimental,operation == .encrypt,targetTitle==nil else{throw WorkerError.invalid("Original CoW reuse requires the experimental local helper and ordinary encryption.")}
                 originalInput=try LocalWorkerArchive.originalReuseInput(file:file,original:reuseOriginal)
             }
-            let input=try originalInput?.archive ?? LocalWorkerArchive.input(file:file,operation:operation)
+            let input=destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString+".zip")
+            defer{try? FileManager.default.removeItem(at:input)}
+            if let originalInput {
+                try DiskSaveIO.writeNewFile(input){try $0.write(contentsOf:originalInput.archive)}
+            } else {
+                try LocalWorkerArchive.writeInput(file:file,operation:operation,to:input)
+            }
+            let inputSize=try input.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
             var params=try LocalWorkerArchive.parameters(operation:operation,account:account,targetTitle:targetTitle)
             if originalInput != nil {params["reuse_original_cow"]=true}
             try verifyConsole()
@@ -412,9 +418,9 @@ final class LocalJBSession:@unchecked Sendable {
             if targetTitle != nil,!(hello["capabilities"] as? [String] ?? []).contains("target_title_id"){throw WorkerError.invalid("The local helper does not support target title IDs.")}
             let id=UUID().uuidString.lowercased()
             try send(fd,["type":"job","id":id,"operation":operation.rawValue,"platform":"ps5","params":params],deadline:deadline)
-            var sent=false,result:Data?
+            var sent=false,result:Int?
             while true {
-                try Task.checkCancellation()
+                try BlockingIO.checkCancellation()
                 let value=try message(fd,deadline:deadline)
                 guard value["job_id"] as? String==id else{throw WorkerError.invalid("Local worker job ID mismatch.")}
                 switch value["type"] as? String {
@@ -426,17 +432,29 @@ final class LocalJBSession:@unchecked Sendable {
                 case "file_request":
                     guard !sent,result==nil else{throw WorkerError.invalid("Duplicate local input request.")}
                     sent=true
-                    try send(fd,["type":"file_data","job_id":id,"size":input.count],deadline:deadline)
-                    for offset in stride(from:0,to:input.count,by:65536){
-                        try NativePairing.send(fd,data:input.subdata(in:offset..<min(offset+65536,input.count)),deadline:deadline)
+                    try send(fd,["type":"file_data","job_id":id,"size":inputSize],deadline:deadline)
+                    let reader=try FileHandle(forReadingFrom:input)
+                    defer{try? reader.close()}
+                    var remaining=inputSize
+                    while remaining>0 {
+                        let n=min(65536,remaining)
+                        guard let chunk=try reader.read(upToCount:n),chunk.count==n else{throw WorkerError.invalid("Staged worker input changed.")}
+                        try NativePairing.send(fd,data:chunk,deadline:deadline)
+                        remaining-=n
                     }
                 case "result_start":
                     guard sent,result==nil,let count=value["size"] as? Int,(5...128*1024*1024).contains(count) else{throw WorkerError.invalid("Invalid or oversized local result.")}
-                    var data=Data();data.reserveCapacity(count)
-                    while data.count<count {data.append(try NativePairing.read(fd,count:min(65536,count-data.count),deadline:deadline))}
-                    guard data.starts(with:[80,75,3,4]) else{throw WorkerError.invalid("Local result is not a ZIP.")}
-                    try originalInput?.validateResult(data)
-                    result=data
+                    try DiskSaveIO.writeNewFile(destination){out in
+                        var remaining=count
+                        while remaining>0 {
+                            let chunk=try NativePairing.read(fd,count:min(65536,remaining),deadline:deadline)
+                            if remaining==count,!chunk.starts(with:[80,75,3,4]) {throw WorkerError.invalid("Local result is not a ZIP.")}
+                            try out.write(contentsOf:chunk)
+                            remaining-=chunk.count
+                        }
+                    }
+                    if let originalInput {try originalInput.validateResult(Data(contentsOf:destination,options:.alwaysMapped))}
+                    result=count
                     try send(fd,["type":"result_ok","job_id":id],deadline:deadline)
                 case "status":
                     switch value["status"] as? String {
@@ -451,7 +469,7 @@ final class LocalJBSession:@unchecked Sendable {
         }}
     }
     func stop(explicit:Bool)async throws {
-        try await Task.detached(priority:.utility){[self] in
+        try await background{[self] in
             try synchronized {
                 if !explicit && ownedInstance==nil{return}
                 try verifyConsole()
@@ -471,7 +489,7 @@ final class LocalJBSession:@unchecked Sendable {
                 guard ack["type"] as? String=="shutdown_accepted",ack["instance_id"] as? String==id else{throw WorkerError.invalid("Helper did not confirm shutdown.")}
                 ownedInstance=nil
             }
-        }.value
+        }
     }
 }
 

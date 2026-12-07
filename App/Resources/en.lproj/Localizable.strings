@@ -522,6 +522,7 @@
 "Support the project" = "Support the project";
 "Original project" = "Original project";
 "earthonion on Ko-fi" = "earthonion on Ko-fi";
+"Jxzvy on Ko-fi" = "Jxzvy on Ko-fi";
 "Rival960 on Ko-fi" = "Rival960 on Ko-fi";
 "GarlicSaves priority queue" = "GarlicSaves priority queue";
 "GarlicTransfer Enhanced" = "GarlicTransfer Enhanced";
@@ -969,12 +970,10 @@
 "Includes {0} additional linked result(s) or jobs." = "Includes {0} additional linked result(s) or jobs.";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "Submitted GarlicSaves jobs are not cancelled on the server.";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone.";
-"Batch encryption (Experimental)" = "Batch encryption (Experimental)";
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue.";
 "Import save folder" = "Import save folder";
 "Encrypt batch" = "Encrypt batch";
-"%lld saves · separate jobs" = "%lld saves · separate jobs";
-"Experimental batch encryption is disabled." = "Experimental batch encryption is disabled.";
+"Decrypt batch" = "Decrypt batch";
 "Discovered PS5s" = "Discovered PS5s";
 "Switch PS5" = "Switch PS5";
 "Re-Pair PS5" = "Re-Pair PS5";
@@ -1033,7 +1032,6 @@
 "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection." = "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection.";
 "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol." = "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol.";
 "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started." = "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started.";
-"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained.";
 "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually." = "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.";
 "Border thickness" = "Border thickness";
 "Bundled local helper — upstream source" = "Bundled local helper — upstream source";
@@ -1139,9 +1137,44 @@
 "Original save account does not match the destination console user." = "Original save account does not match the destination console user.";
 "Confirm original PS5 account and console" = "Confirm original PS5 account and console";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "Original saves are restored unchanged. For a different account or region, resign or convert first.";
+"Folder import (Experimental)" = "Folder import (Experimental)";
+"Confirm transfer to PS5" = "Confirm transfer to PS5";
+"%lld of %lld completed" = "%lld of %lld completed";
+"The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "The server confirmed that the encryption batch failed. Retry individually to requeue these saves.";
+"Locating PS5…" = "Locating PS5…";
+"Waiting for PS5 to continue…" = "Waiting for PS5 to continue…";
 "Experimental original CoW reuse" = "Experimental original CoW reuse";
 "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups.";
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper.";
+"Requesting publishing preview…" = "Requesting publishing preview…";
+"Preview requested. Open GitHub Actions for the proposed release and README changes." = "Preview requested. Open GitHub Actions for the proposed release and README changes.";
+"Release notes" = "Release notes";
+"Automatically update README changelog" = "Automatically update README changelog";
+"Enter a valid version and build number; notes must be under 4000 bytes." = "Enter a valid version and build number; notes must be under 4000 bytes.";
+"Preview public update" = "Preview public update";
+"Publishing is locked during candidate preview testing." = "Publishing is locked during candidate preview testing.";
+"Simulate multiple builds" = "Simulate multiple builds";
+"Preparing public IPA…" = "Preparing public IPA…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "Preparation requested. Download and test the IPA after CI passes. Nothing will be published.";
+"Prepare public IPA" = "Prepare public IPA";
+"Prepare a public IPA?" = "Prepare a public IPA?";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.";
+"Choose preview or prepare. Live publishing is locked." = "Choose preview or prepare. Live publishing is locked.";
+"Release candidate builds" = "Release candidate builds";
+"Generate changelog" = "Generate changelog";
+"Replace current release notes?" = "Replace current release notes?";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow.";
+"Could not generate changelog. Enter notes manually or try again." = "Could not generate changelog. Enter notes manually or try again.";
+"Release history is too large. Enter notes manually." = "Release history is too large. Enter notes manually.";
+"Existing release requires manual review." = "Existing release requires manual review.";
+"Enter a valid version and GitHub token." = "Enter a valid version and GitHub token.";
+"Could not identify the candidate source commit." = "Could not identify the candidate source commit.";
+"Incomplete or divergent commit comparison. Enter notes manually." = "Incomplete or divergent commit comparison. Enter notes manually.";
+
+"Batch encryption (Experimental)" = "Batch encryption (Experimental)";
+"%lld saves · separate jobs" = "%lld saves · separate jobs";
+"Experimental batch encryption is disabled." = "Experimental batch encryption is disabled.";
+"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained.";
 "Contribute as a Worker" = "Contribute as a Worker";
 "Volunteer your own jailbroken PS5 to process GarlicSaves community jobs. This is separate from personal local processing." = "Volunteer your own jailbroken PS5 to process GarlicSaves community jobs. This is separate from personal local processing.";
 "Official payload" = "Official payload";
@@ -1183,7 +1216,6 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "Confirm the volunteer worker has stopped before selecting local processing or Oracle.";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "Confirm the volunteer worker has stopped before using the personal local helper.";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "Stop the volunteer worker before transferring saves to or from that PS5.";
-
 "Volunteer Worker Logs" = "Volunteer Worker Logs";
 "Volunteer worker" = "Volunteer worker";
 "Volunteer worker success" = "Volunteer worker success";
@@ -1201,7 +1233,6 @@
 "Copy Logs" = "Copy Logs";
 "Export Logs" = "Export Logs";
 "Clear Logs" = "Clear Logs";
-
 "Worker configuration" = "Worker configuration";
 "Configure JB PS5" = "Configure JB PS5";
 "Volunteer worker configuration" = "Volunteer worker configuration";
@@ -1223,7 +1254,6 @@
 "Export worker configuration?" = "Export worker configuration?";
 "I understand — export" = "I understand. Export settings";
 "This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "This exports settings only. It does not apply them or start the worker. Preserve the existing worker key.";
-
 "Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet." = "Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet.";
 "The worker uses HTTP by default. Emergency stop has no authentication and can interrupt active jobs. Stop the worker on your PS5 after jobs finish when possible. Closing this app does not stop the worker." = "The worker uses HTTP by default. Emergency stop has no authentication and can interrupt active jobs. Stop the worker on your PS5 after jobs finish when possible. Closing this app does not stop the worker.";
 "I agree to start the worker" = "I agree to start the worker";
@@ -1253,7 +1283,6 @@
 "Applying worker configuration…" = "Applying worker configuration…";
 "Worker configuration loaded." = "Worker configuration loaded.";
 "Worker configuration verified on PS5." = "Worker configuration verified on PS5.";
-
 "Generate volunteer worker key" = "Generate volunteer worker key";
 "Volunteer worker key" = "Volunteer worker key";
 "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key.";

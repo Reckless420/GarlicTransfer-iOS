@@ -522,6 +522,7 @@
 "Support the project" = "Soutenir le projet";
 "Original project" = "Projet d’origine";
 "earthonion on Ko-fi" = "earthonion sur Ko-fi";
+"Jxzvy on Ko-fi" = "Jxzvy sur Ko-fi";
 "Rival960 on Ko-fi" = "Rival960 sur Ko-fi";
 "GarlicSaves priority queue" = "File prioritaire GarlicSaves";
 "GarlicTransfer Enhanced" = "GarlicTransfer Enhanced";
@@ -969,12 +970,10 @@
 "Includes {0} additional linked result(s) or jobs." = "Inclut {0} résultats ou tâches liés supplémentaires.";
 "Submitted GarlicSaves jobs are not cancelled on the server." = "Les tâches soumises à GarlicSaves ne sont pas annulées sur le serveur.";
 "Matching GarlicTransfer Files copies are also deleted. PS5 saves and separate exports are kept. This cannot be undone." = "Les copies GarlicTransfer correspondantes dans Fichiers sont aussi supprimées. Les sauvegardes PS5 et exports distincts sont conservés. Cette action est irréversible.";
-"Batch encryption (Experimental)" = "Chiffrement par lots (expérimental)";
 "Import a folder containing decrypted saves. Each save is encrypted in a separate server job, grouped in the queue." = "Importez un dossier de sauvegardes déchiffrées. Chaque sauvegarde est chiffrée par une tâche serveur distincte, regroupée dans la file.";
 "Import save folder" = "Importer un dossier de sauvegardes";
 "Encrypt batch" = "Lot de chiffrement";
-"%lld saves · separate jobs" = "%lld sauvegardes · tâches distinctes";
-"Experimental batch encryption is disabled." = "Le chiffrement par lots expérimental est désactivé.";
+"Decrypt batch" = "Lot de déchiffrement";
 "Discovered PS5s" = "PS5 détectées";
 "Switch PS5" = "Changer de PS5";
 "Re-Pair PS5" = "Réappairer la PS5";
@@ -1033,7 +1032,6 @@
 "3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection." = "3. Laissez le déploiement automatique activé, puis choisissez Démarrer le helper local. L’app envoie le helper intégré uniquement si le port du worker refuse la connexion.";
 "4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol." = "4. Relancez le diagnostic JB. Une réponse compatible sur 9023 vérifie le protocole du worker.";
 "After startup completes, run diagnostics again. A successful connection to the loader does not prove that the helper started." = "Une fois le démarrage terminé, relancez le diagnostic. Une connexion au chargeur ne prouve pas que le helper a démarré.";
-"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Tente un seul chiffrement serveur pour huit sauvegardes PS5 compatibles au maximum, du même jeu et du même compte cible. L’API du worker est expérimentale. Les résultats incomplets sont rejetés ; les originaux et tâches acceptées sont conservés.";
 "Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually." = "La détection automatique vérifie séparément Sony et le worker compatible. Un résultat du worker seul nécessite la confirmation du firmware. Si seul le récepteur ELF fonctionne, saisissez l’IP manuellement.";
 "Border thickness" = "Épaisseur des bordures";
 "Bundled local helper — upstream source" = "Helper local intégré — source amont";
@@ -1139,9 +1137,44 @@
 "Original save account does not match the destination console user." = "Le compte d’origine ne correspond pas à l’utilisateur PS5 de destination.";
 "Confirm original PS5 account and console" = "Confirmer le compte et la console PS5 d’origine";
 "Original saves are restored unchanged. For a different account or region, resign or convert first." = "Les sauvegardes originales sont restaurées sans modification. Pour un autre compte ou une autre région, resignez-les ou convertissez-les d’abord.";
+"Folder import (Experimental)" = "Importation de dossiers (expérimentale)";
+"Confirm transfer to PS5" = "Confirmer le transfert vers la PS5";
+"%lld of %lld completed" = "%1$lld sur %2$lld terminées";
+"The server confirmed that the encryption batch failed. Retry individually to requeue these saves." = "Le serveur a confirmé l’échec du chiffrement par lots. Réessayez séparément pour remettre ces sauvegardes en file d’attente.";
+"Locating PS5…" = "Recherche de la PS5…";
+"Waiting for PS5 to continue…" = "En attente de la reprise sur la PS5…";
 "Experimental original CoW reuse" = "Réutilisation expérimentale du CoW original";
 "For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups." = "Pour les tests de chiffrement local uniquement. Nécessite l’original lié et l’espace de travail correspondant. Les fichiers de jeu existants peuvent grandir ou rétrécir dans la limite de l’espace disponible. L’ajout et la suppression de fichiers et la modification des fichiers système ne sont pas pris en charge. Conservez des sauvegardes.";
 "Running local helper lacks variable-size CoW reuse. Stop the old helper and start the new experimental helper." = "Le helper local ne prend pas en charge la réutilisation CoW avec changement de taille. Arrêtez l’ancien helper et démarrez le nouveau helper expérimental.";
+"Requesting publishing preview…" = "Demande d’aperçu de publication…";
+"Preview requested. Open GitHub Actions for the proposed release and README changes." = "Aperçu demandé. Ouvrez GitHub Actions pour voir la version et les modifications du README.";
+"Release notes" = "Notes de version";
+"Automatically update README changelog" = "Mettre à jour automatiquement le journal du README";
+"Enter a valid version and build number; notes must be under 4000 bytes." = "Saisissez une version et un numéro de build valides ; les notes doivent faire moins de 4000 octets.";
+"Preview public update" = "Prévisualiser la mise à jour publique";
+"Publishing is locked during candidate preview testing." = "La publication est verrouillée pendant les tests d’aperçu.";
+"Simulate multiple builds" = "Simuler plusieurs builds";
+"Preparing public IPA…" = "Préparation de l’IPA publique…";
+"Preparation requested. Download and test the IPA after CI passes. Nothing will be published." = "Préparation demandée. Téléchargez et testez l’IPA après la réussite de CI. Rien ne sera publié.";
+"Prepare public IPA" = "Préparer l’IPA publique";
+"Prepare a public IPA?" = "Préparer une IPA publique ?";
+"Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Compile la version et le numéro de build sélectionnés et simule la publication. Aucune version, étiquette ni README ne sera modifié.";
+"Choose preview or prepare. Live publishing is locked." = "Choisissez l’aperçu ou la préparation. La publication est verrouillée.";
+"Release candidate builds" = "Builds candidats";
+"Generate changelog" = "Générer le journal des modifications";
+"Replace current release notes?" = "Remplacer les notes actuelles ?";
+"Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "Modifiez les notes générées avant l’aperçu ou la préparation. Si elles sont vides, elles seront générées pendant le workflow.";
+"Could not generate changelog. Enter notes manually or try again." = "Impossible de générer les notes. Saisissez-les manuellement ou réessayez.";
+"Release history is too large. Enter notes manually." = "Historique trop volumineux. Saisissez les notes manuellement.";
+"Existing release requires manual review." = "La version existante nécessite une vérification manuelle.";
+"Enter a valid version and GitHub token." = "Saisissez une version et un jeton GitHub valides.";
+"Could not identify the candidate source commit." = "Impossible d’identifier le commit candidat.";
+"Incomplete or divergent commit comparison. Enter notes manually." = "Comparaison incomplète ou divergente. Saisissez les notes manuellement.";
+
+"Batch encryption (Experimental)" = "Chiffrement par lots (expérimental)";
+"%lld saves · separate jobs" = "%lld sauvegardes · tâches distinctes";
+"Experimental batch encryption is disabled." = "Le chiffrement par lots expérimental est désactivé.";
+"Attempts one server encryption job for up to eight compatible PS5 saves for the same game and target account. Worker API support is experimental. Incomplete results are rejected; originals and accepted jobs are retained." = "Tente un seul chiffrement serveur pour huit sauvegardes PS5 compatibles au maximum, du même jeu et du même compte cible. L’API du worker est expérimentale. Les résultats incomplets sont rejetés ; les originaux et tâches acceptées sont conservés.";
 "Contribute as a Worker" = "Contribuer comme worker";
 "Volunteer your own jailbroken PS5 to process GarlicSaves community jobs. This is separate from personal local processing." = "Utilisez votre propre PS5 jailbreakée pour traiter les tâches de la communauté GarlicSaves. Cette fonction est indépendante du traitement local personnel.";
 "Official payload" = "Payload officiel";
@@ -1183,7 +1216,6 @@
 "Confirm the volunteer worker has stopped before selecting local processing or Oracle." = "Confirmez l’arrêt du worker volontaire avant de sélectionner le traitement local ou Oracle.";
 "Confirm the volunteer worker has stopped before using the personal local helper." = "Confirmez l’arrêt du worker volontaire avant d’utiliser le helper local personnel.";
 "Stop the volunteer worker before transferring saves to or from that PS5." = "Arrêtez le worker volontaire avant de transférer des sauvegardes vers ou depuis cette PS5.";
-
 "Volunteer Worker Logs" = "Journaux du worker volontaire";
 "Volunteer worker" = "Worker volontaire";
 "Volunteer worker success" = "Worker volontaire (succès)";
@@ -1201,7 +1233,6 @@
 "Copy Logs" = "Copier les journaux";
 "Export Logs" = "Exporter les journaux";
 "Clear Logs" = "Effacer les journaux";
-
 "Worker configuration" = "Configuration du worker";
 "Configure JB PS5" = "Configurer la PS5 jailbreakée";
 "Volunteer worker configuration" = "Configuration du worker volontaire";
@@ -1223,7 +1254,6 @@
 "Export worker configuration?" = "Exporter la configuration ?";
 "I understand — export" = "Je comprends. Exporter les réglages";
 "This exports settings only. It does not apply them or start the worker. Preserve the existing worker key." = "Exporte uniquement les réglages, sans les appliquer ni démarrer le worker. Conservez la clé existante.";
-
 "Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet." = "Utilisez un réseau privé de confiance. Vérifiez que votre PS5 utilise le serveur GarlicSaves, le port 8088 pour l’arrêt d’urgence et un firmware compatible. Le chargeur utilise le port 9021. N’exposez pas ces ports à Internet.";
 "The worker uses HTTP by default. Emergency stop has no authentication and can interrupt active jobs. Stop the worker on your PS5 after jobs finish when possible. Closing this app does not stop the worker." = "Le worker utilise HTTP par défaut. L’arrêt d’urgence n’est pas authentifié et peut interrompre les tâches en cours. Si possible, arrêtez le worker sur la PS5 après la fin des tâches. Fermer l’app n’arrête pas le worker.";
 "I agree to start the worker" = "J’accepte de démarrer le worker";
@@ -1253,7 +1283,6 @@
 "Applying worker configuration…" = "Application de la configuration…";
 "Worker configuration loaded." = "Configuration chargée.";
 "Worker configuration verified on PS5." = "Configuration vérifiée sur la PS5.";
-
 "Generate volunteer worker key" = "Générer une clé de worker volontaire";
 "Volunteer worker key" = "Clé du worker volontaire";
 "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "Générez une clé de worker sur GarlicSaves et collez-la ici pour la première configuration. N’utilisez pas votre clé API personnelle.";
