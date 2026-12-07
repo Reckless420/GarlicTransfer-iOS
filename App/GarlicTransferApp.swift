@@ -113,7 +113,7 @@ struct Item: Codable, Identifiable {
         guard let data=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt") else{return nil}
         return try? JSONDecoder().decode(VolunteerWorkerReceipt.self,from:data)
     }()
-    @Published private(set) var volunteerStatus=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt")==nil ? "Not started from this app." : "Previous volunteer launch recorded. Check the console; worker status is not verified."
+    @Published private(set) var volunteerStatus=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt")==nil ? "Not started from this app." : "Previous worker launch recorded. Check your PS5 to confirm its status."
     @Published private(set) var volunteerLogs:[ReportLine]=[]
     @Published private(set) var volunteerLogStorageError=false
     private var volunteerLogFile:URL {directory.appendingPathComponent("volunteer-worker-logs.json")}
@@ -170,7 +170,7 @@ struct Item: Codable, Identifiable {
                 recordLog("Volunteer worker",volunteerStatus)
                 try await session.deliverVolunteerPayload(bytes)
                 receipt.delivered=true;saveVolunteerReceipt(receipt)
-                volunteerStatus="Payload sent. Confirm startup on your PS5; server registration is not verified."
+                volunteerStatus="Payload sent. Check your PS5 to confirm startup. Server registration is not verified."
                 recordLog("Volunteer worker success","Payload transmission completed.")
                 recordLog("Volunteer worker warning",volunteerStatus)
             }catch{
@@ -188,7 +188,7 @@ struct Item: Codable, Identifiable {
             do {
                 recordLog("Volunteer worker","Checking worker port…")
                 let reachable=try await LocalJBSession(configuration:config).volunteerKillPortReachable()
-                volunteerStatus=reachable ? "Kill-switch port reachable; worker identity and server status are not verified." : "Kill-switch port refused connection; confirm the worker is stopped on the console."
+                volunteerStatus=reachable ? "Emergency stop port reachable. Worker identity and server status are not verified." : "Emergency stop port refused the connection. Check your PS5 to confirm the worker has stopped."
                 if reachable {recordLog("Volunteer worker success","Worker port reachable.")}
                 recordLog("Volunteer worker warning",volunteerStatus)
             }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}

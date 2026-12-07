@@ -56,16 +56,16 @@ import GarlicCore
                     }
                 }
                 Section("Before contributing") {
-                    Text("Use a trusted private network. Verify the official worker configuration on your console: GarlicSaves server, default kill-switch port 8088, and compatible firmware. The loader uses port 9021. Do not expose these ports to the internet.")
-                    Text("The upstream default worker connection uses HTTP. The kill switch is unauthenticated and immediately terminates the process; it may interrupt an active job. Prefer stopping on the console after work finishes. Do not assume closing this app stops the worker.")
+                    Text("Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet.")
+                    Text("The worker uses HTTP by default. Emergency stop has no authentication and can interrupt active jobs. Stop the worker on your PS5 after jobs finish when possible. Closing this app does not stop the worker.")
                 }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Contribute as a Worker")
         .confirmationDialog("Start the official volunteer worker?",isPresented:$askStart,titleVisibility:.visible) {
-            Button("I consent — start worker"){if let startTarget{model.startVolunteer(confirmed:startTarget)};startTarget=nil}
+            Button("I agree to start the worker"){if let startTarget{model.startVolunteer(confirmed:startTarget)};startTarget=nil}
             Button("Cancel",role:.cancel){startTarget=nil}
         }message:{
-            Text("Confirm this is your own jailbroken PS5, its worker configuration points to GarlicSaves, the personal helper and any existing volunteer worker are stopped, and you consent to processing other users' jobs using your console, network, storage and electricity. This sends the verified upstream ELF to port 9021. The worker may keep running after you close the app.")
+            Text("Only use your own jailbroken PS5. Make sure the worker is configured for GarlicSaves and any personal or volunteer workers are stopped. By agreeing, you allow other users' jobs to use your console, network, storage and electricity. The app sends the verified official payload to port 9021. The worker can keep running after you close the app.")
         }
         .confirmationDialog("Emergency stop volunteer worker?",isPresented:$askStop,titleVisibility:.visible) {
             Button("Send emergency stop",role:.destructive){if let stopTarget{model.stopVolunteer(confirmed:stopTarget)};stopTarget=nil}
@@ -77,7 +77,7 @@ import GarlicCore
             Button("I verified it stopped"){if let clearTarget{model.confirmVolunteerStopped(confirmed:clearTarget)};clearTarget=nil}
             Button("Cancel",role:.cancel){clearTarget=nil}
         }message:{
-            Text("Only confirm after checking that the volunteer worker has actually stopped on your PS5, or after rebooting the console without restarting the worker. This clears the local launch receipt and unlocks personal processing; it does not stop the worker.")
+            Text("Confirm only after checking that the worker has stopped on your PS5 or after rebooting without restarting it. This clears the launch record and unlocks personal processing. It does not stop the worker.")
         }
     }
 }
@@ -159,7 +159,7 @@ private struct VolunteerConfigDocument:FileDocument {
                     LabeledContent("Server",value:"garlicsaves.com:80")
                     LabeledContent("Connection mode",value:"HTTP")
                     LabeledContent("Kill-switch port",value:"8088")
-                    Text("Local draft only — not applied to the PS5.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text("Settings are saved on this device only.").garlicFont(.caption).foregroundStyle(.secondary)
                     Stepper(value:$pollInterval,in:60...600,step:30) {
                         LabeledContent("Polling interval (seconds)",value:String(config.pollInterval))
                     }.disabled(blocked)
@@ -186,7 +186,7 @@ private struct VolunteerConfigDocument:FileDocument {
         .garlicListBackground(palette.background)
         .navigationTitle("Volunteer worker configuration")
         .confirmationDialog("Export worker configuration?",isPresented:$confirmExport,titleVisibility:.visible) {
-            Button("I understand — export") {
+            Button("I understand. Export settings") {
                 guard !blocked else{return}
                 document=VolunteerConfigDocument(content:config.settingsText)
                 exporting=true
