@@ -3,6 +3,19 @@ import XCTest
 @testable import GarlicCore
 
 final class VolunteerWorkerTests:XCTestCase {
+    func testOfficialPayloadStatus()throws {
+        func release(_ tag:String,_ digest:String?,size:Int=VolunteerWorkerRelease.size)throws->Data {
+            var asset:[String:Any]=["name":"garlic-worker-ps5.elf","size":size]
+            if let digest {asset["digest"]=digest}
+            return try JSONSerialization.data(withJSONObject:["tag_name":tag,"assets":[asset]])
+        }
+        let digest="sha256:"+VolunteerWorkerRelease.sha256
+        XCTAssertEqual(VolunteerWorkerRelease.status(latestReleaseJSON:try release(VolunteerWorkerRelease.version,digest)),.current)
+        XCTAssertEqual(VolunteerWorkerRelease.status(latestReleaseJSON:try release("v9.9.9",digest)),.different)
+        XCTAssertEqual(VolunteerWorkerRelease.status(latestReleaseJSON:try release(VolunteerWorkerRelease.version,digest,size:1)),.different)
+        XCTAssertEqual(VolunteerWorkerRelease.status(latestReleaseJSON:try release(VolunteerWorkerRelease.version,nil)),.unknown)
+        XCTAssertEqual(VolunteerWorkerRelease.status(latestReleaseJSON:Data()),.unknown)
+    }
     func testPinnedPayloadIdentity() {
         XCTAssertTrue(VolunteerWorkerRelease.matchesPayload(size:231144,digest:VolunteerWorkerRelease.sha256,hasELFMagic:true))
         XCTAssertFalse(VolunteerWorkerRelease.matchesPayload(size:231143,digest:VolunteerWorkerRelease.sha256,hasELFMagic:true))

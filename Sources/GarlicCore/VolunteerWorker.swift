@@ -9,6 +9,19 @@ public enum VolunteerWorkerRelease {
     public static let loaderPort:UInt16 = 9021
     public static let killPort:UInt16 = 8088
     public static let personalPorts:[UInt16] = [9022,9023,9024]
+    public enum Status:Equatable,Sendable {case unknown,current,different}
+    public static func status(latestReleaseJSON data:Data)->Status {
+        struct Release:Decodable {
+            struct Asset:Decodable {let name:String;let digest:String?;let size:Int}
+            let tag_name:String
+            let assets:[Asset]
+        }
+        guard let release=try? JSONDecoder().decode(Release.self,from:data),
+              let asset=release.assets.first(where:{$0.name=="garlic-worker-ps5.elf"}) else{return .unknown}
+        guard release.tag_name==version else{return .different}
+        guard let digest=asset.digest else{return .unknown}
+        return digest.lowercased()=="sha256:"+sha256 && asset.size==size ? .current : .different
+    }
     public static func matchesPayload(size:Int,digest:String,hasELFMagic:Bool)->Bool {
         size==Self.size && digest==sha256 && hasELFMagic
     }

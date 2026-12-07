@@ -1296,3 +1296,9 @@
 "3. Open Worker configuration to set up FTP or export settings for manual setup." = "3. Open Worker configuration to set up FTP or export settings for manual setup.";
 "4. Start the volunteer worker and confirm consent. Check your PS5 notification and GarlicSaves contribution page." = "4. Start the volunteer worker and confirm consent. Check your PS5 notification and GarlicSaves contribution page.";
 "For lower resource use, try a polling interval of 60 or 120 seconds. The worker stops when the console shuts down or enters rest mode. Automatic startup is optional and must be configured on your PS5." = "For lower resource use, try a polling interval of 60 or 120 seconds. The worker stops when the console shuts down or enters rest mode. Automatic startup is optional and must be configured on your PS5.";
+
+"Volunteer your own jailbroken PS5 to process GarlicSaves community jobs." = "Volunteer your own jailbroken PS5 to process GarlicSaves community jobs.";
+"A different official release is available. This app uses its verified pinned payload." = "A different official release is available. This app uses its verified pinned payload.";
+"Select your jailbroken PS5. Start the official worker from Contribute as a Worker after setup." = "Select your jailbroken PS5. Start the official worker from Contribute as a Worker after setup.";
+"Use official payload port" = "Use official payload port";
+"Firmware is detected when available. Enter it manually only if detection fails. The maximum is not the console firmware." = "Firmware is detected when available. Enter it manually only if detection fails. The maximum is not the console firmware.";

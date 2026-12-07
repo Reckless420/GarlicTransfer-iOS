@@ -7,6 +7,7 @@ import GarlicCore
     @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
+    var volunteerSetup=false
     @AppStorage("maximumJBFirmware") private var limit=JBFirmware.defaultLimit
     @AppStorage("localJBWorkerIP") private var savedIP=""
     @AppStorage("localJBWorkerHostID") private var savedHostID=""
@@ -73,6 +74,7 @@ import GarlicCore
     var body:some View {
         List {
             Group {
+            if !volunteerSetup {
             Section("Local helper setup") {
                 DisclosureGroup("Garlic Worker vs. Garlic Local Worker") {
                     Text("Garlic Worker (garlic-worker-ps5.elf) connects to the GarlicSaves server. It does not provide the local worker protocol used by this app.").garlicFont(.subheadline)
@@ -84,6 +86,11 @@ import GarlicCore
                 Text("3. Keep automatic deployment enabled, then choose Start local helper. The app sends its bundled helper only if the worker port refuses the connection.").garlicFont(.subheadline)
                 Text("4. Rerun JB diagnostics. A compatible response on 9023 verifies the worker protocol.").garlicFont(.subheadline)
                 Text("Diagnostics alone never start a helper. Firmware eligibility is not proof that the helper supports your jailbreak.").garlicFont(.caption).foregroundStyle(.secondary)
+            }
+            } else {
+                Section("Worker setup") {
+                    Text("Select your jailbroken PS5. Start the official worker from Contribute as a Worker after setup.").garlicFont(.caption).foregroundStyle(.secondary)
+                }
             }
             Section("Maximum JB firmware") {
                 TextField("13.60",text:$draft).keyboardType(.decimalPad).disabled(blocked)
@@ -113,6 +120,7 @@ import GarlicCore
                     Text("Only private local addresses are checked. No payloads are sent.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(inspectionBlocked)
+                Text("Firmware is detected when available. Enter it manually only if detection fails. The maximum is not the console firmware.").garlicFont(.caption).foregroundStyle(.secondary)
                 Button("Connect directly by IP"){confirmDirect=true}.disabled(blocked || manualIP.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || !JBFirmware.eligible(manualFirmware,limit:limit))
                 Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
@@ -150,11 +158,17 @@ import GarlicCore
                         }
                     }.disabled(blocked)
                 }
-                if !running,let ready=readyCheck {DiagnosticCheckRow(check:ready)}
+                if !volunteerSetup,!running,let ready=readyCheck {DiagnosticCheckRow(check:ready)}
                 ForEach(discoveryRows){check in DiagnosticCheckRow(check:check)}
                 Text("Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.").garlicFont(.caption).foregroundStyle(.secondary)
                 Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
+                if volunteerSetup {
+                    if running && !locating {ProgressView()}
+                    if !message.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).garlicFont(.caption).foregroundStyle(.secondary)}
+                    ForEach(detailedChecks.filter{!["Bundled helper","Auto-deploy"].contains($0.title)}){check in DiagnosticCheckRow(check:check)}
+                }
             }
+            if !volunteerSetup {
             Section("Local JB Worker diagnostics") {
                 Text("Read-only port checks. Running diagnostics does not deploy the helper, even with automatic deployment enabled.").garlicFont(.caption).foregroundStyle(.secondary)
                 if let checkedAt {LabeledContent("Last checked",value:checkedAt.formatted(date:.omitted,time:.standard))}
@@ -202,8 +216,10 @@ import GarlicCore
             Section("Local worker controls") {
                 if LocalJBSession.experimentalAvailable {
                     Toggle("Experimental helper v1.7.5",isOn:$experimentalHelper).disabled(blocked)
-                    Toggle("Experimental original CoW reuse",isOn:$reuseOriginalCow).disabled(blocked || !experimentalHelper)
-                    Text("For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups.").garlicFont(.caption).foregroundStyle(.secondary)
+                    if model.useLocalWorker {
+                        Toggle("Experimental original CoW reuse",isOn:$reuseOriginalCow).disabled(blocked || !experimentalHelper)
+                        Text("For local encryption tests only. Requires the linked original and matching workspace. Existing game files may grow or shrink within available capacity. Adding or removing files and changing system files are not supported. Keep backups.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                     Text("Off keeps the proven helper. Changing this option does not replace an already running worker. Stop the current helper, then start it again to deploy the selected version.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
 
@@ -221,8 +237,16 @@ import GarlicCore
                 }
                 Text("Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here.").garlicFont(.caption).foregroundStyle(.secondary)
             }
+            } else {
+                Section("Worker configuration") {
+                    LabeledContent("Payload listener",value:"9021")
+                    if loaderPort != 9021 {
+                        Button("Use official payload port"){loaderPort=9021}.disabled(blocked)
+                    }
+                }
+            }
             }.listRowBackground(palette.card)
-        }.garlicListBackground(palette.background).navigationTitle("Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}
+        }.garlicListBackground(palette.background).navigationTitle(volunteerSetup ? "Configure JB PS5" : "Local JB Worker - Experimental").onAppear{draft=limit;manualIP=savedIP;manualFirmware=JBFirmware(savedFirmware)?.description ?? ""}
         .confirmationDialog("Confirm direct PS5 connection",isPresented:$confirmDirect,titleVisibility:.visible){
             Button("Connect to my jailbroken PS5"){direct()}
             Button("Cancel",role:.cancel){}
@@ -279,7 +303,10 @@ import GarlicCore
                 return (sony,workers,rows,firmwares)
             }.value
             results=result.0;workerAddresses=result.1;discoveryRows=result.2;detectedFirmwares=result.3
-            if let detected=detectedFirmwares[ip],!ip.isEmpty {manualFirmware=detected}
+            if !ip.isEmpty {
+                if let detected=detectedFirmwares[ip] {manualFirmware=detected}
+                else if let console=results.first(where:{$0.ip==ip}),let firmware=JBFirmware(console.info.firmware) {manualFirmware=firmware.description}
+            }
             TesterDiagnosticsStore.shared.capture("Local JB discovery",rows:discoveryRows,started:started)
             if !workerAddresses.isEmpty {
                 message="Compatible worker found. Choose your console and confirm firmware if required."
