@@ -509,7 +509,9 @@ public enum ActionsUpdateCheck {
     public static func runsPath(channel:ActionsBuildChannel)->String {
         switch channel {
         case .main:return "actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10"
-        case .candidate:return "actions/runs?branch=release%2Fpublic-candidate&event=push&status=success&per_page=30"
+        // GitHub can omit newly completed runs from combined event/status queries.
+        // Fetch the branch listing and enforce eligibility locally instead.
+        case .candidate:return "actions/runs?branch=release%2Fpublic-candidate"
         }
     }
     private static func eligibleRuns(_ data:Data,channel:ActionsBuildChannel)throws->[Runs.Run] {
