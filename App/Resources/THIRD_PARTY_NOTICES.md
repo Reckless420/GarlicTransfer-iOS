@@ -35,10 +35,6 @@ Default builds include concept identifiers, game names and cover URLs, not artwo
 
 Thumbnails can be disabled in Appearance. Builds can exclude the index with `ENABLE_GAME_COVER_INDEX=false`. Rights review remains outstanding for official upstream distribution.
 
-## EBT community skin
-
-The layout is a native interpretation of the example EBT palette. Third-party logo artwork is not bundled in the public-preparation source. The layout uses a system symbol instead.
-
 ## ReRegion
 
 The metadata-only workflow is inspired by [m2k7m/re-region-web](https://github.com/m2k7m/re-region-web), licensed under MIT. The native implementation uses the existing bounded Swift PS5 SFO and workspace parser. It does not claim PS4 game-specific transformations or destination cryptographic re-keying.
