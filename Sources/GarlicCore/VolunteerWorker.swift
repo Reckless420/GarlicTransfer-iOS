@@ -7,6 +7,18 @@ public enum VolunteerFTPRenameReply {
     public static func acceptsDestination(_ code:Int)->Bool {code==250 || code==226}
 }
 
+/// Probe a known fixed directory directly rather than requiring optional NLST.
+public enum VolunteerFTPDirectoryReply {
+    public enum Probe:Equatable,Sendable {case exists,tryCreate,reject}
+    public static func probe(_ code:Int)->Probe {
+        switch code {
+        case 250:return .exists
+        case 550:return .tryCreate
+        default:return .reject
+        }
+    }
+}
+
 /// Pinned official hosted worker; never send personal client credentials.
 public enum VolunteerWorkerRelease {
     public static let version = "v1.7.5"

@@ -3,6 +3,13 @@ import XCTest
 @testable import GarlicCore
 
 final class VolunteerWorkerTests:XCTestCase {
+    func testFTPDirectoryProbeDoesNotRequireListing() {
+        XCTAssertEqual(VolunteerFTPDirectoryReply.probe(250),.exists)
+        XCTAssertEqual(VolunteerFTPDirectoryReply.probe(550),.tryCreate)
+        for code in [125,150,226,257,350,421,425,450,500,501,502,530,553] {
+            XCTAssertEqual(VolunteerFTPDirectoryReply.probe(code),.reject)
+        }
+    }
     func testFTPRenameReplies() {
         XCTAssertTrue(VolunteerFTPRenameReply.acceptsSource(350))
         XCTAssertFalse(VolunteerFTPRenameReply.acceptsSource(226))

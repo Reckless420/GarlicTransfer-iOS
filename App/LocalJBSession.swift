@@ -629,24 +629,33 @@ private final class VolunteerConfigFTP {
             ($0 as NSString).lastPathComponent
         })
     }
-    func ensureGarlicDirectory()throws {
-        let directories=try names("/data")
+    private func ensureDirectory(_ directory:String)throws {
+        // Some PS5 FTP servers reject NLST with 502 even though RETR works.
+        // CWD verifies the known directory without a listing. MKD never
+        // replaces an existing file. A 550 alone is not proof of absence.
         try reconnect()
-        if !directories.contains("garlic") {
-            try expect(command("MKD /data/garlic").0,[257,250])
+        let probe=try command("CWD "+directory).0
+        switch VolunteerFTPDirectoryReply.probe(probe) {
+        case .exists:return
+        case .reject:
+            throw WorkerError.invalid("FTP CWD rejected (code \(probe)).")
+        case .tryCreate:
+            try reconnect()
+            let created=try command("MKD "+directory).0
+            // Even when MKD fails (e.g. another client created the directory),
+            // only a successful fresh CWD can establish directory readiness.
+            try reconnect()
+            let verified=try command("CWD "+directory).0
+            guard VolunteerFTPDirectoryReply.probe(verified) == .exists else {
+                throw WorkerError.invalid("FTP MKD returned \(created); directory CWD verification failed (code \(verified)).")
+            }
         }
-        try expect(command("CWD /data/garlic").0,[250])
+    }
+    func ensureGarlicDirectory()throws {
+        try ensureDirectory(VolunteerFTPPaths.directory)
     }
     func ensureBackupDirectory()throws {
-        try reconnect()
-        let directories=try names(VolunteerFTPPaths.directory)
-        if !directories.contains("backups") {
-            try reconnect()
-            try expect(command("MKD "+VolunteerFTPPaths.backups).0,[257,250])
-        }
-        try reconnect()
-        try expect(command("CWD "+VolunteerFTPPaths.backups).0,[250])
-        // Continue using absolute paths. CWD also verifies this is a directory.
+        try ensureDirectory(VolunteerFTPPaths.backups)
     }
     func configurationMissing()throws->Bool {
         try !names("/data/garlic").contains("config.ini")
