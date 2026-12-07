@@ -8,6 +8,12 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
         public let rate:String
         public let spm:Double
         public let total:Int
+        public let saveSubmissionsPerMin:Double?
+        public let pprSubmissionsPerMin:Double?
+        enum CodingKeys:String,CodingKey {
+            case done,failed,rate,spm,total
+            case saveSubmissionsPerMin="save_submissions_per_min",pprSubmissionsPerMin="ppr_submissions_per_min"
+        }
     }
     public struct Operation:Codable,Identifiable,Sendable {
         public let operation:String
@@ -27,16 +33,15 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     public let usersPerDay:Double
     public let wau:Int
     public let weeklyJobs:Int
-    public let saveSubmissionsPerMin:Double?
-    public let pprSubmissionsPerMin:Double?
     public let stats:Totals
+    public var saveSubmissionsPerMin:Double? {stats.saveSubmissionsPerMin}
+    public var pprSubmissionsPerMin:Double? {stats.pprSubmissionsPerMin}
     public let opStats:[Operation]
     public let timestamp:Double
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     enum CodingKeys:String,CodingKey {
         case queued,workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
         case usersPerDay="users_per_day",wau,weeklyJobs="weekly_jobs",stats,opStats="op_stats",timestamp
-        case saveSubmissionsPerMin="save_submissions_per_min",pprSubmissionsPerMin="ppr_submissions_per_min"
     }
     public static func parse(_ data:Data)throws->Self {
         let result=try JSONDecoder().decode(Self.self,from:data)
