@@ -303,6 +303,7 @@ private enum UpdateTokenStore {
     @Published private(set) var openingDirectSigner=false
     @Published private(set) var signerMessage=""
     private var downloadTask:Task<Void,Never>?
+    private var downloadConfirmationTask:Task<Void,Never>?
     private var startupAttempted=false
     private var task:Task<Void,Never>?
     private var confirmedDevBuildKey:String? {
@@ -364,6 +365,7 @@ private enum UpdateTokenStore {
     }
     func download(_ build:AvailableAppBuild,onReady:(@MainActor (URL)->Void)?=nil) {
         guard !busy,(!build.isActionsArtifact || developerAccessGranted) else{return}
+        downloadConfirmationTask?.cancel();downloadConfirmationTask=nil
         downloading=true;downloadProgress=nil;downloadedIPA=nil
         downloadedRunID=nil;downloadedArtifactID=nil
         downloadMessage="Connecting to GitHub…"
@@ -381,7 +383,14 @@ private enum UpdateTokenStore {
                 guard !build.isActionsArtifact || self.developerAccessGranted else{return}
                 self.downloadedIPA=file
                 self.downloadedRunID=build.runID;self.downloadedArtifactID=build.artifactID
-                self.downloadMessage=DeviceCopy.text("IPA saved to Files → GarlicTransfer → Updates.")
+                let confirmation=DeviceCopy.text("IPA saved to Files → GarlicTransfer → Updates.")
+                self.downloadMessage=confirmation
+                self.downloadConfirmationTask=Task { [weak self] in
+                    do {try await Task.sleep(for:.seconds(10))} catch {return}
+                    guard let self,!Task.isCancelled,self.downloadMessage==confirmation else{return}
+                    self.downloadMessage=""
+                    self.downloadConfirmationTask=nil
+                }
                 if !Task.isCancelled {onReady?(file)}
             } catch {
                 self.downloadMessage=Task.isCancelled ? "Download cancelled." : (error is WorkerError ? error.localizedDescription : "Unable to download IPA. Check your connection or browse GitHub builds.")
