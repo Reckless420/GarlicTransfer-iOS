@@ -1,0 +1,40 @@
+name: Promote tested public IPA
+on:
+  workflow_dispatch:
+    inputs:
+      prepared_run:
+        description: Successful schema-2 preparation run ID
+        required: true
+        type: string
+      confirmation:
+        description: PUBLISH followed by a space and the exact prepared IPA SHA-256
+        required: true
+        type: string
+concurrency:
+  group: garlic-public-promotion
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ipa-release:
+    # Deliberate release gate. Must be merged, explicitly enabled by the owner,
+    # and dispatched on main with confirmation of the exact tested IPA.
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_PUBLIC_PROMOTION == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Promote exact tested artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED_RUN: ${{ inputs.prepared_run }}
+          PROMOTION_CONFIRMATION: ${{ inputs.confirmation }}
+          PROMOTION_ENABLED: ${{ vars.ENABLE_PUBLIC_PROMOTION }}
+          PROMOTION_MODE: live
+        run: python3 Scripts/PublishingPromotion.py

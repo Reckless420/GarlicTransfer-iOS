@@ -35,6 +35,10 @@ on:
         description: Prepare and rehearse a custom release IPA without publication
         type: boolean
         default: false
+      promotion_check_run:
+        description: Check a completed prepared IPA run ID without publishing
+        type: string
+        required: false
       release_type:
         description: Choose how to distribute this build
         type: choice
@@ -59,7 +63,7 @@ jobs:
   # Preview runs never compile an IPA or modify release assets or README.
   # Successful development pushes also trigger the separate artifact retention workflow.
   publishing-preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview_only && inputs.release_type != 'none'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview_only && inputs.promotion_check_run == '' && inputs.release_type != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -84,7 +88,7 @@ jobs:
           path: publishing-preview/
           if-no-files-found: error
   native-helper:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && !inputs.preview_only && inputs.experimental_helper && inputs.release_type == 'none')
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only && inputs.experimental_helper && inputs.release_type == 'none')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -102,7 +106,7 @@ jobs:
           if-no-files-found: error
   build:
     needs: native-helper
-    if: ${{ always() && !cancelled() && !inputs.preview_only && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') }}
+    if: ${{ always() && !cancelled() && inputs.promotion_check_run == '' && !inputs.preview_only && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
@@ -375,3 +379,20 @@ jobs:
           name: publishing-rehearsal
           path: publishing-rehearsal/
           if-no-files-found: error
+
+  promotion-check:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/public-candidate' && inputs.promotion_check_run != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Check exact prepared IPA and live repository preconditions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED_RUN: ${{ inputs.promotion_check_run }}
+        run: python3 Scripts/PublishingPromotion.py

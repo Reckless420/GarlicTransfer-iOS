@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from IPADistribution import BUNDLE, digest, require, validate as validate_ipa
-from PublishingPreview import history, plan_release, readme_with_history
+from PublishingPreview import gh, history, plan_release, readme_with_history
 
 SOURCES = ("sideload-source.json", "altstore-source.json")
 
@@ -197,6 +197,41 @@ def rehearse(version, build, kind, files, plan, update_readme):
     return {"planned_operations": actual_trace, "replacement_operations": trace,
             "old_assets_planned_for_removal": remove, "failure_cases": failures}
 
+def tag_ref(repo, tag, fetch=gh):
+    refs = fetch(f"repos/{repo}/git/matching-refs/tags/{tag}")
+    require(isinstance(refs, list) and len(refs) < 100, "Incomplete tag reference list")
+    exact = [r["object"] for r in refs if r["ref"] == "refs/tags/" + tag]
+    require(len(exact) <= 1, "Ambiguous tag reference")
+    if exact:
+        require(exact[0].get("type") in ("tag", "commit") and
+                re.fullmatch(r"[a-f0-9]{40}", exact[0].get("sha", "")), "Invalid tag reference")
+        return {"type": exact[0]["type"], "sha": exact[0]["sha"]}
+    return None
+
+def asset_snapshot(assets):
+    require(isinstance(assets, list) and len(assets) < 100, "Incomplete asset inventory")
+    result = {}
+    for asset in assets:
+        name = asset["name"]
+        require(re.fullmatch(r"[A-Za-z0-9_.-]{1,200}", name) and name not in result, "Unsupported or duplicate asset name")
+        require(type(asset["id"]) is int and asset["id"] > 0, "Invalid asset ID")
+        result[name] = {k: asset.get(k) for k in ("id", "size", "digest", "state", "label")}
+    require(len({a["id"] for a in result.values()}) == len(result), "Duplicate asset ID")
+    return result
+
+def release_snapshot(repo, tag, current, fetch=gh):
+    ref = tag_ref(repo, tag, fetch)
+    if current is None:
+        require(ref is None, "Tag already exists without a matching release")
+        return {"release": None, "tag_ref": None, "assets": {}}
+    require(ref is not None and type(current["id"]) is int and current["id"] > 0, "Existing release has no valid tag")
+    exact = fetch(f"repos/{repo}/releases/{current['id']}")
+    fields = ("id", "tag_name", "name", "body", "draft", "prerelease", "immutable", "target_commitish")
+    require(all(exact.get(k) == current.get(k) for k in fields), "Release changed during preparation")
+    assets = asset_snapshot(fetch(f"repos/{repo}/releases/{current['id']}/assets?per_page=100"))
+    require(assets == asset_snapshot(current["assets"]), "Release assets changed during preparation")
+    return {"release": {k: exact.get(k) for k in fields}, "tag_ref": ref, "assets": assets}
+
 def main():
     repo, sha, run = (os.environ[k] for k in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_RUN_ID"))
     version, build, kind = (os.environ[k] for k in ("PUBLISH_VERSION", "PUBLISH_BUILD", "RELEASE_TYPE"))
@@ -207,9 +242,13 @@ def main():
     results = rehearse(version, build, kind, files, plan, update)
     out = Path("publishing-rehearsal")
     out.mkdir(exist_ok=True)
-    manifest = {"schema": 1, "rehearsal_only": True, "repository": repo, "source_sha": sha, "source_run_id": run,
+    snapshot = release_snapshot(repo, plan["tag"], plan["current"])
+    manifest = {"schema": 2, "rehearsal_only": True, "repository": repo, "source_sha": sha, "source_run_id": run,
+                "update_readme": update, "release_snapshot": snapshot,
                 "version": version, "build": build, "kind": kind, "tag": plan["tag"], "ipa": ipa.name,
-                "sha256": digest(ipa), "size": ipa.stat().st_size, "readme_sha": plan["readme_sha"], **results}
+                "sha256": digest(ipa), "size": ipa.stat().st_size, "readme_sha": plan["readme_sha"],
+                "description_sha256": hashlib.sha256(plan["description"].encode()).hexdigest(),
+                "readme_result_sha256": hashlib.sha256(plan["readme"].encode()).hexdigest(), **results}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (out / "release-description.md").write_text(plan["description"], encoding="utf-8")
     (out / "README.md").write_text(plan["readme"], encoding="utf-8")

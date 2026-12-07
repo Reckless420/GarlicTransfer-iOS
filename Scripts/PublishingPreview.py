@@ -122,6 +122,7 @@ def plan_release(repo, sha, kind, version, build, notes, update_readme, simulate
         # Keep the final notes bounded even with a long comparison.
         notes = notes.encode("utf-8")[:4000].decode("utf-8", errors="ignore")
     previous = re.sub(r"(?m)^<!-- garlic-source:[a-f0-9]{40} -->\n?", "", previous)
+    previous = re.sub(r"(?m)^<!-- garlic-promotion-run:[1-9][0-9]* -->\n?", "", previous)
     section = tag[1:]
     description = simulate_history(version, build, notes) if simulated else history(section, build, notes, previous)
     description += f"\n\n<!-- garlic-source:{sha} -->\n"
