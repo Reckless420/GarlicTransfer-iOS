@@ -42,3 +42,50 @@ public struct VolunteerWorkerConfig:Equatable,Sendable {
          "killPort=8088"].joined(separator:"\n")+"\n"
     }
 }
+
+public enum VolunteerConfigError:LocalizedError {
+    case invalid
+    public var errorDescription:String? {"Unsupported or invalid existing worker configuration. No settings were applied."}
+}
+public extension VolunteerWorkerConfig {
+    static func existingSettings(_ data:Data)throws->VolunteerWorkerConfig {
+        let values=try parseExisting(data).values
+        let poll=Int(values["pollInterval"] ?? "60"), workers=Int(values["httpConcurrentWorkers"] ?? values["concurrentWorkers"] ?? "1")
+        guard let poll,let workers,(60...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
+        return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
+    }
+    func mergedExisting(_ data:Data)throws->Data {
+        let parsed=try Self.parseExisting(data)
+        var lines=parsed.lines.filter{line in
+            let key=line.split(separator:"=",maxSplits:1,omittingEmptySubsequences:false).first.map(String.init) ?? ""
+            return key != "pollInterval" && key != "httpConcurrentWorkers"
+        }
+        // The upstream parser accepts the last concurrency setting. Append after concurrentWorkers.
+        while lines.last=="" {lines.removeLast()}
+        lines += ["pollInterval=\(pollInterval)","httpConcurrentWorkers=\(httpWorkers)",""]
+        let result=Data(lines.joined(separator:"\n").utf8)
+        guard result.count<=4095,try Self.existingSettings(result)==self else{throw VolunteerConfigError.invalid}
+        return result
+    }
+    private static func parseExisting(_ data:Data)throws->(lines:[String],values:[String:String]) {
+        guard (1...4095).contains(data.count),let raw=String(data:data,encoding:.utf8),
+              !raw.contains("\0") else{throw VolunteerConfigError.invalid}
+        let normalized=raw.replacingOccurrences(of:"\r\n",with:"\n")
+        guard !normalized.contains("\r") else{throw VolunteerConfigError.invalid}
+        let lines=normalized.components(separatedBy:"\n")
+        var values:[String:String]=[:]
+        for line in lines where !line.isEmpty && !line.hasPrefix("#") && !line.hasPrefix(";") {
+            let parts=line.split(separator:"=",maxSplits:1,omittingEmptySubsequences:false)
+            guard parts.count==2 else{throw VolunteerConfigError.invalid}
+            let key=String(parts[0]),value=String(parts[1]).trimmingCharacters(in:CharacterSet(charactersIn:" \t"))
+            guard !key.isEmpty,key==key.trimmingCharacters(in:.whitespaces),values[key]==nil else{throw VolunteerConfigError.invalid}
+            values[key]=value
+        }
+        guard (values["serverHost"] ?? "garlicsaves.com") == "garlicsaves.com",
+              (values["serverPort"] ?? "80") == "80",
+              ["http","0"].contains(values["connectionMode"] ?? "http"),
+              (values["killPort"] ?? "8088") == "8088",
+              let key=values["workerKey"],!key.isEmpty,key != "changeme" else{throw VolunteerConfigError.invalid}
+        return (lines,values)
+    }
+}

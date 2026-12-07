@@ -149,6 +149,20 @@ private struct VolunteerConfigDocument:FileDocument {
     @State private var exporting=false
     @State private var document=VolunteerConfigDocument(content:"")
     @State private var exportError=false
+    @AppStorage("volunteerFTPEnabled") private var ftpEnabled=false
+    @AppStorage("volunteerFTPPort") private var ftpPort=2121
+    @State private var ftpTarget:LocalJBConfiguration?
+    @State private var ftpConfirmedPort:UInt16?
+    @State private var ftpDraft:VolunteerWorkerConfig?
+    @State private var askFTP=false
+    private var validFTPPort:UInt16? {
+        guard let port=UInt16(exactly:ftpPort),port>0,![9021,9022,9023,9024,8088].contains(ftpPort) else{return nil}
+        return port
+    }
+    private func requestFTP(apply:Bool) {
+        guard ftpEnabled,model.canStartVolunteer,let target=model.localConfig,let port=validFTPPort else{return}
+        ftpTarget=target;ftpConfirmedPort=port;ftpDraft=apply ? config : nil;askFTP=true
+    }
     private var config:VolunteerWorkerConfig {VolunteerWorkerConfig(pollInterval:pollInterval,httpWorkers:httpWorkers)}
     private var blocked:Bool {model.busy || model.volunteerMayBeRunning}
     var body:some View {
@@ -159,7 +173,7 @@ private struct VolunteerConfigDocument:FileDocument {
                     LabeledContent("Server",value:"garlicsaves.com:80")
                     LabeledContent("Connection mode",value:"HTTP")
                     LabeledContent("Kill-switch port",value:"8088")
-                    Text("Settings are saved on this device only.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text("Draft settings are saved on this device until applied.").garlicFont(.caption).foregroundStyle(.secondary)
                     Stepper(value:$pollInterval,in:60...600,step:30) {
                         LabeledContent("Polling interval (seconds)",value:String(config.pollInterval))
                     }.disabled(blocked)
@@ -167,6 +181,23 @@ private struct VolunteerConfigDocument:FileDocument {
                         LabeledContent("HTTP concurrent workers",value:String(config.httpWorkers))
                     }.disabled(blocked)
                     Button("Restore worker defaults"){pollInterval=60;httpWorkers=1}.disabled(blocked)
+                }
+                Section("FTP configuration (Experimental)") {
+                    Toggle("Enable experimental FTP",isOn:$ftpEnabled).disabled(blocked)
+                    if ftpEnabled {
+                        Text("Start an FTP server on your own PS5. FTP is unencrypted. Use only a trusted private network.").garlicFont(.caption).foregroundStyle(.secondary)
+                        LabeledContent("FTP port") {
+                            TextField("2121",value:$ftpPort,format:.number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        }.disabled(blocked)
+                        Button("Read configuration"){requestFTP(apply:false)}
+                            .disabled(!model.canStartVolunteer || validFTPPort==nil)
+                        Button("Apply to PS5"){requestFTP(apply:true)}
+                            .disabled(!model.canStartVolunteer || validFTPPort==nil)
+                        if !model.volunteerFTPStatus.isEmpty {
+                            Text(model.localized(model.volunteerFTPStatus)).garlicFont(.caption).foregroundStyle(.secondary)
+                        }
+                        Text("Anonymous FTP only for now. The existing worker key is kept. Changes do not start the worker.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Section("Configuration export") {
                     Text(config.settingsText).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
@@ -176,7 +207,7 @@ private struct VolunteerConfigDocument:FileDocument {
                     Button {confirmExport=true} label:{
                         Label("Export configuration",systemImage:"square.and.arrow.up")
                     }.disabled(blocked)
-                    Text("Back up and merge into the existing console configuration while stopped. Preserve workerKey and other settings. The app cannot apply or verify the configuration.").garlicFont(.caption).foregroundStyle(.secondary)
+                    Text("For manual setup, back up the existing console configuration and merge these settings while stopped. Keep workerKey and other settings.").garlicFont(.caption).foregroundStyle(.secondary)
                     if blocked {Text("Confirm worker shutdown before changing configuration.").garlicFont(.caption).foregroundStyle(.orange)}
                     if exportError {Text("Could not export worker configuration.").foregroundStyle(.red)}
                     Link("Official configuration source",destination:URL(string:"https://github.com/earthonion/garlic-worker/blob/v1.7.5/src/config.c")!)
@@ -194,6 +225,20 @@ private struct VolunteerConfigDocument:FileDocument {
             Button("Cancel",role:.cancel){}
         } message:{
             Text("This exports settings only. It does not apply them or start the worker. Preserve the existing worker key.")
+        }
+        .onChange(of:model.volunteerFTPRevision){_,_ in
+            if let loaded=model.volunteerFTPSettings {pollInterval=loaded.pollInterval;httpWorkers=loaded.httpWorkers}
+        }
+        .confirmationDialog("Connect to PS5 using FTP?",isPresented:$askFTP,titleVisibility:.visible) {
+            Button(ftpDraft==nil ? "I agree to read the configuration" : "I agree to apply the configuration"){
+                if ftpEnabled,let target=ftpTarget,let port=ftpConfirmedPort {
+                    model.configureVolunteerFTP(confirmed:target,port:port,settings:ftpDraft)
+                }
+                ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil
+            }
+            Button("Cancel",role:.cancel){ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil}
+        } message:{
+            Text(ftpDraft==nil ? "Confirm this is your PS5 and all workers are stopped. FTP will read the existing configuration over your private network." : "Confirm this is your PS5 and all workers are stopped. FTP will back up the existing configuration, apply the draft and read it back. It will not start the worker.")
         }
         .fileExporter(isPresented:$exporting,document:document,contentType:VolunteerConfigDocument.readableContentTypes[0],defaultFilename:"garlic-worker-settings.ini"){result in
             if case .failure = result {exportError=true} else {exportError=false}
