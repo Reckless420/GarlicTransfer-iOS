@@ -1400,3 +1400,6 @@
 "Submitting to GarlicSaves…" = "正在提交到 GarlicSaves…";
 "Accepted · checking queue position…" = "已接受 · 正在查询排队位置…";
 "Queued · waiting for worker" = "排队中 · 等待工作节点";
+"Expand batch" = "展开批次";
+"Collapse batch" = "折叠批次";
+"Share activity log" = "分享活动日志";

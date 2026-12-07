@@ -3175,6 +3175,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var accent:Color {
         if usesEBT && model.customAccentHex == nil {return EBTColors(scheme:colorScheme).accent}
         return model.effectiveAccent
@@ -3188,8 +3189,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     private var buttonLabelColor:Color {
         guard let value=Model.colorHex(buttonColor,scheme:colorScheme) else{return .white}
-        let red=Double((value>>16)&255),green=Double((value>>8)&255),blue=Double(value&255)
-        return red*0.299+green*0.587+blue*0.114>150 ? .black : .white
+        return SkinDefinition.readableTextColor(on:value)==0 ? .black : .white
     }
     private var surface:Color {
         if let custom=model.paletteColor("card") {return custom}
@@ -3448,7 +3448,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             Image(uiImage:image).resizable().scaledToFit().frame(width:60,height:60).accessibilityHidden(true)
                         }
                         VStack(alignment:.leading,spacing:3) {
-                            Text("GarlicTransfer").garlicFont(.largeTitle,weight:.bold)
+                            Text("GarlicTransfer").garlicFont(.largeTitle,weight:.bold).accessibilityAddTraits(.isHeader)
                         }
                     }
                 }
@@ -3522,7 +3522,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                 }
                 if usesEBT { EBTSectionTitle(kicker:"02 / QUICK ACCESS",title:"Quick Actions",symbol:"bolt.fill") }
-                LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:12) {
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:dynamicTypeSize.isAccessibilitySize ? 1 : 2),spacing:12) {
                     tile("Download Saves",symbol:"arrow.down.to.line",detail:"Transfer saves from your PS5",enabled:model.canDownload) {showDownload=true}
                     tile("Upload Saves",symbol:"arrow.up.to.line",detail:"Transfer saves to your PS5",enabled:model.canDownload) {showUpload=true}
                     tile("Decrypt",symbol:"lock.open",detail:"Import save",enabled:!model.busy) { choose(.decrypt) }
@@ -3558,12 +3558,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func tile(_ title:String,symbol:String,detail:String,enabled:Bool,action:@escaping () -> Void) -> some View {
         Button(action:action) {
             VStack(spacing:8) {
-                Image(systemName:symbol).font(.system(size:26)).foregroundStyle(enabled ? accent : Color.gray)
+                Image(systemName:symbol).font(.system(size:26)).foregroundStyle(enabled ? accent : Color.gray).accessibilityHidden(true)
                 Text(LocalizedStringKey(title)).garlicFont(.subheadline,weight:.bold).foregroundStyle(.primary)
                 Text(LocalizedStringKey(detail)).garlicFont(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }.padding(.vertical,18).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:114)
                 .modifier(EBTCardStyle(enabled:usesEBT && model.paletteColor("card")==nil,fallback:surface,quickAction:true))
         }.buttonStyle(.plain).disabled(!enabled)
+            .accessibilityLabel(Text(LocalizedStringKey(title)))
+            .accessibilityHint(Text(LocalizedStringKey(detail)))
     }
     private func choose(_ operation: GarlicCore.Operation) {
         guard !model.busy else { return }
@@ -5078,6 +5080,7 @@ private struct HandoffDraft: Identifiable {
     @State private var accountID:UUID?
     @State private var manual=""
     @State private var expandedGroups:Set<String> = []
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private struct Choice:Identifiable {
         let id:UUID
         let filename:String
@@ -5217,6 +5220,7 @@ private struct HandoffDraft: Identifiable {
                         Image(systemName:"chevron.up.chevron.down").garlicFont(.caption,weight:.semibold).foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.accessibilityLabel(Text("Target account"))
+                    .accessibilityValue(Text(model.psnAccounts.accounts.first(where:{$0.id==accountID}).map{model.privacyAccountName($0,enabled:privacyMode)} ?? model.localized("Enter manually")))
                 if accountID==nil {
                     Divider()
                     PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual))
@@ -5257,7 +5261,8 @@ private struct HandoffDraft: Identifiable {
                         }.frame(maxWidth:.infinity,alignment:.leading)
                     }
                     Divider()
-                    HStack(spacing:8) {
+                    let controlsLayout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:8)) : AnyLayout(HStackLayout(spacing:8))
+                    controlsLayout {
                         Button {toggleBatch(ids)} label:{
                             Label {
                                 Text(LocalizedStringKey(count==ids.count ? "Deselect batch" : "Select batch"))
@@ -5269,7 +5274,7 @@ private struct HandoffDraft: Identifiable {
                             .frame(minHeight:44)
                         }.buttonStyle(.plain)
                             .accessibilityAddTraits(count==ids.count ? .isSelected : [])
-                        Spacer(minLength:4)
+                        if !dynamicTypeSize.isAccessibilitySize {Spacer(minLength:4)}
                         Button {
                             if expanded {expandedGroups.remove(group.id)} else {expandedGroups.insert(group.id)}
                         } label:{
@@ -5279,6 +5284,8 @@ private struct HandoffDraft: Identifiable {
                                     .garlicFont(.caption,weight:.semibold).foregroundStyle(accent)
                             }.frame(minHeight:44).contentShape(Rectangle())
                         }.buttonStyle(.plain)
+                            .accessibilityLabel(Text(LocalizedStringKey(expanded ? "Collapse batch" : "Expand batch")))
+                            .accessibilityValue(Text("\(count) of \(ids.count) selected"))
                     }
                     if expanded {
                         Divider()
@@ -5532,7 +5539,7 @@ private struct HandoffDraft: Identifiable {
                             Button {
                                 UIPasteboard.general.setItems([[UTType.plainText.identifier:id]],options:[.localOnly:true])
                             } label: {
-                                Image(systemName:"doc.on.doc")
+                                Image(systemName:"doc.on.doc").frame(minWidth:44,minHeight:44).contentShape(Rectangle())
                             }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Copy Account ID")

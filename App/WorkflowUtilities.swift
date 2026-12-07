@@ -88,6 +88,7 @@ struct ReportLine: Codable, Identifiable {
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
                 ShareLink(item:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode)) {Image(systemName:"square.and.arrow.up")}
+                    .accessibilityLabel(Text(LocalizedStringKey(uploadsOnly ? "Share full upload log" : "Share activity log")))
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }
         }

@@ -1400,3 +1400,6 @@
 "Submitting to GarlicSaves…" = "Enviando a GarlicSaves…";
 "Accepted · checking queue position…" = "Aceptado · consultando posición…";
 "Queued · waiting for worker" = "En cola · esperando worker";
+"Expand batch" = "Expandir lote";
+"Collapse batch" = "Contraer lote";
+"Share activity log" = "Compartir registro de actividad";

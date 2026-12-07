@@ -725,8 +725,8 @@ private enum UpdateTokenStore {
                         Label("Download IPA",systemImage:"arrow.down.to.line")
                     }.disabled(monitor.busy)
                     if monitor.downloading {
-                        if let progress=monitor.downloadProgress {ProgressView(value:progress)}
-                        else {ProgressView()}
+                        if let progress=monitor.downloadProgress {ProgressView(value:progress).accessibilityLabel("Downloading IPA…")}
+                        else {ProgressView("Downloading IPA…")}
                         Button("Cancel download",role:.cancel){monitor.cancelDownload()}
                     }
                     if !monitor.downloadMessage.isEmpty {Text(localized(privacyMode ? "Hidden in Privacy mode" : monitor.downloadMessage)).garlicFont(.caption).foregroundStyle(.secondary)}

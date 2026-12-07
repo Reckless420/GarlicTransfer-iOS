@@ -1400,3 +1400,6 @@
 "Submitting to GarlicSaves…" = "Submitting to GarlicSaves…";
 "Accepted · checking queue position…" = "Accepted · checking queue position…";
 "Queued · waiting for worker" = "Queued · waiting for worker";
+"Expand batch" = "Expand batch";
+"Collapse batch" = "Collapse batch";
+"Share activity log" = "Share activity log";
