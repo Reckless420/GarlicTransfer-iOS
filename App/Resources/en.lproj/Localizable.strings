@@ -1333,3 +1333,8 @@
 "Finish any pending transfer review and resolve queue errors before continuing." = "Finish any pending transfer review and resolve queue errors before continuing.";
 "Enter a valid FTP server port." = "Enter a valid FTP server port.";
 "Paste your volunteer worker key to enable first-time setup." = "Paste your volunteer worker key to enable first-time setup.";
+
+"Edit configuration" = "Edit configuration";
+"Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately." = "Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately.";
+"Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor." = "Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor.";
+"Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved." = "Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved.";

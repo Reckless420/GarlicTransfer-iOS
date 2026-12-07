@@ -51,6 +51,15 @@ final class VolunteerWorkerTests:XCTestCase {
         XCTAssertThrowsError(try updated.mergedExisting(Data("pollInterval=60\n".utf8)))
         XCTAssertThrowsError(try updated.mergedExisting(Data("workerKey=x\nworkerKey=y\n".utf8)))
     }
+    func testEditableVolunteerSettings()throws {
+        let original=VolunteerWorkerConfig(pollInterval:60,httpWorkers:1)
+        XCTAssertEqual(try VolunteerWorkerConfig.editedSettings(original.settingsText),original)
+        let edited=original.settingsText.replacingOccurrences(of:"pollInterval=60",with:"pollInterval=45").replacingOccurrences(of:"httpConcurrentWorkers=1",with:"httpConcurrentWorkers=2")
+        XCTAssertEqual(try VolunteerWorkerConfig.editedSettings(edited),VolunteerWorkerConfig(pollInterval:45,httpWorkers:2))
+        for invalid in [edited+"workerKey=example-key\n",edited+"workDir=/other\n",edited+"pollInterval=90\n",edited.replacingOccurrences(of:"pollInterval=45",with:"pollInterval=0"),edited.replacingOccurrences(of:"killPort=8088",with:"killPort=9999"),edited.replacingOccurrences(of:"serverHost=garlicsaves.com",with:"serverHost=other"),edited.replacingOccurrences(of:"httpConcurrentWorkers=2",with:"httpConcurrentWorkers=9")] {
+            XCTAssertThrowsError(try VolunteerWorkerConfig.editedSettings(invalid))
+        }
+    }
     func testOfficialWebsiteConfiguration()throws {
         let official=Data("serverHost=garlicsaves.com\nserverPort=80\nworkerKey=example-volunteer-key\npollInterval=30\n".utf8)
         let parsed=try VolunteerWorkerConfig.existingSettings(official)

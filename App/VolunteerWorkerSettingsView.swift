@@ -188,6 +188,9 @@ private struct VolunteerConfigDocument:FileDocument {
     @State private var replacingKey=false
     @State private var showKeyPage=false
     @State private var showSetupGuide=true
+    @State private var showConfigEditor=false
+    @State private var editedConfigText=""
+    private var validatedEdit:VolunteerWorkerConfig? {try? VolunteerWorkerConfig.editedSettings(editedConfigText)}
     private var validFTPPort:UInt16? {
         guard let port=UInt16(exactly:ftpPort),port>0,![9021,9022,9023,9024,8088].contains(ftpPort) else{return nil}
         return port
@@ -265,6 +268,13 @@ private struct VolunteerConfigDocument:FileDocument {
                 }
                 Section("Configuration export") {
                     Text(config.settingsText).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+                    Button {
+                        editedConfigText=config.settingsText
+                        showConfigEditor=true
+                    } label:{
+                        Label("Edit configuration",systemImage:"pencil")
+                    }.disabled(blocked)
+                    Text("Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately.").garlicFont(.caption).foregroundStyle(.secondary)
                     Button {UIPasteboard.general.string=config.settingsText} label:{
                         Label("Copy configuration",systemImage:"doc.on.doc")
                     }.disabled(blocked)
@@ -296,6 +306,44 @@ private struct VolunteerConfigDocument:FileDocument {
         .garlicListBackground(palette.background)
         .navigationTitle("Volunteer worker configuration")
         .sheet(isPresented:$showKeyPage) {VolunteerKeyBrowser().ignoresSafeArea()}
+        .sheet(isPresented:$showConfigEditor,onDismiss:{editedConfigText=""}) {
+            NavigationStack {
+                List {
+                    Section {
+                        TextEditor(text:$editedConfigText)
+                            .font(.system(.body,design:.monospaced))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .frame(minHeight:240)
+                            .disabled(blocked)
+                        Button("Restore worker defaults"){editedConfigText=VolunteerWorkerConfig().settingsText}.disabled(blocked)
+                    } footer:{
+                        Text("Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor.")
+                    }.listRowBackground(palette.card)
+                    if validatedEdit==nil {
+                        Section {
+                            Label("Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved.",systemImage:"exclamationmark.circle").foregroundStyle(.orange)
+                        }.listRowBackground(palette.card)
+                    }
+                }
+                .garlicListBackground(palette.background)
+                .navigationTitle("Edit configuration")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement:.cancellationAction) {
+                        Button("Cancel"){showConfigEditor=false}
+                    }
+                    ToolbarItem(placement:.confirmationAction) {
+                        Button("Save") {
+                            guard !blocked,let edited=validatedEdit else{return}
+                            pollInterval=edited.pollInterval
+                            httpWorkers=edited.httpWorkers
+                            showConfigEditor=false
+                        }.disabled(blocked || validatedEdit==nil)
+                    }
+                }
+            }
+        }
         .confirmationDialog("Export worker configuration?",isPresented:$confirmExport,titleVisibility:.visible) {
             Button("I understand. Export settings") {
                 guard !blocked else{return}

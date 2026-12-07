@@ -1333,3 +1333,8 @@
 "Finish any pending transfer review and resolve queue errors before continuing." = "Conclua a revisão de transferências pendentes e resolva erros da fila antes de continuar.";
 "Enter a valid FTP server port." = "Informe uma porta válida do servidor FTP.";
 "Paste your volunteer worker key to enable first-time setup." = "Cole sua chave do worker voluntário para habilitar a primeira configuração.";
+
+"Edit configuration" = "Editar configuração";
+"Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately." = "Edite o intervalo e os workers HTTP como texto ou use os controles acima. Aplique as alterações ao PS5 separadamente.";
+"Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor." = "O intervalo deve ser de 30 a 600 segundos e os workers HTTP de 1 a 8. O servidor, o modo HTTP e a porta de parada permanecem fixos. Insira chaves apenas no campo seguro. Este editor não aceita outras opções.";
+"Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved." = "Verifique a configuração. Opções não suportadas, chaves duplicadas ou valores inválidos não podem ser salvos.";

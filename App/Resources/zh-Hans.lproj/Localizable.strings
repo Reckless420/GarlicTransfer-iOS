@@ -1333,3 +1333,8 @@
 "Finish any pending transfer review and resolve queue errors before continuing." = "继续前完成待处理的传输确认并解决队列错误。";
 "Enter a valid FTP server port." = "输入有效的 FTP 服务器端口。";
 "Paste your volunteer worker key to enable first-time setup." = "粘贴志愿工作节点密钥以启用首次设置。";
+
+"Edit configuration" = "编辑配置";
+"Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately." = "以文本方式编辑轮询间隔和 HTTP 并发数，或使用上方控件。更改需另行应用到 PS5。";
+"Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor." = "轮询间隔必须为 30 至 600 秒，HTTP 并发数必须为 1 至 8。服务器、HTTP 模式和紧急停止端口保持固定。仅在安全密钥字段中输入密钥。此编辑器不支持其他设置。";
+"Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved." = "请检查配置。不支持的设置、重复键或无效值无法保存。";

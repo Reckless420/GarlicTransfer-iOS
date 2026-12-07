@@ -73,6 +73,19 @@ public extension VolunteerWorkerConfig {
         guard let poll,let workers,(30...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
         return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
     }
+    /// The editable settings snippet is deliberately credential-free. Only fields that
+    /// this app can apply and verify through its existing FTP merge are accepted.
+    static func editedSettings(_ text:String)throws->VolunteerWorkerConfig {
+        let data=Data(text.utf8)
+        let parsed=try parseExisting(data,allowMissingKey:true)
+        let values=parsed.values
+        let allowed:Set<String>=["serverHost","serverPort","connectionMode","pollInterval","httpConcurrentWorkers","killPort"]
+        guard Set(values.keys).isSubset(of:allowed),
+              let poll=Int(values["pollInterval"] ?? ""),
+              let workers=Int(values["httpConcurrentWorkers"] ?? ""),
+              (30...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
+        return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
+    }
     static func validWorkerKey(_ key:String)->Bool {
         (1...255).contains(key.utf8.count) && key != "changeme" &&
         key.utf8.allSatisfy{(33...126).contains($0)}
