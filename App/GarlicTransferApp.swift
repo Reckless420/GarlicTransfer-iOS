@@ -108,6 +108,8 @@ struct Item: Codable, QueueSubmissionEntry {
                 guard self.accountRefreshID==id,self.workerOrigin==origin,self.credentials?.worker_key==key else{return}
                 self.garlicSavesAccount=account
                 self.accountStatusChecked=Date();self.accountStatusUnavailable=false;self.accountStatusRejected=false
+                self.authorizationFeedback=nil
+                if self.status==GarlicSavesAuthorizationState.reauthorizeMessage {self.status="Authorized"}
             } catch {
                 guard !Task.isCancelled,self.accountRefreshID==id,self.workerOrigin==origin,self.credentials?.worker_key==key else{return}
                 self.garlicSavesAccount=nil
@@ -328,6 +330,8 @@ struct Item: Codable, QueueSubmissionEntry {
         invalidateAccountStatus(preserveRejection:true);refreshAccountSoon(force:true)
     }
     @Published var authorization: DeviceCode?
+    @Published private(set) var authorizationInProgress=false
+    @Published private(set) var authorizationFeedback:String?
     @Published var operation: GarlicCore.Operation = .decrypt
     @Published var account = ""
     @Published private(set) var psnAccounts = PSNAccounts()
@@ -1704,7 +1708,9 @@ struct Item: Codable, QueueSubmissionEntry {
             let bound=items.filter{item in
                 item.phase != "done" && (item.job != nil || item.remoteBatchID != nil || item.remoteEncryptImage != nil || item.phase=="submitting" || item.phase=="known" || item.phase=="failed")
             }
-            defer{authorization=nil}
+            authorizationInProgress=true;authorizationFeedback=nil
+            defer{authorization=nil;authorizationInProgress=false}
+            do {
             status="Requesting authorization"
             let code=try await api.authorize()
             authorization=code
@@ -1717,6 +1723,13 @@ struct Item: Codable, QueueSubmissionEntry {
             invalidateAccountStatus();credentials=replacement;authorization=nil;status="Authorized"
             api=WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy,credentials:replacement)
             await refreshAccountStatus(force:true)
+            if accountStatusRejected {status=GarlicSavesAuthorizationState.reauthorizeMessage}
+            else if garlicSavesAuthorizationState == .verified {status="Authorized"}
+            else {status="Not verified"}
+            } catch {
+                if !(error is CancellationError) {authorizationFeedback=error.localizedDescription}
+                throw error
+            }
         }
     }
     func reportImportEvent(_ message:String) {
@@ -4182,16 +4195,18 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("GarlicSaves") {
                 Label(LocalizedStringKey(model.garlicSavesAuthorizationLabel),systemImage:model.garlicSavesAuthorizationState == .verified ? "checkmark.shield" : (model.garlicSavesAuthorizationState == .checking ? "arrow.triangle.2.circlepath" : "exclamationmark.circle"))
                 Button(model.credentials==nil ? "Authorize this installation" : "Reauthorize GarlicSaves") {model.authorize()}.disabled(model.busy)
-                if model.accountStatusRejected {
-                    Text(model.localized(GarlicSavesAuthorizationState.reauthorizeMessage)).garlicFont(.caption).foregroundStyle(.secondary)
-                    Button("Refresh authorization"){Task{await model.refreshAccountStatus(force:true)}}.disabled(model.busy || model.accountStatusLoading)
-                }
                 if let code = model.authorization {
                     Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code \(code.user_code)")).textSelection(.enabled)
                     Link("Open approval page",destination:code.verification_uri)
                 }
-                if model.credentials == nil || (model.status != "Ready" && model.status != "Authorized") {
-                    Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                if model.authorizationInProgress {
+                    if model.status != "Ready" && model.status != "Authorized" {
+                        Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                } else if model.accountStatusRejected {
+                    Text(model.localized(GarlicSavesAuthorizationState.reauthorizeMessage)).garlicFont(.caption).foregroundStyle(.secondary)
+                } else if model.garlicSavesAuthorizationState != .verified,let feedback=model.authorizationFeedback {
+                    Text(model.displayStatus(feedback,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 if model.authorization != nil && model.busy {Button("Pause",role:.cancel){model.cancel()}}
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)

@@ -8,7 +8,7 @@ GarlicTransfer iOS is an unofficial open-source iPhone and iPad port maintained 
 
 ## Authorized use and save integrity
 
-Use consoles, accounts and saves that you own or are authorized to access. Respect applicable law, the rights of others and relevant third-party service conditions. Keep independent backups before processing, importing, deleting or transferring saves. Verify the destination console, account and title before writes, and verify the resulting save in-game. Console transfers can overwrite or remove data. ReRegion and the local JB worker are experimental; firmware, game, network and signing-app compatibility vary. A completed transfer does not prove that the game will accept a save.
+Use consoles, accounts and saves that you own or are authorized to access. Respect applicable law, the rights of others and relevant third-party service conditions. Keep independent backups before processing, importing, deleting or transferring saves. Verify the destination console, account and title before writes, and verify the resulting save in-game. Console transfers can overwrite or remove data. ReRegion and the local JB worker are experimental. Firmware, game, network and signing-app compatibility vary. A completed transfer does not prove that the game will accept a save.
 
 ## Separate services and payments
 
