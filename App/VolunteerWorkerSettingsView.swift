@@ -202,6 +202,16 @@ private struct VolunteerConfigDocument:FileDocument {
     }
     private var config:VolunteerWorkerConfig {VolunteerWorkerConfig(pollInterval:pollInterval,httpWorkers:httpWorkers)}
     private var blocked:Bool {model.busy || model.volunteerMayBeRunning}
+    private var ftpBlockReason:String? {
+        if model.volunteerMayBeRunning {return "Stop the worker on your PS5 when its jobs finish. Return to Contribute as a Worker and tap Confirm worker stopped to unlock configuration."}
+        if !model.canInspectLocalWorker {return "Wait for active work or console discovery to finish."}
+        if model.localConfig==nil {return "Select your PS5 and confirm its firmware in Configure JB PS5 first."}
+        if model.localConfig?.loaderPort != VolunteerWorkerRelease.loaderPort {return "Set the payload listener port to 9021 in JB worker settings."}
+        if model.useLocalWorker || model.useLocalTransferOracle {return "Select remote save processing and remote transfer Oracle first. Stop the personal local helper before starting."}
+        if !model.canStartVolunteer {return "Finish any pending transfer review and resolve queue errors before continuing."}
+        if validFTPPort==nil {return "Enter a valid FTP server port."}
+        return nil
+    }
     var body:some View {
         List {
             Group {
@@ -225,6 +235,10 @@ private struct VolunteerConfigDocument:FileDocument {
                 }
                 Section("FTP configuration (Experimental)") {
                     Toggle("Enable experimental FTP",isOn:$ftpEnabled).disabled(blocked)
+                    if let reason=ftpBlockReason {
+                        Label(model.localized(reason),systemImage:"info.circle")
+                            .garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                     if ftpEnabled {
                         SecureField("Volunteer worker key",text:$workerKey)
                             .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -232,6 +246,9 @@ private struct VolunteerConfigDocument:FileDocument {
                         Text("Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key.").garlicFont(.caption).foregroundStyle(.secondary)
                         Button("Set up worker on PS5"){requestFTP(apply:true,newKey:true)}
                             .disabled(!model.canStartVolunteer || validFTPPort==nil || !VolunteerWorkerConfig.validWorkerKey(workerKey))
+                        if ftpBlockReason==nil && !VolunteerWorkerConfig.validWorkerKey(workerKey) {
+                            Text("Paste your volunteer worker key to enable first-time setup.").garlicFont(.caption).foregroundStyle(.secondary)
+                        }
                         Text("Start an FTP server on your own PS5. FTP is unencrypted. Use only a trusted private network.").garlicFont(.caption).foregroundStyle(.secondary)
                         LabeledContent("FTP port") {
                             TextField("2121",value:$ftpPort,format:.number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -255,7 +272,7 @@ private struct VolunteerConfigDocument:FileDocument {
                         Label("Export configuration",systemImage:"square.and.arrow.up")
                     }.disabled(blocked)
                     Text("For manual setup, back up the existing console configuration and merge these settings while stopped. Keep workerKey and other settings.").garlicFont(.caption).foregroundStyle(.secondary)
-                    if blocked {Text("Confirm worker shutdown before changing configuration.").garlicFont(.caption).foregroundStyle(.orange)}
+                    if model.volunteerMayBeRunning {Text("Confirm worker shutdown before changing configuration.").garlicFont(.caption).foregroundStyle(.orange)}
                     if exportError {Text("Could not export worker configuration.").foregroundStyle(.red)}
                     Link("Official configuration source",destination:URL(string:"https://github.com/earthonion/garlic-worker/blob/v1.7.5/src/config.c")!)
                     DisclosureGroup("How to set up your worker",isExpanded:$showSetupGuide) {

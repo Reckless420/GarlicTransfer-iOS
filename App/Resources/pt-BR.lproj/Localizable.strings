@@ -1326,3 +1326,10 @@
 "Select your PS5 or enter its IP manually if discovery fails." = "Selecione seu PS5 ou informe o IP manualmente se a detecção falhar.";
 "Start the payload loader on your PS5 and check the connection again." = "Inicie o carregador no PS5 e verifique a conexão novamente.";
 "Check the selected PS5, firmware and payload port before continuing." = "Verifique o PS5 selecionado, o firmware e a porta antes de continuar.";
+
+"Stop the worker on your PS5 when its jobs finish. Return to Contribute as a Worker and tap Confirm worker stopped to unlock configuration." = "Pare o worker no PS5 quando as tarefas terminarem. Volte a Contribuir como worker e confirme a parada para desbloquear a configuração.";
+"Wait for active work or console discovery to finish." = "Aguarde a conclusão das tarefas ativas ou da busca do console.";
+"Select your PS5 and confirm its firmware in Configure JB PS5 first." = "Selecione seu PS5 e confirme o firmware primeiro em Configurar PS5 com jailbreak.";
+"Finish any pending transfer review and resolve queue errors before continuing." = "Conclua a revisão de transferências pendentes e resolva erros da fila antes de continuar.";
+"Enter a valid FTP server port." = "Informe uma porta válida do servidor FTP.";
+"Paste your volunteer worker key to enable first-time setup." = "Cole sua chave do worker voluntário para habilitar a primeira configuração.";

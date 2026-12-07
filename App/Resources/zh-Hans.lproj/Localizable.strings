@@ -1326,3 +1326,10 @@
 "Select your PS5 or enter its IP manually if discovery fails." = "选择 PS5，或在检测失败时手动输入 IP。";
 "Start the payload loader on your PS5 and check the connection again." = "在 PS5 上启动载荷加载器并重新检查连接。";
 "Check the selected PS5, firmware and payload port before continuing." = "继续前请检查所选 PS5、固件和载荷端口。";
+
+"Stop the worker on your PS5 when its jobs finish. Return to Contribute as a Worker and tap Confirm worker stopped to unlock configuration." = "等待任务完成后，在 PS5 上停止工作节点。返回贡献工作节点页面，点击确认节点已停止以解锁配置。";
+"Wait for active work or console discovery to finish." = "等待当前任务或主机搜索完成。";
+"Select your PS5 and confirm its firmware in Configure JB PS5 first." = "先在配置越狱 PS5 中选择主机并确认固件。";
+"Finish any pending transfer review and resolve queue errors before continuing." = "继续前完成待处理的传输确认并解决队列错误。";
+"Enter a valid FTP server port." = "输入有效的 FTP 服务器端口。";
+"Paste your volunteer worker key to enable first-time setup." = "粘贴志愿工作节点密钥以启用首次设置。";

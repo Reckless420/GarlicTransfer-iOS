@@ -1326,3 +1326,10 @@
 "Select your PS5 or enter its IP manually if discovery fails." = "Select your PS5 or enter its IP manually if discovery fails.";
 "Start the payload loader on your PS5 and check the connection again." = "Start the payload loader on your PS5 and check the connection again.";
 "Check the selected PS5, firmware and payload port before continuing." = "Check the selected PS5, firmware and payload port before continuing.";
+
+"Stop the worker on your PS5 when its jobs finish. Return to Contribute as a Worker and tap Confirm worker stopped to unlock configuration." = "Stop the worker on your PS5 when its jobs finish. Return to Contribute as a Worker and tap Confirm worker stopped to unlock configuration.";
+"Wait for active work or console discovery to finish." = "Wait for active work or console discovery to finish.";
+"Select your PS5 and confirm its firmware in Configure JB PS5 first." = "Select your PS5 and confirm its firmware in Configure JB PS5 first.";
+"Finish any pending transfer review and resolve queue errors before continuing." = "Finish any pending transfer review and resolve queue errors before continuing.";
+"Enter a valid FTP server port." = "Enter a valid FTP server port.";
+"Paste your volunteer worker key to enable first-time setup." = "Paste your volunteer worker key to enable first-time setup.";
