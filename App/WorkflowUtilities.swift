@@ -105,8 +105,11 @@ struct ReportLine: Codable, Identifiable {
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     @ObservedObject var updates:UpdateMonitor
-    @State private var confirmCache=false
-    @State private var confirmMetadataReset=false
+    private enum CacheAction: String, Identifiable {
+        case clear, resetMetadata
+        var id: String { rawValue }
+    }
+    @State private var cacheAction:CacheAction?
     var body:some View {
         List {
             Group {
@@ -187,12 +190,21 @@ struct ReportLine: Codable, Identifiable {
                 Text(model.localized(model.useLocalWorker ? "Local JB processing always runs one job at a time." : (model.processingMode == .fast ? "Rolling queue, up to two jobs with automatic server-error fallback." : "One job at a time."))).garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Cache") {
-                Button(role:.destructive){confirmCache=true} label:{Label("Clear Cache",systemImage:"trash")}
-                    .disabled(!model.canClearCache)
+                Button(role:.destructive){cacheAction = .clear} label:{
+                    Label("Clear Cache",systemImage:"trash")
+                        .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                }.buttonStyle(.borderless).disabled(!model.canClearCache)
                 Text("Removes temporary transfer data and cached upload logs. Keeps saves, accounts, pairing and PS5 metadata, so no new browse is required.").garlicFont(.caption).foregroundStyle(.secondary)
-                Button(role:.destructive){confirmMetadataReset=true} label:{Label("Reset PS5 Metadata",systemImage:"arrow.clockwise")}
-                    .disabled(!model.canResetPS5Metadata)
+                Button(role:.destructive){cacheAction = .resetMetadata} label:{
+                    Label("Reset PS5 Metadata",systemImage:"arrow.clockwise")
+                        .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                }.buttonStyle(.borderless).disabled(!model.canResetPS5Metadata)
                 Text("For upload troubleshooting only. Removes the saved catalogue for the current or last selected PS5. Browse its save list once to restore it.").garlicFont(.caption).foregroundStyle(.secondary)
+                if !model.canClearCache {
+                    Text("Wait for active work or console discovery to finish.").garlicFont(.caption).foregroundStyle(.secondary)
+                } else if !model.canResetPS5Metadata {
+                    Text("No PS5 found.").garlicFont(.caption).foregroundStyle(.secondary)
+                }
                 if !model.cacheStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.cacheStatus)).garlicFont(.caption).foregroundStyle(.secondary)}
             }
             Section("Diagnostics") {
@@ -215,17 +227,20 @@ struct ReportLine: Codable, Identifiable {
                 do {try await Task.sleep(for:.seconds(300))} catch {return}
             }
         }
-        .confirmationDialog("Clear local cache?",isPresented:$confirmCache,titleVisibility:.visible) {
-            Button("Clear Cache",role:.destructive){model.clearLocalCache()}
-            Button("Cancel",role:.cancel){}
-        } message: {
-            Text("Temporary transfer data and cached upload logs are removed. Your saves, accounts, pairing, PS5 metadata and job history will be kept.")
-        }
-        .confirmationDialog("Reset PS5 metadata?",isPresented:$confirmMetadataReset,titleVisibility:.visible) {
-            Button("Reset PS5 Metadata",role:.destructive){model.resetPS5Metadata()}
-            Button("Cancel",role:.cancel){}
-        } message: {
-            Text("Your saves and pairing will be kept. You will need to browse the PS5 save list once before uploading again.")
+        // A single presentation route avoids competing dialogs on the same List.
+        .alert(item:$cacheAction) { action in
+            switch action {
+            case .clear:
+                return Alert(title:Text("Clear local cache?"),
+                    message:Text("Temporary transfer data and cached upload logs are removed. Your saves, accounts, pairing, PS5 metadata and job history will be kept."),
+                    primaryButton:.destructive(Text("Clear Cache")){model.clearLocalCache()},
+                    secondaryButton:.cancel(Text("Cancel")))
+            case .resetMetadata:
+                return Alert(title:Text("Reset PS5 metadata?"),
+                    message:Text("Your saves and pairing will be kept. You will need to browse the PS5 save list once before uploading again."),
+                    primaryButton:.destructive(Text("Reset PS5 Metadata")){model.resetPS5Metadata()},
+                    secondaryButton:.cancel(Text("Cancel")))
+            }
         }
     }
 }
