@@ -117,7 +117,9 @@ import GarlicCore
             .init(label:"Online now",value:s.onlineNow.formatted(),icon:"waveform.path"),
             .init(label:"Users / day",value:s.usersPerDay.formatted(.number.precision(.fractionLength(1))),icon:"person.crop.circle"),
             .init(label:"Jobs in last 7 days",value:s.weeklyJobs.formatted(),icon:"calendar"),
-            .init(label:"Saves / min",value:s.stats.spm.formatted(.number.precision(.fractionLength(1))),icon:"bolt.fill"),
+            .init(label:"Completed saves / min",value:s.stats.spm.formatted(.number.precision(.fractionLength(1))),icon:"bolt.fill"),
+            .init(label:"Save submissions / min",value:s.saveSubmissionsPerMin.map{$0.formatted(.number.precision(.fractionLength(1)))} ?? "—",icon:"square.and.arrow.up"),
+            .init(label:"PPR submissions / min",value:s.pprSubmissionsPerMin.map{$0.formatted(.number.precision(.fractionLength(1)))} ?? "—",icon:"key")
             .init(label:"Success rate",value:s.stats.rate,icon:"checkmark.shield"),
             .init(label:"Total jobs",value:s.stats.total.formatted(),icon:"externaldrive"),
             .init(label:"Weekly active users",value:s.wau.formatted(),icon:"person.2.wave.2"),

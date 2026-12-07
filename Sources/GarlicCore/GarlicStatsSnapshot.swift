@@ -27,6 +27,8 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     public let usersPerDay:Double
     public let wau:Int
     public let weeklyJobs:Int
+    public let saveSubmissionsPerMin:Double?
+    public let pprSubmissionsPerMin:Double?
     public let stats:Totals
     public let opStats:[Operation]
     public let timestamp:Double
@@ -34,6 +36,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     enum CodingKeys:String,CodingKey {
         case queued,workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
         case usersPerDay="users_per_day",wau,weeklyJobs="weekly_jobs",stats,opStats="op_stats",timestamp
+        case saveSubmissionsPerMin="save_submissions_per_min",pprSubmissionsPerMin="ppr_submissions_per_min"
     }
     public static func parse(_ data:Data)throws->Self {
         let result=try JSONDecoder().decode(Self.self,from:data)
@@ -45,6 +48,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
                result.stats.done,result.stats.failed,result.stats.total].allSatisfy({$0>=0}),
               result.stats.done<=result.stats.total,result.stats.failed<=result.stats.total,
               result.usersPerDay.isFinite,result.usersPerDay>=0,result.stats.spm.isFinite,result.stats.spm>=0,
+              [result.saveSubmissionsPerMin,result.pprSubmissionsPerMin].compactMap({$0}).allSatisfy({$0.isFinite && $0>=0}),
               result.timestamp.isFinite,result.timestamp>0,validRate(result.stats.rate),
               result.opStats.count<=100 else {throw WorkerError.invalid("Invalid statistics response")}
         var seen=Set<String>()

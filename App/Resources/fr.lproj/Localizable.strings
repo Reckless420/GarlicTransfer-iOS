@@ -1188,3 +1188,7 @@
 "Priority access" = "Accès prioritaire";
 "Service capacity and limits may vary." = "La capacité et les limites du service peuvent varier.";
 "Check GarlicSaves for current pricing, renewal and refund terms." = "Consultez GarlicSaves pour les tarifs et conditions de renouvellement et de remboursement en vigueur.";
+
+"Completed saves / min" = "Sauvegardes traitées / min";
+"Save submissions / min" = "Soumissions de sauvegardes / min";
+"PPR submissions / min" = "Soumissions PPR / min";

@@ -14,6 +14,8 @@ final class GarlicStatsTests:XCTestCase {
         XCTAssertEqual(result.wau,12238)
         XCTAssertEqual(result.weeklyJobs,178542)
         XCTAssertEqual(result.stats.spm,62.3)
+        XCTAssertNil(result.saveSubmissionsPerMin)
+        XCTAssertNil(result.pprSubmissionsPerMin)
         XCTAssertEqual(result.stats.total,955597)
         XCTAssertEqual(result.stats.rate,"97%")
         XCTAssertEqual(result.opStats.count,10)
@@ -22,6 +24,22 @@ final class GarlicStatsTests:XCTestCase {
         XCTAssertEqual(result.updatedAt.timeIntervalSince1970,1796435133)
         let cached=try GarlicStatsSnapshot.parse(JSONEncoder().encode(result))
         XCTAssertEqual(cached.stats.total,result.stats.total)
+    }
+    func testSubmissionRatesAndCacheRoundTrip()throws {
+        let updated=response.replacingOccurrences(of:"{\"online_now\":77",with:"{\"save_submissions_per_min\":12.5,\"ppr_submissions_per_min\":4,\"online_now\":77")
+        let parsed=try GarlicStatsSnapshot.parse(Data(updated.utf8))
+        XCTAssertEqual(parsed.saveSubmissionsPerMin,12.5)
+        XCTAssertEqual(parsed.pprSubmissionsPerMin,4)
+        XCTAssertEqual(parsed.stats.spm,62.3)
+        let cached=try GarlicStatsSnapshot.parse(JSONEncoder().encode(parsed))
+        XCTAssertEqual(cached.saveSubmissionsPerMin,12.5)
+        XCTAssertEqual(cached.pprSubmissionsPerMin,4)
+        let zero=updated.replacingOccurrences(of:"12.5",with:"0")
+        XCTAssertEqual(try GarlicStatsSnapshot.parse(Data(zero.utf8)).saveSubmissionsPerMin,0)
+        let invalid=updated.replacingOccurrences(of:"12.5",with:"-1")
+        XCTAssertThrowsError(try GarlicStatsSnapshot.parse(Data(invalid.utf8)))
+        let missing=updated.replacingOccurrences(of:"12.5",with:"null")
+        XCTAssertNil(try GarlicStatsSnapshot.parse(Data(missing.utf8)).saveSubmissionsPerMin)
     }
     func testRejectInvalidResponse()throws {
         XCTAssertThrowsError(try GarlicStatsSnapshot.parse(Data("<html>Login</html>".utf8)))
