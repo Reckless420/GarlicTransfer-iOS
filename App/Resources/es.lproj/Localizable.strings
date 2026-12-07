@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Elimina los guardados locales, los resultados vinculados y las copias correspondientes en Archivos de GarlicTransfer.\nLos guardados de PS5 y las exportaciones independientes se conservan.";
 "Batch decryption" = "Descifrado por lotes";
 "Batch decryption (Experimental)" = "Descifrado por lotes (experimental)";
-"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combina hasta 20 partidas del mismo lote de descarga en un trabajo de GarlicSaves, hasta 128 MiB en total.\nLos trabajos aceptados, el cifrado y el procesamiento local siguen separados.";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 200 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combina hasta 20 partidas del mismo lote de descarga en un trabajo de GarlicSaves, hasta 200 MiB en total.\nLos trabajos aceptados, el cifrado y el procesamiento local siguen separados.";
 
 "Queue all for this game (%lld)" = "Añadir todo este juego a la cola (%lld)";
 "Queue this download (%lld)" = "Añadir esta descarga a la cola (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "Fallidas · %@";
 "Batch resigning" = "Reasignación por lotes";
 "Batch resigning (Experimental)" = "Reasignación por lotes (experimental)";
-"Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combina hasta 20 imágenes de PS5 compatibles para la misma cuenta de destino, hasta 128 MiB por trabajo.\nLos resultados incompletos conservan el trabajo aceptado.";
+"Combine up to 20 compatible PS5 images for the same target account, up to 200 MiB per job. Incomplete results retain the accepted job." = "Combina hasta 20 imágenes de PS5 compatibles para la misma cuenta de destino, hasta 200 MiB por trabajo.\nLos resultados incompletos conservan el trabajo aceptado.";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "Coloca un ZIP en Archivos → GarlicTransfer → Imports o Exports.";
 "Import (%lld)" = "Importar (%lld)";
 "Title ID (PPSA12345)" = "ID de título (PPSA12345)";
@@ -1384,3 +1384,9 @@
 "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct." = "Inicia un servidor FTP en tu PS5 antes de leer o aplicar la configuración. Introduce el puerto que muestra tu servidor FTP. 2121 es solo el valor predeterminado de esta app. Si el puerto no responde, comprueba que el servidor FTP esté activo y que el puerto sea correcto.";
 "Worker payload sent" = "Payload del worker enviado";
 "Worker launch not confirmed" = "Inicio del worker sin confirmar";
+"Authorization revoked. Queue cleared. Saves kept." = "Autorización revocada. Cola vaciada. Partidas conservadas.";
+"Could not clear revoked jobs. Saves kept. Retry authorization after checking storage." = "No se pudieron eliminar los trabajos revocados. Partidas conservadas. Revisa el almacenamiento y vuelve a autorizar.";
+"Saved input queued. Tap Start / resume queue." = "Archivo guardado en cola. Pulsa Iniciar / reanudar cola.";
+"Saved inputs from cleared jobs" = "Archivos conservados de trabajos eliminados";
+"These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "Estas partidas se conservaron al revocarse la autorización. Revisa el panel de GarlicSaves antes de volver a ponerlas en cola. Los trabajos antiguos podrían seguir existiendo en el servidor.";
+"Queue saved input" = "Poner archivo guardado en cola";

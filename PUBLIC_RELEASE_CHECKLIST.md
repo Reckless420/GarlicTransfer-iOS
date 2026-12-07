@@ -25,7 +25,7 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [ ] USB-C Ethernet on iPhone and iPad remains untested. Validate device-side Ethernet separately before claiming support.
 - [ ] On the exact candidate IPA, verify the “Locating PS5…” heading and the Upload Saves waiting label and spinner.
 - [ ] Test clean installation, data-preserving upgrades, pairing, downloads, decrypt, encrypt, resign, supported uploads, destination selection, group deletion, interrupted queue recovery and actual supporter status using disposable backups.
-- [ ] Run the GarlicSaves review checks in [the roadmap](RELEASE_ROADMAP.md#independent-review-of-the-garlicsaves-follow-up) on the exact IPA. Verify live revocation, replacement-key access, timed-out result recovery and queue checkpoint recovery.
+- [ ] Run the GarlicSaves review checks in [the roadmap](RELEASE_ROADMAP.md#independent-review-of-the-garlicsaves-follow-up) on the exact IPA. Verify confirmed revocation stops hosted processing, clears affected local job records while retaining saved inputs and results, and permits fresh authorization for new jobs. Verify timed-out result and queue checkpoint recovery with valid credentials. Cross-installation job recovery is not a release gate.
 - [ ] Recheck the [build 357 device findings](RELEASE_ROADMAP.md#physical-testing-follow-up-for-0423-build-357) on the exact candidate IPA. Cover resign grouping and batch controls, hosted progress and Privacy Mode, default batch encryption with developer access off, and both upload confirmations.
 - [x] Experimental helper host tests passed locally. The matching source cross-compiled with the pinned SDK in [native helper CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47683044852/job/146188259311).
 - [ ] Verify variable-size original CoW on hardware using a separate opt-in build and disposable backups. Include growth, shrink, capacity rejection and in-game loading.
@@ -36,6 +36,11 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 GitHub Actions builds unsigned IPAs without automatically publishing a release by default. Use the manual publish option after validation, or enable AUTO_PUBLISH_ALPHA only when automatic alpha publishing is intended.
 
 Source publication and a verified binary release are separate milestones. The candidate has passed native CI. Physical hardware validation and release approval remain open.
+
+## Non-blocking experimental follow-up
+
+- [ ] Volunteer Worker and FTP configuration hardware testing. Remain opt-in and experimental; no server registration or compatibility claims until verified.
+- [ ] Cross-installation accepted-job recovery would require upstream support. No recovery or remote cancellation is promised after revocation.
 
 ## Legal, privacy and accessibility release gate
 

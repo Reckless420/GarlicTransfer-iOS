@@ -56,6 +56,7 @@ struct Item: Codable, QueueSubmissionEntry {
     @Published private(set) var accountStatusLoading=false
     @Published private(set) var accountStatusUnavailable=false
     @Published private(set) var accountStatusRejected=false
+    @Published private(set) var revocationCleanupPending=UserDefaults.standard.bool(forKey:"garlicRevocationCleanupPending")
     var garlicSavesAuthorizationState:GarlicSavesAuthorizationState {
         .resolve(hasCredentials:credentials != nil,checking:accountStatusLoading,verified:garlicSavesAccount != nil,rejected:accountStatusRejected,unavailable:accountStatusUnavailable)
     }
@@ -117,14 +118,14 @@ struct Item: Codable, QueueSubmissionEntry {
                 guard !Task.isCancelled,self.accountRefreshID==id,self.workerOrigin==origin,self.credentials?.worker_key==key else{return}
                 self.garlicSavesAccount=nil
                 self.accountStatusChecked=Date();self.accountStatusUnavailable=true
-                self.accountStatusRejected=self.accountStatusRejected || GarlicSavesAuthorizationState.isRejection(error)
+                if GarlicSavesAuthorizationState.isRejection(error) {self.handleConfirmedRevocation()}
             }
         }
         accountRefreshTask=task
         await task.value
     }
     private var remoteWorkAllowed:Bool {
-        GarlicSavesAuthorizationState.allowsRemoteWork(hasCredentials:credentials != nil,rejected:accountStatusRejected)
+        !revocationCleanupPending && GarlicSavesAuthorizationState.allowsRemoteWork(hasCredentials:credentials != nil,rejected:accountStatusRejected)
     }
     private func requireRemoteAuthorization(key:String,refresh:Bool=false)async throws {
         if refresh {await refreshAccountStatus(force:true)}
@@ -139,10 +140,64 @@ struct Item: Codable, QueueSubmissionEntry {
         guard !Task.isCancelled,GarlicSavesAuthorizationState.needsAccountVerification(error) else{return}
         if GarlicSavesAuthorizationState.isInstallationMismatch(error) {
             invalidateAccountStatus(preserveRejection:true)
-            accountStatusRejected=true;accountStatusChecked=Date()
+            accountStatusChecked=Date();handleConfirmedRevocation()
         } else {
             await refreshAccountStatus(force:true)
         }
+    }
+    private func handleConfirmedRevocation() {
+        let first = !accountStatusRejected
+        accountStatusRejected=true
+        guard first || revocationCleanupPending else{return}
+        revocationCleanupPending=true
+        UserDefaults.standard.set(true,forKey:"garlicRevocationCleanupPending")
+        resumeAfterBackground=nil
+        if runningOperation != nil && !useLocalWorker {task?.cancel()}
+        clearRevokedJobsIfIdle()
+    }
+    // Drain active tasks before removing hosted job records. Keep every input
+    // and completed result, including imported files with no other local copy.
+    private func clearRevokedJobsIfIdle() {
+        guard revocationCleanupPending,!busy,queueAvailable else{return}
+        var next=items
+        let ids=Set(next.filter{QueueRecovery.shouldArchiveRevokedInput(phase:$0.phase,hasRemoteBinding:$0.job != nil || $0.remoteBatchID != nil || $0.remoteEncryptImage != nil,hasOutput:$0.output != nil,localSelected:useLocalWorker)}.map(\.id))
+        do {
+            for index in next.indices where ids.contains(next[index].id) {
+                next[index].phase=QueueRecovery.savedInputPhase
+                next[index].job=nil;next[index].remoteJobUnavailable=nil
+                next[index].remoteBatchID=nil;next[index].remoteEncryptImage=nil
+                next[index].batchID=nil;next[index].retryEncryptIndividually=nil
+            }
+            try persist(next)
+            items=next;acceptanceNeedsCheckpoint=false
+            try flushAcceptedJobCheckpoint()
+            for id in ids {queueMessages.removeValue(forKey:id)}
+            revocationCleanupPending=false
+            UserDefaults.standard.removeObject(forKey:"garlicRevocationCleanupPending")
+            if !ids.isEmpty {
+                status="Authorization revoked. Queue cleared. Saves kept."
+                recordLog("Queue",status)
+            }
+        }catch {
+            status="Could not clear revoked jobs. Saves kept. Retry authorization after checking storage."
+            recordLog("Queue",status)
+        }
+    }
+    var savedRevokedInputs:[Item] {items.filter{$0.phase==QueueRecovery.savedInputPhase && $0.operation==operation}}
+    func savedInputURL(_ item:Item)->URL {directory.appendingPathComponent(item.localPath)}
+    func queueSavedInput(_ id:UUID) {
+        guard !busy,queueAvailable,backendReady,!revocationCleanupPending,
+              let index=items.firstIndex(where:{$0.id==id && $0.phase==QueueRecovery.savedInputPhase}) else{return}
+        let item=items[index]
+        guard let size=try? savedInputURL(item).resourceValues(forKeys:[.fileSizeKey]).fileSize,size>0,size<=saveInputLimit else {
+            status="Input exceeds the selected worker size limit.";return
+        }
+        let previous=items
+        items.remove(at:index)
+        var queued=item;queued.phase="pending"
+        appendToQueue(queued)
+        do {try persist();status="Saved input queued. Tap Start / resume queue."}
+        catch {items=previous;status="Queue removal failed: "+error.localizedDescription}
     }
     private func refreshAccountSoon(force:Bool=false) {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
@@ -320,11 +375,11 @@ struct Item: Codable, QueueSubmissionEntry {
         useLocalWorker ? items.filter{isRestartableLocalItem($0)}.count : 0
     }
     private var hasBackendBoundJobs:Bool {
-        items.contains{$0.phase != "done" && ($0.job != nil || $0.phase != "pending")}
+        items.contains{QueueRecovery.isActivePhase($0.phase) && ($0.job != nil || $0.phase != "pending")}
     }
     var canSwitchBackend:Bool {
         backendSwitchIdle && !items.contains{item in
-            item.phase != "done" && (item.job != nil || item.phase != "pending") &&
+            QueueRecovery.isActivePhase(item.phase) && (item.job != nil || item.phase != "pending") &&
             !(useLocalWorker && isRestartableLocalItem(item))
         }
     }
@@ -340,7 +395,7 @@ struct Item: Codable, QueueSubmissionEntry {
     var canInspectLocalWorker:Bool {!busy && !searching && !pairing}
     var canConfigureLocalWorker:Bool {!volunteerMayBeRunning && canInspectLocalWorker && (!useLocalWorker || (backendSwitchIdle && !hasBackendBoundJobs))}
     var canStartLocalHelper:Bool {!volunteerMayBeRunning && canInspectLocalWorker && queueAvailable && (!useLocalWorker || !items.contains{item in
-        item.phase != "done" && (item.job != nil || item.phase != "pending") && !isRestartableLocalItem(item)
+        QueueRecovery.isActivePhase(item.phase) && (item.job != nil || item.phase != "pending") && !isRestartableLocalItem(item)
     })}
     var localWorkerConfigurationBlockReason:String? {
         if volunteerMayBeRunning {return "Confirm the volunteer worker has stopped before using or configuring the personal local helper."}
@@ -447,7 +502,7 @@ struct Item: Codable, QueueSubmissionEntry {
     @Published private(set) var proxyAddress=OnlineNetworkSettings.savedProxy?.address ?? ""
     @Published private(set) var uiLanguage=UserDefaults.standard.string(forKey:"uiLanguage") ?? "auto"
     var workerDashboard:URL {workerOrigin.appendingPathComponent("dashboard")}
-    var canChangeWorkerOrigin:Bool {!busy && queueAvailable && !items.contains(where:{$0.phase != "done"})}
+    var canChangeWorkerOrigin:Bool {!busy && queueAvailable && !revocationCleanupPending && !items.contains(where:{QueueRecovery.isActivePhase($0.phase)})}
     func setUILanguage(_ value:String) {
         guard AppLocalization.languages.contains(value) else{return}
         uiLanguage=value;UserDefaults.standard.set(value,forKey:"uiLanguage")
@@ -911,7 +966,7 @@ struct Item: Codable, QueueSubmissionEntry {
             guard file.size>0,file.size<=UInt64(saveInputLimit),!file.name.isEmpty,file.name != ".",file.name != "..",!file.name.contains("/"),!file.name.contains("\\") else {throw WorkerError.invalid("This file exceeds the selected worker's input limit or has an invalid name.")}
             let original=downloadedURL(file)
             guard let size=try original.resourceValues(forKeys:[.fileSizeKey]).fileSize,UInt64(size)==file.size else {throw WorkerError.invalid("Downloaded original missing or size changed.")}
-            if items.contains(where:{$0.sourceResultID==file.id && $0.operation == .decrypt}) {status="This download is already queued for decryption.";return}
+            if items.contains(where:{$0.sourceResultID==file.id && $0.operation == .decrypt && $0.phase != QueueRecovery.savedInputPhase}) {status="This download is already queued for decryption.";return}
             let id=UUID(),folder=directory.appendingPathComponent(id.uuidString,isDirectory:true)
             try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
             let local=folder.appendingPathComponent(file.name)
@@ -948,7 +1003,7 @@ struct Item: Codable, QueueSubmissionEntry {
     @Published var items: [Item] = []
     @Published private(set) var queueAddFailureCount=0
     @Published var status = "Ready" { didSet { queueAddFailureCount=0;recordLog("Activity",status) } }
-    @Published var busy = false
+    @Published var busy = false {didSet {if !busy {clearRevokedJobsIfIdle()}}}
     @Published private(set) var keepAwake = UserDefaults.standard.object(forKey:"keepAwakeDuringWork") as? Bool ?? true
     @Published private(set) var backgroundWork = UserDefaults.standard.object(forKey:"backgroundWork") as? Bool ?? true
     @Published private(set) var manualProcessingMode=QueueProcessingMode(rawValue:UserDefaults.standard.string(forKey:"queueProcessingMode") ?? "")
@@ -1326,7 +1381,7 @@ struct Item: Codable, QueueSubmissionEntry {
         return "GarlicTransfer iOS \(version) | \(UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)\n"+logs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
     }
     func currentBatch(_ op:GarlicCore.Operation)->[Item] {
-        let matching=items.filter{$0.operation==op}
+        let matching=items.filter{$0.operation==op && $0.phase != QueueRecovery.savedInputPhase}
         guard let latest=matching.last else{return []}
         if let id=latest.batchID {return matching.filter{$0.batchID==id}}
         let incomplete=matching.filter{$0.phase != "done"}
@@ -1337,7 +1392,7 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     private func appendToQueue(_ item:Item) {
         var next=item
-        let pending=items.indices.filter{items[$0].operation==item.operation && items[$0].phase != "done"}
+        let pending=items.indices.filter{items[$0].operation==item.operation && QueueRecovery.isActivePhase(items[$0].phase)}
         let batch=pending.compactMap{items[$0].batchID}.last ?? UUID()
         for i in pending {items[i].batchID=batch}
         next.batchID=batch;items.append(next)
@@ -1463,7 +1518,7 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     var canQueueDownloads:Bool {!busy && queueAvailable}
     var queueableDownloads:[DownloadedFile] {
-        let queued=Set(items.filter{$0.operation == .decrypt}.compactMap(\.sourceResultID))
+        let queued=Set(items.filter{$0.operation == .decrypt && $0.phase != QueueRecovery.savedInputPhase}.compactMap(\.sourceResultID))
         return downloadedFiles.filter{file in
             file.size>0 && file.size<=UInt64(saveInputLimit) && !queued.contains(file.id)
         }
@@ -1750,6 +1805,7 @@ struct Item: Codable, QueueSubmissionEntry {
         }
         pruneActivityLogs()
         recordLog("App","Opened")
+        clearRevokedJobsIfIdle()
     }
     func canSaveAccount(id:UUID?,allowDownloadSession:Bool=false)->Bool {
         PSNAccountWritePolicy.allowsSave(accountsAvailable:accountsAvailable,busy:busy,downloading:downloading,phase:downloadPhase,adding:id==nil,allowDownloadSession:allowDownloadSession)
@@ -1891,6 +1947,8 @@ struct Item: Codable, QueueSubmissionEntry {
         if fm.fileExists(atPath:checkpoint.path) {try fm.setAttributes(protection,ofItemAtPath:checkpoint.path)}
     }
     func authorize() {
+        clearRevokedJobsIfIdle()
+        guard !revocationCleanupPending else{return}
         launch { [self] in
             guard queueAvailable else{throw WorkerError.invalid("Open the existing queue before changing authorization.")}
             let previous=credentials
@@ -2596,6 +2654,8 @@ struct Item: Codable, QueueSubmissionEntry {
         recordLog("Queue","Local "+op.rawValue+" batch completed.")
     }
     func runQueue(_ requested:GarlicCore.Operation? = nil) {
+        clearRevokedJobsIfIdle()
+        guard !revocationCleanupPending || useLocalWorker else{return}
         let op=requested ?? operation
         launch(usesLocalHelper:useLocalWorker) { [self] in
             if useLocalWorker {try await runLocalQueue(op);return}
@@ -2738,7 +2798,7 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     var deletableSaveIDs:Set<UUID> {
         let unresolved=Set(items.filter{$0.remoteBatchID != nil && $0.phase != "done"}.compactMap(\.sourceResultID))
-        return Set(downloadedFiles.map(\.id)).subtracting(unresolved).union(items.filter{$0.phase=="done"}.map(\.id))
+        return Set(downloadedFiles.map(\.id)).subtracting(unresolved).union(items.filter{$0.phase=="done" || $0.phase==QueueRecovery.savedInputPhase}.map(\.id))
     }
     var canManageSaves:Bool {!busy && !publishingFiles && queueAvailable}
     func canDeleteSave(_ id:UUID)->Bool {
@@ -3976,6 +4036,19 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             }
                             .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                             .contextMenu {queueBatchMenu(item)}
+                        }
+                    }
+                }
+            }
+            if !model.savedRevokedInputs.isEmpty {
+                Section("Saved inputs from cleared jobs") {
+                    Text("These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist.").garlicFont(.caption).foregroundStyle(.secondary)
+                    ForEach(model.savedRevokedInputs){item in
+                        VStack(alignment:.leading,spacing:6) {
+                            Text(item.filename).garlicFont(.subheadline)
+                            ShareLink(item:model.savedInputURL(item)){Label("Export original",systemImage:"square.and.arrow.up")}.buttonStyle(.borderless)
+                            Button("Queue saved input"){model.queueSavedInput(item.id)}.buttonStyle(.borderless).disabled(model.busy || !model.backendReady)
+                            Button(role:.destructive){saveDeletion=SaveDeletionRequest(ids:[item.id],groupTitle:nil,scope:nil)} label:{Label("Delete local save",systemImage:"trash")}.buttonStyle(.borderless).disabled(!model.canDeleteSave(item.id))
                         }
                     }
                 }

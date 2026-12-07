@@ -91,11 +91,16 @@ public struct AdaptiveQueuePolicy:Sendable {
 }
 
 public enum QueueRecovery {
+    public static let savedInputPhase="saved-input"
+    public static func isActivePhase(_ phase:String)->Bool {phase != "done" && phase != savedInputPhase}
+    public static func shouldArchiveRevokedInput(phase:String,hasRemoteBinding:Bool,hasOutput:Bool,localSelected:Bool)->Bool {
+        isActivePhase(phase) && phase != "local-interrupted" && !hasOutput && (!localSelected || hasRemoteBinding)
+    }
     /// An explicit Encrypt/Resign handoff can repeat a completed result.
     /// Keep the existing failed-job behavior; every other phase (including
     /// unknown future phases) still participates in duplicate detection.
     public static func blocksExplicitResultHandoff(phase:String)->Bool {
-        phase != "done" && phase != "failed"
+        phase != "done" && phase != "failed" && phase != savedInputPhase
     }
     public static func isUnconfirmed(phase:String,hasJob:Bool)->Bool {
         phase=="submitting" && !hasJob

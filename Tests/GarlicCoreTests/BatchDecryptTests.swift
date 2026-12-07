@@ -29,6 +29,19 @@ final class BatchDecryptTests:XCTestCase {
         let oversized=ids.enumerated().map{index,id in BatchDecryptPolicy.Input(id:id,group:"game",name:"sdimg_\(index)",size:10*mib)}
         XCTAssertEqual(BatchDecryptPolicy.select(oversized,starting:ids[0]).count,19)
     }
+    func testRevokedQueueArchivesOnlyHostedUnfinishedInputs() {
+        for phase in ["pending","known","submitting","failed"] {
+            XCTAssertTrue(QueueRecovery.shouldArchiveRevokedInput(phase:phase,hasRemoteBinding:phase != "pending",hasOutput:false,localSelected:false))
+        }
+        for phase in ["done","saved-input","local-interrupted"] {
+            XCTAssertFalse(QueueRecovery.shouldArchiveRevokedInput(phase:phase,hasRemoteBinding:false,hasOutput:false,localSelected:false))
+        }
+        XCTAssertFalse(QueueRecovery.shouldArchiveRevokedInput(phase:"pending",hasRemoteBinding:false,hasOutput:false,localSelected:true))
+        XCTAssertTrue(QueueRecovery.shouldArchiveRevokedInput(phase:"known",hasRemoteBinding:true,hasOutput:false,localSelected:true))
+        XCTAssertFalse(QueueRecovery.shouldArchiveRevokedInput(phase:"known",hasRemoteBinding:true,hasOutput:true,localSelected:false))
+        XCTAssertFalse(QueueRecovery.isActivePhase(QueueRecovery.savedInputPhase))
+        XCTAssertFalse(QueueRecovery.blocksExplicitResultHandoff(phase:QueueRecovery.savedInputPhase))
+    }
     func testCompleteResultRequired()throws {
         try BatchDecryptPolicy.validateReturnedNames(expected:["sdimg_a","sdimg_b"],actual:["sdimg_b","sdimg_a"])
         XCTAssertThrowsError(try BatchDecryptPolicy.validateReturnedNames(expected:["sdimg_a","sdimg_b"],actual:["sdimg_a"]))

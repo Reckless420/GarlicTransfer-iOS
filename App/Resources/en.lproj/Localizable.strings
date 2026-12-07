@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Delete local saves, linked results and matching GarlicTransfer Files copies.\nPS5 saves and separate exports are kept.";
 "Batch decryption" = "Batch decryption";
 "Batch decryption (Experimental)" = "Batch decryption (Experimental)";
-"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total.\nExisting accepted jobs, encryption and local processing stay separate.";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 200 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 200 MiB total.\nExisting accepted jobs, encryption and local processing stay separate.";
 
 "Queue all for this game (%lld)" = "Queue all for this game (%lld)";
 "Queue this download (%lld)" = "Queue this download (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "Failed · %@";
 "Batch resigning" = "Batch resigning";
 "Batch resigning (Experimental)" = "Batch resigning (Experimental)";
-"Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job.\nIncomplete results retain the accepted job.";
+"Combine up to 20 compatible PS5 images for the same target account, up to 200 MiB per job. Incomplete results retain the accepted job." = "Combine up to 20 compatible PS5 images for the same target account, up to 200 MiB per job.\nIncomplete results retain the accepted job.";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "Place a ZIP in Files → GarlicTransfer → Imports or Exports.";
 "Import (%lld)" = "Import (%lld)";
 "Title ID (PPSA12345)" = "Title ID (PPSA12345)";
@@ -1384,3 +1384,9 @@
 "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct." = "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct.";
 "Worker payload sent" = "Worker payload sent";
 "Worker launch not confirmed" = "Worker launch not confirmed";
+"Authorization revoked. Queue cleared. Saves kept." = "Authorization revoked. Queue cleared. Saves kept.";
+"Could not clear revoked jobs. Saves kept. Retry authorization after checking storage." = "Could not clear revoked jobs. Saves kept. Retry authorization after checking storage.";
+"Saved input queued. Tap Start / resume queue." = "Saved input queued. Tap Start / resume queue.";
+"Saved inputs from cleared jobs" = "Saved inputs from cleared jobs";
+"These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist.";
+"Queue saved input" = "Queue saved input";
