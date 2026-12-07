@@ -1170,3 +1170,4 @@
 "Enter a valid version and GitHub token." = "请输入有效版本和 GitHub 令牌。";
 "Could not identify the candidate source commit." = "无法识别候选源提交。";
 "Incomplete or divergent commit comparison. Enter notes manually." = "提交比较不完整或已分叉。请手动输入说明。";
+"Dismiss keyboard" = "收起键盘";

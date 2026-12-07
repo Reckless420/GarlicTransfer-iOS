@@ -479,6 +479,8 @@ private enum UpdateTokenStore {
     @State private var confirmPublish=false
     @State private var publishVersion=AppBuild.installed?.version ?? "0.4.23"
     @State private var publishBuild=String(AppBuild.installed?.build ?? 112)
+    private enum PublishingField:Hashable {case version,build,notes}
+    @FocusState private var publishingField:PublishingField?
     @State private var releaseNotes=""
     @State private var confirmRegenerateNotes=false
     private func generateNotes() {
@@ -638,8 +640,8 @@ private enum UpdateTokenStore {
                     Text("Stable").tag(PublicReleaseType.stable)
                     Text("Prerelease").tag(PublicReleaseType.prerelease)
                 }.disabled(monitor.busy)
-                TextField("Version",text:$publishVersion).keyboardType(.decimalPad).autocorrectionDisabled().disabled(monitor.busy)
-                TextField("Build number",text:$publishBuild).keyboardType(.numberPad).disabled(monitor.busy)
+                TextField("Version",text:$publishVersion).keyboardType(.decimalPad).autocorrectionDisabled().focused($publishingField,equals:.version).disabled(monitor.busy)
+                TextField("Build number",text:$publishBuild).keyboardType(.numberPad).focused($publishingField,equals:.build).disabled(monitor.busy)
                 Text("Release notes").garlicFont(.caption).foregroundStyle(.secondary)
                 Button {
                     if releaseNotes.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {generateNotes()}
@@ -654,7 +656,10 @@ private enum UpdateTokenStore {
                         Button("Generate changelog"){generateNotes()}
                         Button("Cancel",role:.cancel){}
                     }
-                TextEditor(text:$releaseNotes).frame(minHeight:140).disabled(monitor.busy)
+                TextEditor(text:$releaseNotes).frame(minHeight:140).focused($publishingField,equals:.notes).disabled(monitor.busy)
+                if publishingField != nil {
+                    Button {publishingField=nil} label:{Label("Dismiss keyboard",systemImage:"keyboard.chevron.compact.down")}
+                }
                 Text("Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow.").garlicFont(.caption).foregroundStyle(.secondary)
                 Toggle("Automatically update README changelog",isOn:$updateREADME).disabled(monitor.busy)
                 if releaseType == .stable {
@@ -770,6 +775,15 @@ private enum UpdateTokenStore {
             }
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Updates")
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement:.keyboard) {
+                if publishingField != nil {
+                    Spacer()
+                    Button("Done"){publishingField=nil}
+                }
+            }
+        }
         .onAppear {
             refreshSigners()
             monitor.check()

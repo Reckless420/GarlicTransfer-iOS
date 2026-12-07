@@ -1170,3 +1170,4 @@
 "Enter a valid version and GitHub token." = "Introduce una versión y un token de GitHub válidos.";
 "Could not identify the candidate source commit." = "No se pudo identificar el commit candidato.";
 "Incomplete or divergent commit comparison. Enter notes manually." = "Comparación incompleta o divergente. Introduce notas manualmente.";
+"Dismiss keyboard" = "Ocultar teclado";
