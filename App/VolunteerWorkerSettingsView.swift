@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
+import SafariServices
 import GarlicCore
 
 @MainActor struct VolunteerWorkerSettingsView:View {
@@ -185,6 +186,8 @@ private struct VolunteerConfigDocument:FileDocument {
     @State private var workerKey=""
     @State private var ftpConfirmedKey:String?
     @State private var replacingKey=false
+    @State private var showKeyPage=false
+    @State private var showSetupGuide=true
     private var validFTPPort:UInt16? {
         guard let port=UInt16(exactly:ftpPort),port>0,![9021,9022,9023,9024,8088].contains(ftpPort) else{return nil}
         return port
@@ -208,18 +211,21 @@ private struct VolunteerConfigDocument:FileDocument {
                     LabeledContent("Connection mode",value:"HTTP")
                     LabeledContent("Kill-switch port",value:"8088")
                     Text("Draft settings are saved on this device until applied.").garlicFont(.caption).foregroundStyle(.secondary)
-                    Stepper(value:$pollInterval,in:60...600,step:30) {
+                    Stepper(value:$pollInterval,in:30...600,step:30) {
                         LabeledContent("Polling interval (seconds)",value:String(config.pollInterval))
                     }.disabled(blocked)
                     Stepper(value:$httpWorkers,in:1...8) {
                         LabeledContent("HTTP concurrent workers",value:String(config.httpWorkers))
                     }.disabled(blocked)
                     Button("Restore worker defaults"){pollInterval=60;httpWorkers=1}.disabled(blocked)
+                    Button {showKeyPage=true} label:{
+                        Label("Generate volunteer worker key",systemImage:"key")
+                    }.disabled(blocked)
+                    Text("Sign in on the official GarlicSaves page, generate a key and copy it before closing the page.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 Section("FTP configuration (Experimental)") {
                     Toggle("Enable experimental FTP",isOn:$ftpEnabled).disabled(blocked)
                     if ftpEnabled {
-                        Link("Generate volunteer worker key",destination:URL(string:"https://garlicsaves.com/contribute")!)
                         SecureField("Volunteer worker key",text:$workerKey)
                             .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .disabled(blocked)
@@ -252,11 +258,27 @@ private struct VolunteerConfigDocument:FileDocument {
                     if blocked {Text("Confirm worker shutdown before changing configuration.").garlicFont(.caption).foregroundStyle(.orange)}
                     if exportError {Text("Could not export worker configuration.").foregroundStyle(.red)}
                     Link("Official configuration source",destination:URL(string:"https://github.com/earthonion/garlic-worker/blob/v1.7.5/src/config.c")!)
+                    DisclosureGroup("How to set up your worker",isExpanded:$showSetupGuide) {
+                        VStack(alignment:.leading,spacing:12) {
+                            Text("1. Prepare your PS5").fontWeight(.semibold)
+                            Text("Start your jailbreak and payload loader on port 9021. Start an FTP server on your PS5 and note its port. Select your console in Configure JB PS5. Stop any existing workers first.")
+                            Text("2. Get your worker key").fontWeight(.semibold)
+                            Text("Tap Generate volunteer worker key, sign in, enter a name such as My PS5 and generate a key. Copy the key while it is visible. Do not use your personal API key.")
+                            Text("3. Set up through the app").fontWeight(.semibold)
+                            Text("Enable experimental FTP, enter the FTP port shown on your PS5 and paste the key into Volunteer worker key. Tap Set up worker on PS5 and approve the request. Wait for the configuration to be verified.")
+                            Text("4. Start contributing").fontWeight(.semibold)
+                            Text("Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance.")
+                            Text("Manual setup if FTP fails").fontWeight(.semibold)
+                            Text("Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app.")
+                            Text("Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start.").foregroundStyle(.secondary)
+                        }.garlicFont(.caption)
+                    }
                 }
             }.listRowBackground(palette.card)
         }
         .garlicListBackground(palette.background)
         .navigationTitle("Volunteer worker configuration")
+        .sheet(isPresented:$showKeyPage) {VolunteerKeyBrowser().ignoresSafeArea()}
         .confirmationDialog("Export worker configuration?",isPresented:$confirmExport,titleVisibility:.visible) {
             Button("I understand. Export settings") {
                 guard !blocked else{return}
@@ -286,4 +308,13 @@ private struct VolunteerConfigDocument:FileDocument {
             if case .failure = result {exportError=true} else {exportError=false}
         }
     }
+}
+
+@MainActor private struct VolunteerKeyBrowser:UIViewControllerRepresentable {
+    func makeUIViewController(context:Context)->SFSafariViewController {
+        let browser=SFSafariViewController(url:URL(string:"https://garlicsaves.com/contribute")!)
+        browser.dismissButtonStyle = .done
+        return browser
+    }
+    func updateUIViewController(_ uiViewController:SFSafariViewController,context:Context) {}
 }

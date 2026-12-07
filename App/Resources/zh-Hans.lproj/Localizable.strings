@@ -1305,3 +1305,17 @@
 
 "Stop the personal local helper before contributing." = "贡献前请停止个人本地助手。";
 "Payload listener reachable. Return to Contribute as a Worker to continue." = "载荷监听器可访问。返回贡献工作节点页面继续。";
+
+"Sign in on the official GarlicSaves page, generate a key and copy it before closing the page." = "登录 GarlicSaves 官方页面，生成密钥并在关闭页面前复制。";
+"How to set up your worker" = "如何设置工作节点";
+"1. Prepare your PS5" = "1. 准备 PS5";
+"Start your jailbreak and payload loader on port 9021. Start an FTP server on your PS5 and note its port. Select your console in Configure JB PS5. Stop any existing workers first." = "启动越狱和端口 9021 上的载荷加载器。在 PS5 上启动 FTP 服务器并记下端口。在配置越狱 PS5 中选择主机。先停止现有节点。";
+"2. Get your worker key" = "2. 获取工作节点密钥";
+"Tap Generate volunteer worker key, sign in, enter a name such as My PS5 and generate a key. Copy the key while it is visible. Do not use your personal API key." = "点击生成志愿工作节点密钥，登录后输入名称（例如我的 PS5）并生成密钥。趁密钥可见时复制。不要使用个人 API 密钥。";
+"3. Set up through the app" = "3. 通过应用设置";
+"Enable experimental FTP, enter the FTP port shown on your PS5 and paste the key into Volunteer worker key. Tap Set up worker on PS5 and approve the request. Wait for the configuration to be verified." = "启用实验性 FTP，输入 PS5 显示的 FTP 端口，将密钥粘贴到志愿工作节点密钥中。点击在 PS5 上设置工作节点并批准请求。等待配置验证。";
+"4. Start contributing" = "4. 开始贡献";
+"Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance." = "返回贡献工作节点页面，点击启动志愿工作节点并同意提示。检查 PS5 通知和官方贡献页面。应用记录传输，但无法确认服务器接受状态。";
+"Manual setup if FTP fails" = "FTP 失败时手动设置";
+"Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app." = "从 GarlicSaves 网站复制完整配置，或将导出的设置与生成的密钥一起使用。备份现有配置。使用 FTP 客户端将 config.ini 保存至 PS5 的 /data/garlic/ 目录。然后在应用中启动节点。";
+"Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start." = "请保护密钥并使用可信的本地网络。初次使用建议将轮询间隔设为 60 秒，HTTP 并发节点数设为 1。";

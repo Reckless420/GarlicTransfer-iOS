@@ -1305,3 +1305,17 @@
 
 "Stop the personal local helper before contributing." = "Pare o helper local pessoal antes de contribuir.";
 "Payload listener reachable. Return to Contribute as a Worker to continue." = "Carregador acessível. Volte a Contribuir como worker para continuar.";
+
+"Sign in on the official GarlicSaves page, generate a key and copy it before closing the page." = "Entre na página oficial do GarlicSaves, gere uma chave e copie antes de fechar a página.";
+"How to set up your worker" = "Como configurar seu worker";
+"1. Prepare your PS5" = "1. Prepare seu PS5";
+"Start your jailbreak and payload loader on port 9021. Start an FTP server on your PS5 and note its port. Select your console in Configure JB PS5. Stop any existing workers first." = "Inicie o jailbreak e o carregador na porta 9021. Inicie um servidor FTP no PS5 e anote sua porta. Selecione o console em Configurar PS5 com jailbreak. Pare os workers existentes primeiro.";
+"2. Get your worker key" = "2. Obtenha sua chave do worker";
+"Tap Generate volunteer worker key, sign in, enter a name such as My PS5 and generate a key. Copy the key while it is visible. Do not use your personal API key." = "Toque em Gerar chave do worker voluntário, entre na sua conta, digite um nome como Meu PS5 e gere a chave. Copie enquanto estiver visível. Não use sua chave de API pessoal.";
+"3. Set up through the app" = "3. Configure pelo app";
+"Enable experimental FTP, enter the FTP port shown on your PS5 and paste the key into Volunteer worker key. Tap Set up worker on PS5 and approve the request. Wait for the configuration to be verified." = "Ative o FTP experimental, informe a porta FTP exibida no PS5 e cole a chave em Chave do worker voluntário. Toque em Configurar worker no PS5 e aprove a solicitação. Aguarde a verificação.";
+"4. Start contributing" = "4. Comece a contribuir";
+"Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance." = "Volte a Contribuir como worker, toque em Iniciar worker voluntário e aceite o aviso. Confira a notificação no PS5 e a página oficial. O app registra o envio, mas não confirma a aceitação pelo servidor.";
+"Manual setup if FTP fails" = "Configuração manual se o FTP falhar";
+"Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app." = "Copie a configuração completa do GarlicSaves ou use os ajustes exportados com a chave gerada. Faça backup da configuração existente. Use um cliente FTP para salvar config.ini em /data/garlic/ no PS5. Depois inicie o worker pelo app.";
+"Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start." = "Mantenha sua chave privada. Use uma rede local confiável. Para começar, deixe o intervalo em 60 segundos e os workers HTTP simultâneos em 1.";

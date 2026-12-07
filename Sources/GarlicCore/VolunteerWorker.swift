@@ -46,7 +46,7 @@ public struct VolunteerWorkerConfig:Equatable,Sendable {
     public let pollInterval:Int
     public let httpWorkers:Int
     public init(pollInterval:Int=60,httpWorkers:Int=1) {
-        self.pollInterval=min(600,max(60,pollInterval))
+        self.pollInterval=min(600,max(30,pollInterval))
         self.httpWorkers=min(8,max(1,httpWorkers))
     }
     public var settingsText:String {
@@ -70,7 +70,7 @@ public extension VolunteerWorkerConfig {
         }.first
         let poll=Int(values["pollInterval"] ?? "60")
         let workers=Int(concurrencyKey.flatMap{values[$0]} ?? "1")
-        guard let poll,let workers,(60...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
+        guard let poll,let workers,(30...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
         return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
     }
     static func validWorkerKey(_ key:String)->Bool {

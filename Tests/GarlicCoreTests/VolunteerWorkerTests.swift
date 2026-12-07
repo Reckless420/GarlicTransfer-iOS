@@ -29,7 +29,7 @@ final class VolunteerWorkerTests:XCTestCase {
         let config=VolunteerWorkerConfig()
         XCTAssertEqual(config.settingsText,"serverHost=garlicsaves.com\nserverPort=80\nconnectionMode=http\npollInterval=60\nhttpConcurrentWorkers=1\nkillPort=8088\n")
         let bounded=VolunteerWorkerConfig(pollInterval:0,httpWorkers:99)
-        XCTAssertEqual(bounded.pollInterval,60)
+        XCTAssertEqual(bounded.pollInterval,30)
         XCTAssertEqual(bounded.httpWorkers,8)
         XCTAssertEqual(VolunteerWorkerConfig(pollInterval:999,httpWorkers:0).pollInterval,600)
         XCTAssertEqual(VolunteerWorkerConfig(pollInterval:999,httpWorkers:0).httpWorkers,1)
@@ -50,6 +50,13 @@ final class VolunteerWorkerTests:XCTestCase {
         XCTAssertThrowsError(try updated.mergedExisting(Data("workerKey=x\nkillPort=9999\n".utf8)))
         XCTAssertThrowsError(try updated.mergedExisting(Data("pollInterval=60\n".utf8)))
         XCTAssertThrowsError(try updated.mergedExisting(Data("workerKey=x\nworkerKey=y\n".utf8)))
+    }
+    func testOfficialWebsiteConfiguration()throws {
+        let official=Data("serverHost=garlicsaves.com\nserverPort=80\nworkerKey=example-volunteer-key\npollInterval=30\n".utf8)
+        let parsed=try VolunteerWorkerConfig.existingSettings(official)
+        XCTAssertEqual(parsed.pollInterval,30)
+        XCTAssertEqual(parsed.httpWorkers,1)
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(parsed.mergedExisting(official)),parsed)
     }
     func testFirstTimeVolunteerConfiguration()throws {
         let config=VolunteerWorkerConfig(pollInterval:120,httpWorkers:1)
