@@ -32,6 +32,8 @@ struct Item: Codable, QueueSubmissionEntry {
     let account: String
     var phase: String = "pending"
     var job: Job?
+    // A 404 is not evidence of terminal failure. Preserve the accepted job.
+    var remoteJobUnavailable:Bool?
     var output: String?
     var ownerID: String?
     var ownerChecked: Bool?
@@ -835,6 +837,7 @@ struct Item: Codable, QueueSubmissionEntry {
         if let message=queueMessages[item.id] {return message.text(privateMode:privateMode)}
         if QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {return busy ? "Submitting…" : "Submission unconfirmed"}
         if item.phase=="local-interrupted" {return busy ? "Processing locally…" : "Local job interrupted · restart from input"}
+        if item.phase=="known" && item.remoteJobUnavailable==true {return "Job unavailable · review required"}
         if item.phase=="known" {return busy ? "Accepted" : "Accepted · resumable"}
         return item.phase.capitalized
     }
@@ -846,6 +849,9 @@ struct Item: Codable, QueueSubmissionEntry {
         if !busy && status=="Ready" && !pending.isEmpty {
             if pending.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
                 return "Submission needs recovery. Resume accepted jobs or resolve the unconfirmed file below."
+            }
+            if pending.contains(where:{$0.phase=="known" && $0.remoteJobUnavailable==true}) {
+                return "An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing."
             }
             return "\(pending.count) save(s) waiting to resume."
         }
@@ -1192,8 +1198,21 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     func canRetryFailedBatch(_ item:Item)->Bool {
         !busy && queueAvailable && remoteBatchMembers(item).allSatisfy {
-            QueueRecovery.canRetryFailed(phase:$0.phase,hasJob:$0.job != nil,hasOutput:$0.output != nil)
+            QueueRecovery.canRetryFailed(phase:$0.phase,hasJob:$0.job != nil,hasOutput:$0.output != nil) ||
+            ($0.phase=="known" && $0.remoteJobUnavailable==true && $0.job != nil && $0.output==nil && garlicSavesAuthorizationState == .verified)
         }
+    }
+    func retryUnavailableJob(_ id:UUID)->Bool {
+        items.first(where:{$0.id==id}).map{$0.phase=="known" && $0.remoteJobUnavailable==true} ?? false
+    }
+    func retryQueueLabel(_ id:UUID)->String {
+        retryUnavailableJob(id) ? "Requeue unavailable job" : (retryUsesSingleEncryption(id) ? "Retry individually" : "Retry batch")
+    }
+    func retryQueueDescription(_ id:UUID)->String {
+        if retryUnavailableJob(id) {
+            return "GarlicSaves cannot find this accepted job. Check the dashboard first. Requeuing may create a duplicate job if the original still exists. Your saved inputs are kept."
+        }
+        return retryUsesSingleEncryption(id) ? "The server rejected this encryption batch. Requeue each save as an individual encryption job instead? Original files are kept." : "The server confirmed this batch failed. Requeue its saves for a new attempt? Original files are kept."
     }
     func retryUsesSingleEncryption(_ id:UUID)->Bool {
         guard let item=items.first(where:{$0.id==id}),item.operation == .encrypt else{return false}
@@ -1204,15 +1223,16 @@ struct Item: Codable, QueueSubmissionEntry {
         let old=items
         let ids=queueRemovalGroup(item)
         let individual=retryUsesSingleEncryption(id)
+        let unavailable=retryUnavailableJob(id)
         for index in items.indices where ids.contains(items[index].id) {
-            items[index].phase="pending";items[index].job=nil;items[index].remoteBatchID=nil;items[index].remoteEncryptImage=nil
+            items[index].phase="pending";items[index].job=nil;items[index].remoteJobUnavailable=nil;items[index].remoteBatchID=nil;items[index].remoteEncryptImage=nil
             if individual {items[index].retryEncryptIndividually=true}
         }
         do {
             try persist()
             for member in ids {queueMessages.removeValue(forKey:member)}
-            status=individual ? "Failed encryption batch requeued as individual saves. Tap Start / resume queue." : "Failed saves requeued. Tap Start / resume queue."
-            recordLog("Queue","Requeued \(ids.count) saves after confirmed worker failure. Original files retained.")
+            status=unavailable ? "Saves requeued. Tap Start / resume queue." : (individual ? "Failed encryption batch requeued as individual saves. Tap Start / resume queue." : "Failed saves requeued. Tap Start / resume queue.")
+            recordLog("Queue",unavailable ? "Explicitly requeued \(ids.count) saves from an unavailable accepted job. Inputs retained." : "Requeued \(ids.count) saves after confirmed worker failure. Original files retained.")
         } catch {items=old;status="Recovery failed: "+error.localizedDescription}
     }
     func canCancelQueueBatch(_ item:Item)->Bool {
@@ -1716,9 +1736,19 @@ struct Item: Codable, QueueSubmissionEntry {
             authorization=code
             status="Approve the displayed code in Safari"
             let replacement=try await api.waitForAuthorization(code)
-            try await api.verifyReplacement(replacement,previous:previous,jobs:bound.compactMap(\.job),
-                                            hasBoundWork:!bound.isEmpty,hasUnidentifiedWork:bound.contains(where:{$0.job==nil}))
+            let missing=try await api.verifyReplacement(replacement,previous:previous,jobs:bound.compactMap(\.job),
+                                            hasBoundWork:!bound.isEmpty,hasUnidentifiedWork:bound.contains(where:{$0.job==nil}),allowMissingJobs:true)
             try Task.checkCancellation()
+            // Retain every job ID and token. Persist review flags before changing
+            // credentials. A successful approval is not proof of job migration.
+            let before=items
+            let boundIDs=Set(bound.map(\.id))
+            for index in items.indices where boundIDs.contains(items[index].id) {
+                if let job=items[index].job {
+                    items[index].remoteJobUnavailable=missing.contains(job) ? true : nil
+                }
+            }
+            do {try persist()} catch {items=before;throw error}
             try Keychain.save(replacement,origin:workerOrigin)
             invalidateAccountStatus();credentials=replacement;authorization=nil;status="Authorized"
             api=WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy,credentials:replacement)
@@ -2502,6 +2532,14 @@ struct Item: Codable, QueueSubmissionEntry {
                                 recordLog("Queue","The server confirmed that the encryption batch failed. Retry individually to requeue these saves.")
                             }
                             recordLog("Queue","Worker confirmed job failure: "+failure.localizedDescription)
+                        } else if case WorkerError.http(404,_) = error,let item=items.first(where:{$0.id==id}) {
+                            let ids=queueRemovalGroup(item),previous=items
+                            for index in items.indices where ids.contains(items[index].id) && items[index].phase=="known" {
+                                items[index].remoteJobUnavailable=true
+                            }
+                            do {try persist()} catch {items=previous;throw error}
+                            reportQueueItem(id,"Job unavailable · review required")
+                            terminalError=WorkerError.invalid("An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing.")
                         } else {
                             reportQueueItem(id,"Paused, accepted job retained")
                         }
@@ -2998,17 +3036,17 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             importRequest=nil
             model.reportImportEvent("File selection cancelled.")
         })
-        .alert(LocalizedStringKey(cancelQueueID != nil ? "Cancel batch locally?" : (retryQueueID != nil ? "Retry failed batch?" : "Remove from queue?")),isPresented:Binding(get:{!queueRemovalIDs.isEmpty || retryQueueID != nil || cancelQueueID != nil},set:{if !$0 {queueRemovalIDs=[];retryQueueID=nil;cancelQueueID=nil}})) {
+        .alert(LocalizedStringKey(cancelQueueID != nil ? "Cancel batch locally?" : (retryQueueID != nil ? "Requeue selected saves?" : "Remove from queue?")),isPresented:Binding(get:{!queueRemovalIDs.isEmpty || retryQueueID != nil || cancelQueueID != nil},set:{if !$0 {queueRemovalIDs=[];retryQueueID=nil;cancelQueueID=nil}})) {
             if let id=cancelQueueID {
                 Button("Cancel batch locally",role:.destructive) {cancelQueueID=nil;Task{await model.cancelQueueBatch(id)}}
             } else if let id=retryQueueID {
-                Button(LocalizedStringKey(model.retryUsesSingleEncryption(id) ? "Retry individually" : "Retry batch")) {model.retryFailedBatch(id);retryQueueID=nil}
+                Button(LocalizedStringKey(model.retryQueueLabel(id))) {model.retryFailedBatch(id);retryQueueID=nil}
             } else {
                 Button("Remove",role:.destructive) {model.removeQueueItems(queueRemovalIDs);queueRemovalIDs=[]}
             }
             Button("Keep batch",role:.cancel){queueRemovalIDs=[];retryQueueID=nil;cancelQueueID=nil}
         } message:{
-            Text(model.localized(cancelQueueID != nil ? "Pause processing and remove this batch from the local queue. Other saves remain queued. An accepted server job may continue. Original files are kept." : (retryQueueID != nil ? ((retryQueueID.map{model.retryUsesSingleEncryption($0)} ?? false) ? "The server rejected this encryption batch. Requeue each save as an individual encryption job instead? Original files are kept." : "The server confirmed this batch failed. Requeue its saves for a new attempt? Original files are kept.") : model.queueRemovalDescription(queueRemovalIDs))))
+            Text(model.localized(cancelQueueID != nil ? "Pause processing and remove this batch from the local queue. Other saves remain queued. An accepted server job may continue. Original files are kept." : (retryQueueID != nil ? (retryQueueID.map{model.retryQueueDescription($0)} ?? "") : model.queueRemovalDescription(queueRemovalIDs))))
         }
         .alert("Cannot import yet",isPresented:Binding(get:{importAlert != nil},set:{if !$0 {importAlert=nil}})) {
             Button("OK",role:.cancel){
@@ -3843,9 +3881,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private func queueBatchMenu(_ item:Item)->some View {
         let isBatch=model.remoteBatchMembers(item).count>1
         if model.canRetryFailedBatch(item) {
-            Button {retryQueueID=item.id} label:{Label(LocalizedStringKey(model.retryUsesSingleEncryption(item.id) ? "Retry individually" : (isBatch ? "Retry batch" : "Retry save")),systemImage:"arrow.clockwise")}
+            Button {retryQueueID=item.id} label:{Label(LocalizedStringKey(model.retryUnavailableJob(item.id) ? "Requeue unavailable job" : (model.retryUsesSingleEncryption(item.id) ? "Retry individually" : (isBatch ? "Retry batch" : "Retry save"))),systemImage:"arrow.clockwise")}
         }
-        if QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
+        if item.remoteJobUnavailable==true || QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
             Link(destination:model.workerDashboard){Label("Check GarlicSaves dashboard",systemImage:"safari")}
         }
         if model.canCancelQueueBatch(item) {
@@ -3860,7 +3898,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private func queueRemoveButton(_ item:Item)->some View {
         if item.phase != "done" {
             if model.canRetryFailedBatch(item) {
-                Button(LocalizedStringKey(model.retryUsesSingleEncryption(item.id) ? "Retry individually" : "Retry batch")){retryQueueID=item.id}.buttonStyle(.borderless)
+                Button(LocalizedStringKey(model.retryQueueLabel(item.id))){retryQueueID=item.id}.buttonStyle(.borderless)
+                if model.retryUnavailableJob(item.id) {Link("Check GarlicSaves dashboard",destination:model.workerDashboard)}
             } else if !model.busy && QueueRecovery.isUnconfirmed(phase:item.phase,hasJob:item.job != nil) {
                 Text("Upload interrupted. Check the dashboard before removing this batch.").garlicFont(.caption).foregroundStyle(.secondary)
                 Link("Check GarlicSaves dashboard",destination:model.workerDashboard)

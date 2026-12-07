@@ -352,9 +352,9 @@ public final class WorkerClient: @unchecked Sendable {
             throw WorkerError.http(http.statusCode, reason)
         }
     }
-    public func accountStatus(key:String) async throws -> GarlicSavesAccount {
+    public func accountStatus(key:String,replacement:Credentials?=nil) async throws -> GarlicSavesAccount {
         guard !key.isEmpty else{throw WorkerError.invalid("Authorize GarlicSaves first")}
-        var req=request("api/v1/account",key:key)
+        var req=request("api/v1/account",key:key,replacement:replacement)
         req.timeoutInterval=12
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -434,13 +434,26 @@ public final class WorkerClient: @unchecked Sendable {
         }
     }
 
-    public func verifyReplacement(_ replacement:Credentials,previous:Credentials?,jobs:[Job],hasBoundWork:Bool,hasUnidentifiedWork:Bool)async throws {
+    /// A missing job is not a confirmed failure. A newly approved installation
+    /// can be restored for the same account while its inaccessible jobs remain
+    /// recorded and require explicit recovery. Other errors still fail closed.
+    @discardableResult public func verifyReplacement(_ replacement:Credentials,previous:Credentials?,jobs:[Job],hasBoundWork:Bool,hasUnidentifiedWork:Bool,allowMissingJobs:Bool=false)async throws->Set<Job> {
         guard try WorkerReauthorization.requiresJobVerification(previous:previous,replacement:replacement,
-            hasBoundWork:hasBoundWork || !jobs.isEmpty,hasUnidentifiedWork:hasUnidentifiedWork) else{return}
-        var verified=Set<Job>()
+            hasBoundWork:hasBoundWork || !jobs.isEmpty,hasUnidentifiedWork:hasUnidentifiedWork) else{return []}
+        var verified=Set<Job>(),missing=Set<Job>()
         for job in jobs where verified.insert(job).inserted {
-            try await verifyAccess(to:job,key:replacement.worker_key,replacement:replacement)
+            do {try await verifyAccess(to:job,key:replacement.worker_key,replacement:replacement)}
+            catch WorkerError.http(404,_) where allowMissingJobs && !hasUnidentifiedWork {
+                missing.insert(job)
+            }
         }
+        if !missing.isEmpty {
+            let account=try await accountStatus(key:replacement.worker_key,replacement:replacement)
+            guard account.username==replacement.username else {
+                throw WorkerError.invalid("Use the original GarlicSaves account to protect the current queue.")
+            }
+        }
+        return missing
     }
 
     public func verifyAccess(to job:Job,key:String,replacement:Credentials?=nil)async throws {

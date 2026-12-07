@@ -115,6 +115,36 @@ final class WorkerAPIContractTests:XCTestCase {
         return (WorkerClient(origin:URL(string:"https://"+host)!,configuration:configuration),host)
     }
 
+    func testReplacementCanPreserveMissingJobAfterLiveAccountVerification()async throws {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"replacement")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Installation-Id"),"new-installation")
+            requests.add()
+            switch request.url?.path {
+            case "/api/v1/jobs/missing":
+                XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"original-token")
+                return (404,[:],Data(#"{"error":"Job not found"}"#.utf8))
+            case "/api/v1/account":
+                return (200,[:],Data(#"{"username":"owner","supporter":false}"#.utf8))
+            default:return nil
+            }
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let old=Credentials(worker_key:"old",installation_id:"old-installation",username:"owner")
+        let replacement=Credentials(worker_key:"replacement",installation_id:"new-installation",username:"owner")
+        let job=Job(job_id:"missing",job_token:"original-token")
+        let missing=try await worker.verifyReplacement(replacement,previous:old,jobs:[job,job],hasBoundWork:true,hasUnidentifiedWork:false,allowMissingJobs:true)
+        XCTAssertEqual(missing,Set([job]))
+        XCTAssertEqual(requests.value,2)
+        do {
+            _=try await worker.verifyReplacement(replacement,previous:old,jobs:[job],hasBoundWork:true,hasUnidentifiedWork:false)
+            XCTFail("Strict replacement must still reject a missing job")
+        } catch {
+            guard case WorkerError.http(404,_)=error else{return XCTFail(error.localizedDescription)}
+        }
+    }
+
     func testSameInstallationReplacementDeniedOnSecondOutstandingJob()async {
         let requests=RequestCounter()
         let (worker,host)=client {request in

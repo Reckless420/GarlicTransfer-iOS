@@ -1200,3 +1200,9 @@
 "Fast access verified. Preferred processing mode restored." = "快速处理权限已验证。已恢复首选处理模式。";
 "GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "GarlicSaves 授权已失效。请在设置中重新授权。现有存档和已接受的任务将保留。";
 "Refresh authorization" = "刷新授权";
+"Job unavailable · review required" = "任务不可用 · 需要检查";
+"An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing." = "已接受的任务不可用。重新加入队列前请查看 GarlicSaves 控制面板。";
+"Requeue unavailable job" = "将不可用任务重新加入队列";
+"GarlicSaves cannot find this accepted job. Check the dashboard first. Requeuing may create a duplicate job if the original still exists. Your saved inputs are kept." = "GarlicSaves 找不到此已接受的任务。请先查看控制面板。如果原任务仍存在，重新加入队列可能产生重复任务。原始输入文件将保留。";
+"Requeue selected saves?" = "将所选存档重新加入队列？";
+"Saves requeued. Tap Start / resume queue." = "存档已重新加入队列。点击开始 / 恢复队列。";

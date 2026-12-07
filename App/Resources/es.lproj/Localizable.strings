@@ -1200,3 +1200,9 @@
 "Fast access verified. Preferred processing mode restored." = "Acceso rápido verificado. Se ha restaurado el modo de procesamiento preferido.";
 "GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "La autorización de GarlicSaves ya no es válida. Vuelve a autorizar en Ajustes. Las partidas y los trabajos aceptados se conservan.";
 "Refresh authorization" = "Actualizar autorización";
+"Job unavailable · review required" = "Trabajo no disponible · requiere revisión";
+"An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing." = "Un trabajo aceptado no está disponible. Consulta el panel de GarlicSaves antes de volver a ponerlo en cola.";
+"Requeue unavailable job" = "Volver a poner en cola el trabajo no disponible";
+"GarlicSaves cannot find this accepted job. Check the dashboard first. Requeuing may create a duplicate job if the original still exists. Your saved inputs are kept." = "GarlicSaves no encuentra este trabajo aceptado. Consulta primero el panel. Volver a ponerlo en cola puede crear un trabajo duplicado si el original aún existe. Los archivos de entrada se conservan.";
+"Requeue selected saves?" = "¿Volver a poner en cola las partidas seleccionadas?";
+"Saves requeued. Tap Start / resume queue." = "Partidas devueltas a la cola. Pulsa Iniciar / reanudar cola.";

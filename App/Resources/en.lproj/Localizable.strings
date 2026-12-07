@@ -1200,3 +1200,9 @@
 "Fast access verified. Preferred processing mode restored." = "Fast access verified. Preferred processing mode restored.";
 "GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept.";
 "Refresh authorization" = "Refresh authorization";
+"Job unavailable · review required" = "Job unavailable · review required";
+"An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing." = "An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing.";
+"Requeue unavailable job" = "Requeue unavailable job";
+"GarlicSaves cannot find this accepted job. Check the dashboard first. Requeuing may create a duplicate job if the original still exists. Your saved inputs are kept." = "GarlicSaves cannot find this accepted job. Check the dashboard first. Requeuing may create a duplicate job if the original still exists. Your saved inputs are kept.";
+"Requeue selected saves?" = "Requeue selected saves?";
+"Saves requeued. Tap Start / resume queue." = "Saves requeued. Tap Start / resume queue.";

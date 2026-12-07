@@ -1200,3 +1200,9 @@
 "Fast access verified. Preferred processing mode restored." = "Accès rapide vérifié. Le mode de traitement préféré est rétabli.";
 "GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "L’autorisation GarlicSaves n’est plus valide. Autorisez à nouveau dans les réglages. Les sauvegardes et les tâches acceptées sont conservées.";
 "Refresh authorization" = "Actualiser l’autorisation";
+"Job unavailable · review required" = "Tâche indisponible · vérification nécessaire";
+"An accepted job is unavailable. Check the GarlicSaves dashboard before requeuing." = "Une tâche acceptée est indisponible. Consultez le tableau de bord GarlicSaves avant de la remettre en file.";
+"Requeue unavailable job" = "Remettre la tâche indisponible en file";
+"GarlicSaves cannot find this accepted job. Check the dashboard first. Requeuing may create a duplicate job if the original still exists. Your saved inputs are kept." = "GarlicSaves ne trouve pas cette tâche acceptée. Consultez d’abord le tableau de bord. La remise en file peut créer un doublon si la tâche originale existe encore. Vos fichiers sources sont conservés.";
+"Requeue selected saves?" = "Remettre les sauvegardes sélectionnées en file ?";
+"Saves requeued. Tap Start / resume queue." = "Sauvegardes remises en file. Appuyez sur Démarrer / reprendre la file.";
