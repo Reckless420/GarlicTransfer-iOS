@@ -65,6 +65,19 @@ struct Item: Codable, QueueSubmissionEntry {
         case .unavailable:return "Not verified"
         }
     }
+    var garlicSavesHomeAuthorizationLabel:String {
+        switch garlicSavesAuthorizationState {
+        case .missing,.rejected:return "GarlicSaves not authorized"
+        case .verified:return "GarlicSaves authorized"
+        case .checking,.unavailable:return garlicSavesAuthorizationLabel
+        }
+    }
+    var transferOracleStatusVerified:Bool {
+        transferBackendReady && (useLocalTransferOracle || garlicSavesAuthorizationState == .verified)
+    }
+    var oracleSettingsStatusVerified:Bool {
+        backendReady && transferOracleStatusVerified && (useLocalWorker || garlicSavesAuthorizationState == .verified)
+    }
     private var accountStatusChecked:Date?
     var supporterAPICheckedAt:Date? {accountStatusChecked}
     private var accountRefreshTask:Task<Void,Never>?
@@ -3130,14 +3143,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }
                     Divider()
                     HStack {
-                        Image(systemName:model.transferBackendReady ? "checkmark.shield.fill" : "exclamationmark.circle")
-                            .foregroundStyle(model.transferBackendReady ? Color.green : Color.orange)
+                        Image(systemName:model.transferOracleStatusVerified ? "checkmark.shield.fill" : "exclamationmark.circle")
+                            .foregroundStyle(model.transferOracleStatusVerified ? Color.green : Color.orange)
                         VStack(alignment:.leading,spacing:3) {
                             Text("Transfer Oracle").garlicFont(.caption).foregroundStyle(.secondary)
-                            Text(model.localized(model.useLocalTransferOracle ? (model.transferBackendReady ? "Local JB Worker selected" : "Select a JB PS5") : (model.credentials == nil ? "GarlicSaves not authorized" : "GarlicSaves authorized"))).garlicFont(.subheadline)
+                            Text(model.localized(model.useLocalTransferOracle ? (model.transferBackendReady ? "Local JB Worker selected" : "Select a JB PS5") : model.garlicSavesHomeAuthorizationLabel)).garlicFont(.subheadline)
                         }
                         Spacer()
-                        if !model.transferBackendReady { Button("Configure") { openSettings(.garlicSaves) } }
+                        if !model.transferOracleStatusVerified { Button("Configure") { openSettings(.garlicSaves) } }
                     }
                 }
                 if model.useLocalWorker || model.useLocalTransferOracle {
@@ -3963,13 +3976,15 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ViewBuilder private var supportSettingsCard:some View {
         if let preview=updates.supporterPreviewMembership {
             SupporterMembershipCard(membership:preview,accent:accent,dashboard:model.workerDashboard,preview:true)
-        } else if let account=model.garlicSavesAccount,let membership=account.membership() {
+        } else if model.garlicSavesAuthorizationState == .missing || model.garlicSavesAuthorizationState == .rejected {
+            supportOfferCard
+        } else if model.garlicSavesAuthorizationState == .verified,let account=model.garlicSavesAccount,let membership=account.membership() {
             SupporterMembershipCard(membership:membership,accent:accent,dashboard:model.workerDashboard,preview:false,username:privacyMode ? nil : account.username)
-        } else if model.credentials != nil && (model.accountStatusLoading || model.accountStatusUnavailable || model.garlicSavesAccount==nil) {
+        } else if model.garlicSavesAuthorizationState == .checking || model.garlicSavesAuthorizationState == .unavailable {
             VStack(spacing:12) {
                 Image(systemName:"heart").garlicFont(.title).foregroundStyle(accent)
                 Text("GarlicSaves support").garlicFont(.headline)
-                if model.accountStatusLoading {ProgressView("Checking account…")}
+                if model.garlicSavesAuthorizationState == .checking {ProgressView("Checking account…")}
                 else {
                     Text("Supporter status unavailable.").garlicFont(.caption).foregroundStyle(.secondary)
                     Button("Refresh supporter status"){Task{await model.refreshAccountStatus(force:true)}}
@@ -4056,7 +4071,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section {
                 NavigationLink(value:SettingsPage.garlicSaves) {
-                    settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker == model.useLocalTransferOracle ? (model.useLocalWorker ? "Local" : (model.credentials == nil ? "Not authorized" : "Remote")) : "Mixed"),detailColor:model.backendReady && model.transferBackendReady ? .green : .orange)
+                    settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker == model.useLocalTransferOracle ? (model.useLocalWorker ? "Local" : (model.garlicSavesAuthorizationState == .verified ? "Remote" : model.garlicSavesAuthorizationLabel)) : "Mixed"),detailColor:model.oracleSettingsStatusVerified ? .green : .orange)
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
                 NavigationLink(value:SettingsPage.accounts) {
                     settingsRow("PSN Accounts",symbol:"person.crop.circle")
