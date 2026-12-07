@@ -242,6 +242,7 @@ public enum ActionsUpdateCheck {
             let id:Int64
             let head_sha:String
             let run_number:Int?
+            let path:String?
             let head_branch:String?
             let event:String?
             let conclusion:String?
@@ -302,7 +303,8 @@ public enum ActionsUpdateCheck {
         return URLSession(configuration:config,delegate:NoUpdateRedirect(),delegateQueue:nil)
     }
     private static func apiRequest(_ path:String,token:String)->URLRequest {
-        var req=URLRequest(url:URL(string:"https://api.github.com/repos/\(repo)/\(path)")!)
+        var req=URLRequest(url:URL(string:"https://api.github.com/repos/\(repo)/\(path)")!,cachePolicy:.reloadIgnoringLocalCacheData)
+        req.setValue("no-cache",forHTTPHeaderField:"Cache-Control")
         req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization")
         req.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")
         req.setValue("2022-11-28",forHTTPHeaderField:"X-GitHub-Api-Version")
@@ -507,27 +509,42 @@ public enum ActionsUpdateCheck {
     public static func runsPath(channel:ActionsBuildChannel)->String {
         switch channel {
         case .main:return "actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10"
-        case .candidate:return "actions/workflows/ios.yml/runs?branch=release%2Fpublic-candidate&event=push&status=success&per_page=10"
+        case .candidate:return "actions/runs?branch=release%2Fpublic-candidate&event=push&status=success&per_page=30"
         }
+    }
+    private static func eligibleRuns(_ data:Data,channel:ActionsBuildChannel)throws->[Runs.Run] {
+        guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
+        let runs=try JSONDecoder().decode(Runs.self,from:data)
+        return runs.workflow_runs.filter { run in
+            guard run.id>0,run.head_branch==channel.rawValue,run.conclusion=="success",
+                  run.head_repository?.full_name.lowercased()==repo.lowercased(),
+                  run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{return false}
+            // Repository-wide RC discovery must not accept another workflow
+            // or a manually prepared release with user-selected build numbers.
+            if channel == .candidate {return run.event=="push" && run.path==".github/workflows/ios.yml" && (run.run_number ?? 0)>0}
+            return true
+        }.sorted {
+            let first=$0.run_number ?? 0,second=$1.run_number ?? 0
+            return first==second ? $0.id>$1.id : first>second
+        }
+    }
+    static func eligibleRunIDs(_ data:Data,channel:ActionsBuildChannel)throws->[Int64] {
+        try eligibleRuns(data,channel:channel).map(\.id)
     }
     public static func latest(token:String,channel:ActionsBuildChannel = .main)async throws->AvailableAppBuild? {
         let s=session()
         defer{s.invalidateAndCancel()}
         let (data,response)=try await s.data(for:apiRequest(runsPath(channel:channel),token:token))
         try check(response,stage:"Actions runs")
-        guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
-        let runs=try JSONDecoder().decode(Runs.self,from:data)
-        for run in runs.workflow_runs where run.id>0 && run.head_branch==channel.rawValue && run.conclusion=="success" && run.head_repository?.full_name.lowercased()==repo.lowercased() {
-            // Prepared public IPAs have explicit, user-selected build numbers.
-            // Only ordinary candidate push builds use the CI build sequence.
-            if channel == .candidate && run.event != "push" {continue}
+        for run in try eligibleRuns(data,channel:channel) {
             try Task.checkCancellation()
-            guard run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{continue}
             let (artifacts,ar)=try await s.data(for:apiRequest("actions/runs/\(run.id)/artifacts?per_page=20",token:token))
             try check(ar,stage:"Actions artifacts")
             // The repository is public. Read the exact successful commit's version without sending the token.
             let url=URL(string:"https://raw.githubusercontent.com/\(repo)/\(run.head_sha)/project.yml")!
-            let (project,pr)=try await s.data(from:url)
+            var projectRequest=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData)
+            projectRequest.setValue("no-cache",forHTTPHeaderField:"Cache-Control")
+            let (project,pr)=try await s.data(for:projectRequest)
             guard (pr as? HTTPURLResponse)?.statusCode==200,let version=versionFromProject(project,runNumber:run.run_number) else{continue}
             if let build=try artifactBuild(artifacts,version:version,run:run.id) {return build}
         }
