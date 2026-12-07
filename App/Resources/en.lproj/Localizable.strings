@@ -1199,3 +1199,5 @@
 "Fast processing is available to active GarlicSaves priority accounts and verified developers." = "Fast processing is available to active GarlicSaves priority accounts and verified developers.";
 "Fast access no longer verified. Continuing in Standard mode." = "Fast access no longer verified. Continuing in Standard mode.";
 "Fast access verified. Preferred processing mode restored." = "Fast access verified. Preferred processing mode restored.";
+"GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept.";
+"Refresh authorization" = "Refresh authorization";

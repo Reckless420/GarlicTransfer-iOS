@@ -25,6 +25,10 @@ public struct WorkerJobFailed: LocalizedError, Sendable {
 public struct WorkerPairingJobInterrupted:LocalizedError,Sendable {
     public let job:Job
     public let reason:String
+    public let authorizationRelated:Bool
+    public init(job:Job,reason:String,authorizationRelated:Bool=false) {
+        self.job=job;self.reason=reason;self.authorizationRelated=authorizationRelated
+    }
     public var errorDescription:String? {"Pairing job was accepted. "+reason}
 }
 public enum Operation: String, Codable, CaseIterable, Sendable { case decrypt, encrypt, resign }
@@ -342,7 +346,7 @@ public final class WorkerClient: @unchecked Sendable {
         guard (200..<300).contains(http.statusCode) else {
             let decoded = (try? JSONSerialization.jsonObject(with: data)) as? [String:Any]
             if http.statusCode==403,decoded?["code"] as? String == "key_in_use" {
-                throw WorkerError.http(403,"Installation authorization no longer matches. Reauthorize GarlicSaves on this device.")
+                throw WorkerError.http(403,GarlicSavesAuthorizationState.installationMismatchMessage)
             }
             let reason = (decoded?["error"] as? String).map { String(PrivacyText.redactCredentials($0,known:known).prefix(180)) } ?? "Server request failed"
             throw WorkerError.http(http.statusCode, reason)
@@ -479,6 +483,7 @@ public final class WorkerClient: @unchecked Sendable {
                 req.httpBody=try Self.chunkedJobBody(operation:operation,account:account,uploadID:uploadID,boundary:boundary)
             } catch {
                 if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
+                if GarlicSavesAuthorizationState.isRejection(error) {throw error}
                 throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
             }
         } else {
@@ -489,6 +494,7 @@ public final class WorkerClient: @unchecked Sendable {
                 multipartFile=staged
             } catch {
                 if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
+                if GarlicSavesAuthorizationState.isRejection(error) {throw error}
                 throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
             }
         }
@@ -787,7 +793,7 @@ public final class WorkerClient: @unchecked Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw WorkerPairingJobInterrupted(job:job,reason:error.localizedDescription)
+            throw WorkerPairingJobInterrupted(job:job,reason:error.localizedDescription,authorizationRelated:GarlicSavesAuthorizationState.isRejection(error))
         }
     }
 

@@ -1199,3 +1199,5 @@
 "Fast processing is available to active GarlicSaves priority accounts and verified developers." = "Le traitement rapide est disponible pour les comptes GarlicSaves prioritaires actifs et les développeurs vérifiés.";
 "Fast access no longer verified. Continuing in Standard mode." = "L'accès rapide n'est plus vérifié. Le traitement continue en mode Standard.";
 "Fast access verified. Preferred processing mode restored." = "Accès rapide vérifié. Le mode de traitement préféré est rétabli.";
+"GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "L’autorisation GarlicSaves n’est plus valide. Autorisez à nouveau dans les réglages. Les sauvegardes et les tâches acceptées sont conservées.";
+"Refresh authorization" = "Actualiser l’autorisation";

@@ -82,11 +82,12 @@ struct Item: Codable, QueueSubmissionEntry {
     var supporterAPICheckedAt:Date? {accountStatusChecked}
     private var accountRefreshTask:Task<Void,Never>?
     private var accountRefreshID=UUID()
-    private func invalidateAccountStatus() {
+    private func invalidateAccountStatus(preserveRejection:Bool=false) {
         accountRefreshID=UUID()
         accountRefreshTask?.cancel();accountRefreshTask=nil
         garlicSavesAccount=nil;accountStatusChecked=nil
-        accountStatusLoading=false;accountStatusUnavailable=false;accountStatusRejected=false
+        accountStatusLoading=false;accountStatusUnavailable=false
+        if !preserveRejection {accountStatusRejected=false}
     }
     func refreshAccountStatus(force:Bool=false)async {
         guard let credential=credentials else{invalidateAccountStatus();return}
@@ -111,11 +112,32 @@ struct Item: Codable, QueueSubmissionEntry {
                 guard !Task.isCancelled,self.accountRefreshID==id,self.workerOrigin==origin,self.credentials?.worker_key==key else{return}
                 self.garlicSavesAccount=nil
                 self.accountStatusChecked=Date();self.accountStatusUnavailable=true
-                self.accountStatusRejected=GarlicSavesAuthorizationState.isRejection(error)
+                self.accountStatusRejected=self.accountStatusRejected || GarlicSavesAuthorizationState.isRejection(error)
             }
         }
         accountRefreshTask=task
         await task.value
+    }
+    private var remoteWorkAllowed:Bool {
+        GarlicSavesAuthorizationState.allowsRemoteWork(hasCredentials:credentials != nil,rejected:accountStatusRejected)
+    }
+    private func requireRemoteAuthorization(key:String,refresh:Bool=false)async throws {
+        if refresh {await refreshAccountStatus(force:true)}
+        try Task.checkCancellation()
+        guard credentials?.worker_key==key,remoteWorkAllowed else {
+            throw WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)
+        }
+    }
+    // A generic job-level 403 may mean the operation or job token was
+    // denied, not that the account was revoked. Verify the account separately.
+    private func noteRemoteAuthorizationFailure(_ error:Error)async {
+        guard !Task.isCancelled,GarlicSavesAuthorizationState.needsAccountVerification(error) else{return}
+        if GarlicSavesAuthorizationState.isInstallationMismatch(error) {
+            invalidateAccountStatus(preserveRejection:true)
+            accountStatusRejected=true;accountStatusChecked=Date()
+        } else {
+            await refreshAccountStatus(force:true)
+        }
     }
     private func refreshAccountSoon(force:Bool=false) {
         Task { [weak self] in await self?.refreshAccountStatus(force:force) }
@@ -171,10 +193,10 @@ struct Item: Codable, QueueSubmissionEntry {
         return nil
     }
     var localConfig:LocalJBConfiguration? {LocalJBConfiguration.saved}
-    var backendReady:Bool {useLocalWorker ? localConfig != nil : credentials != nil}
-    var transferBackendReady:Bool {TransferOraclePolicy.ready(local:useLocalTransferOracle,localConfigured:localConfig != nil,remoteAuthorized:credentials != nil)}
+    var backendReady:Bool {useLocalWorker ? localConfig != nil : remoteWorkAllowed}
+    var transferBackendReady:Bool {TransferOraclePolicy.ready(local:useLocalTransferOracle,localConfigured:localConfig != nil,remoteAuthorized:remoteWorkAllowed)}
     var canSwitchTransferOracle:Bool {!busy && !searching && !pairing && !uploadReviewActive}
-    private var transferKey:String? {useLocalTransferOracle ? (localConfig == nil ? nil : "") : credentials?.worker_key}
+    private var transferKey:String? {useLocalTransferOracle ? (localConfig == nil ? nil : "") : (remoteWorkAllowed ? credentials?.worker_key : nil)}
     func selectTransferOracle(local:Bool)throws {
         guard local != useLocalTransferOracle else{return}
         guard canSwitchTransferOracle else{throw WorkerError.invalid("Finish active transfers before changing the transfer Oracle.")}
@@ -184,7 +206,11 @@ struct Item: Codable, QueueSubmissionEntry {
         recordLog("Transfer",local ? "Local transfer Oracle selected." : "GarlicSaves transfer Oracle selected.")
     }
     private func prepareTransferOracle()async throws {
-        guard useLocalTransferOracle else{return}
+        guard useLocalTransferOracle else {
+            guard let key=credentials?.worker_key else{throw WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)}
+            try await requireRemoteAuthorization(key:key,refresh:true)
+            return
+        }
         let session=try sessionForLocal()
         do{try await session.prepare()}
         catch is CancellationError {throw CancellationError()}
@@ -299,7 +325,7 @@ struct Item: Codable, QueueSubmissionEntry {
         proxyAddress=proxy?.address ?? ""
         UserDefaults.standard.set(proxyAddress,forKey:OnlineNetworkSettings.proxyKey)
         api=WorkerClient(origin:workerOrigin,proxy:proxy,credentials:credentials)
-        invalidateAccountStatus();refreshAccountSoon(force:true)
+        invalidateAccountStatus(preserveRejection:true);refreshAccountSoon(force:true)
     }
     @Published var authorization: DeviceCode?
     @Published var operation: GarlicCore.Operation = .decrypt
@@ -443,6 +469,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 downloadStatus=finishDownload==true ? "End-session request sent. Wait for the PS5 home screen before reconnecting. Downloaded originals are in Saves." : "Session closed without reboot. If the console is still in Data Transfer mode, restart it before reconnecting. Downloaded originals are in Saves."
                 status=downloadStatus
             } catch {
+                if !useLocalTransferOracle {await noteRemoteAuthorizationFailure(error)}
                 downloadStatus=error is CancellationError ? "Download stopped. Completed originals are preserved. If the PS5 remains in Data Transfer mode, restart it before reconnecting." : error.localizedDescription
                 throw error
             }
@@ -620,6 +647,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 })
                 status=uploadStatus
             } catch {
+                if !useLocalTransferOracle {await noteRemoteAuthorizationFailure(error)}
                 uploadStatus=error is CancellationError ? "Upload stopped. Console may contain partial changes. Check PS5 before trying again." : error.localizedDescription
                 recordLog("Upload",uploadStatus)
                 if !transferStarted && !(error is CancellationError) && !Task.isCancelled {
@@ -840,7 +868,7 @@ struct Item: Codable, QueueSubmissionEntry {
         guard foreground,!busy,backgroundWork,let op=resumeAfterBackground else{return}
         resumeAfterBackground=nil
         let pending=currentBatch(op).filter{$0.phase != "done"}
-        guard !useLocalWorker,credentials != nil,!pending.isEmpty else{return}
+        guard !useLocalWorker,remoteWorkAllowed,!pending.isEmpty else{return}
         guard pending.contains(where:{$0.job != nil}) else{return}
         operation=op
         recordLog("Background","Resuming known worker job after background interruption")
@@ -2024,7 +2052,7 @@ struct Item: Codable, QueueSubmissionEntry {
         if let job=items[i].job {return job}
         guard items[i].phase=="pending" else{throw WorkerError.ambiguousSubmission}
         try await waitForSubmissionWindow()
-        try Task.checkCancellation()
+        try await requireRemoteAuthorization(key:key)
         let item=items[i]
         var ids=Set(item.operation == .resign ? batchResignIDs(item) : batchDecryptIDs(item))
         var file=directory.appendingPathComponent(item.localPath)
@@ -2070,6 +2098,7 @@ struct Item: Codable, QueueSubmissionEntry {
         let size=try file.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
         guard size>0,size<=saveInputLimit else{throw WorkerError.invalid("Input exceeds the selected worker size limit.")}
         try Task.checkCancellation()
+        try await requireRemoteAuthorization(key:key)
         // Commit ALL members before the POST. A lost response cannot cause
         // the remaining members to be silently submitted again.
         var staged=items
@@ -2358,9 +2387,9 @@ struct Item: Codable, QueueSubmissionEntry {
             runningOperation=op
             queueMessages=[:]
             defer{runningOperation=nil;queueMessages=[:];try? FileManager.default.removeItem(at:saveIOStagingRoot)}
-            // Refresh account status before choosing the automatic speed. A
-            // failed lookup is not a queue failure; Standard remains available.
-            await refreshAccountStatus()
+            // Check current authorization before starting remote work. Network
+            // failure alone does not revoke a previously usable credential.
+            try await requireRemoteAuthorization(key:key,refresh:true)
             await refreshProcessingLoad()
             try Task.checkCancellation()
             // The adaptive error fallback is independent of temporary load
@@ -2396,6 +2425,7 @@ struct Item: Codable, QueueSubmissionEntry {
                     }
                     // Refill each available slot, without waiting for its peer.
                     // Existing job IDs always take precedence over new POSTs.
+                    if accountStatusRejected {terminalError=terminalError ?? WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)}
                     while terminalError==nil {
                         let pending=visibleQueueJobs(op)
                         let known=pending.filter{$0.job != nil && $0.phase != "failed"}
@@ -2433,6 +2463,7 @@ struct Item: Codable, QueueSubmissionEntry {
                         active.remove(id)
                     case .submissionFailed(let id,let error):
                         submitting=nil
+                        await noteRemoteAuthorizationFailure(error)
                         if let throttled=error as? WorkerSubmissionRateLimit {
                             let retry=adaptivePolicy.noteRateLimit()
                             recordLog("Queue","Server rate limit, switching to one job for this batch.")
@@ -2444,6 +2475,7 @@ struct Item: Codable, QueueSubmissionEntry {
                         }
                     case .finishFailed(let id,let error):
                         active.remove(id)
+                        await noteRemoteAuthorizationFailure(error)
                         terminalError=terminalError ?? error
                         if let failure=error as? WorkerJobFailed,let item=items.first(where:{$0.id==id}) {
                             let ids=queueRemovalGroup(item)
@@ -2604,6 +2636,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 console="\(selected.info.name) · Paired"
                 status=pairingStatus
             } catch {
+                if !useLocalTransferOracle {await noteRemoteAuthorizationFailure(error)}
                 pairingStatus=error is CancellationError ? "Pairing cancelled." : error.localizedDescription
                 throw error
             }
@@ -4149,6 +4182,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("GarlicSaves") {
                 Label(LocalizedStringKey(model.garlicSavesAuthorizationLabel),systemImage:model.garlicSavesAuthorizationState == .verified ? "checkmark.shield" : (model.garlicSavesAuthorizationState == .checking ? "arrow.triangle.2.circlepath" : "exclamationmark.circle"))
                 Button(model.credentials==nil ? "Authorize this installation" : "Reauthorize GarlicSaves") {model.authorize()}.disabled(model.busy)
+                if model.accountStatusRejected {
+                    Text(model.localized(GarlicSavesAuthorizationState.reauthorizeMessage)).garlicFont(.caption).foregroundStyle(.secondary)
+                    Button("Refresh authorization"){Task{await model.refreshAccountStatus(force:true)}}.disabled(model.busy || model.accountStatusLoading)
+                }
                 if let code = model.authorization {
                     Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code \(code.user_code)")).textSelection(.enabled)
                     Link("Open approval page",destination:code.verification_uri)

@@ -1199,3 +1199,5 @@
 "Fast processing is available to active GarlicSaves priority accounts and verified developers." = "快速处理仅适用于拥有有效优先权限的 GarlicSaves 账户及已验证的开发者。";
 "Fast access no longer verified. Continuing in Standard mode." = "快速处理权限未通过验证。继续使用标准模式。";
 "Fast access verified. Preferred processing mode restored." = "快速处理权限已验证。已恢复首选处理模式。";
+"GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept." = "GarlicSaves 授权已失效。请在设置中重新授权。现有存档和已接受的任务将保留。";
+"Refresh authorization" = "刷新授权";

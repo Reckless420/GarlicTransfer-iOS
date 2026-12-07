@@ -111,11 +111,30 @@ public enum GarlicSavesAuthorizationState: Equatable {
 
     public static func resolve(hasCredentials:Bool,checking:Bool,verified:Bool,rejected:Bool,unavailable:Bool)->Self {
         guard hasCredentials else{return .missing}
-        if checking {return .checking}
         if rejected {return .rejected}
+        if checking {return .checking}
         if verified {return .verified}
         if unavailable {return .unavailable}
         return .checking
+    }
+
+    /// An unavailable account endpoint does not prove revocation. A previously
+    /// rejected credential stays blocked until a successful verification or replacement.
+    public static func allowsRemoteWork(hasCredentials:Bool,rejected:Bool)->Bool {
+        hasCredentials && !rejected
+    }
+
+    public static let reauthorizeMessage="GarlicSaves authorization is no longer valid. Reauthorize in Settings. Existing saves and accepted jobs are kept."
+    static let installationMismatchMessage="Installation authorization no longer matches. Reauthorize GarlicSaves on this device."
+
+    public static func isInstallationMismatch(_ error:Error)->Bool {
+        if case WorkerError.http(403,let reason)=error {return reason==installationMismatchMessage}
+        return false
+    }
+
+    public static func needsAccountVerification(_ error:Error)->Bool {
+        if let pairing=error as? WorkerPairingJobInterrupted {return pairing.authorizationRelated}
+        return isRejection(error)
     }
 
     public static func isRejection(_ error:Error)->Bool {
