@@ -116,7 +116,8 @@ import GarlicCore
                 PrivacyTextField("PS5 IPv4 address (optional)",text:$manualIP).keyboardType(.numbersAndPunctuation).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(inspectionBlocked)
                 Button(locating ? "Locating JB PS5…" : "Locate JB PS5"){scan()}.disabled(inspectionBlocked)
                 if locating {
-                    ProgressView("Checking Sony discovery and compatible workers")
+                    if volunteerSetup {ProgressView("Locating PS5…")}
+                    else {ProgressView("Checking Sony discovery and compatible workers")}
                     Text("Only private local addresses are checked. No payloads are sent.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 TextField("PS5 firmware (e.g. 5.50)",text:$manualFirmware).keyboardType(.decimalPad).disabled(inspectionBlocked)
@@ -125,13 +126,16 @@ import GarlicCore
                 Text("Direct IP does not require Sony discovery. Confirm your console firmware yourself. A reachable listener alone does not verify jailbreak support.").garlicFont(.caption).foregroundStyle(.secondary)
                 ForEach(results){console in
                     Button {
-                        savedReportedFirmware="";savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;manualIP=console.ip;manualFirmware=JBFirmware(console.info.firmware)?.description ?? "";checks=[];detailedChecks=[];testedIP="";checkedAt=nil;message="PS5 selected. Test the worker to verify compatibility."
+                        savedReportedFirmware="";savedManual=false;savedIP=console.ip;savedHostID=console.info.hostID;savedFirmware=console.info.firmware;manualIP=console.ip;manualFirmware=JBFirmware(console.info.firmware)?.description ?? "";checks=[];detailedChecks=[];testedIP="";checkedAt=nil;message=volunteerSetup ? "PS5 detected. Checking connection…" : "PS5 selected. Test the worker to verify compatibility."
+                        if volunteerSetup {runChecks(ip:console.ip,firmware:nil)}
                     } label:{
                         HStack {
                             VStack(alignment:.leading){
                                 Text(ConsoleInfo.privacyDisplayName(console.info.name,enabled:privacyMode))
                                 Text((privacyMode ? "Hidden" : console.ip)+" · "+(JBFirmware(console.info.firmware)?.description ?? "Unknown")).font(.caption).foregroundStyle(.secondary)
-                                Text(workerAddresses.contains(console.ip) ? "Sony discovery + compatible worker" : "Sony discovery · worker not verified").garlicFont(.caption).foregroundStyle(.secondary)
+                                if !volunteerSetup {
+                                    Text(workerAddresses.contains(console.ip) ? "Sony discovery + compatible worker" : "Sony discovery · worker not verified").garlicFont(.caption).foregroundStyle(.secondary)
+                                }
                             }
                             Spacer()
                             if savedIP==console.ip && savedHostID==console.info.hostID {Image(systemName:"checkmark")}
@@ -159,12 +163,20 @@ import GarlicCore
                     }.disabled(blocked)
                 }
                 if !volunteerSetup,!running,let ready=readyCheck {DiagnosticCheckRow(check:ready)}
-                ForEach(discoveryRows){check in DiagnosticCheckRow(check:check)}
-                Text("Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.").garlicFont(.caption).foregroundStyle(.secondary)
+                ForEach(discoveryRows.filter{!volunteerSetup || $0.title != "Compatible worker discovery"}){check in DiagnosticCheckRow(check:check)}
+                if volunteerSetup {
+                    Text("Select your PS5 or enter its IP manually if discovery fails.").garlicFont(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("Automatic discovery checks Sony and the compatible worker independently. A worker-only result needs your confirmed firmware. If only the ELF listener is running, enter the IP manually.").garlicFont(.caption).foregroundStyle(.secondary)
+                }
                 Text("This selection is independent of your regular transfer PS5.").garlicFont(.caption).foregroundStyle(.secondary)
                 if volunteerSetup {
                     if running && !locating {ProgressView()}
-                    if !message.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).garlicFont(.caption).foregroundStyle(.secondary)}
+                    if !message.isEmpty {
+                        if message == "PS5 detected. Ready for volunteer worker setup." {
+                            Label("PS5 detected. Ready for volunteer worker setup.",systemImage:"checkmark.circle.fill").foregroundStyle(.green)
+                        } else {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : message)).garlicFont(.caption).foregroundStyle(.secondary)}
+                    }
                     ForEach(detailedChecks.filter{!["Bundled helper","Auto-deploy"].contains($0.title)}){check in DiagnosticCheckRow(check:check)}
                 }
             }
@@ -308,7 +320,9 @@ import GarlicCore
                 else if let console=results.first(where:{$0.ip==ip}),let firmware=JBFirmware(console.info.firmware) {manualFirmware=firmware.description}
             }
             TesterDiagnosticsStore.shared.capture("Local JB discovery",rows:discoveryRows,started:started)
-            if !workerAddresses.isEmpty {
+            if volunteerSetup && results.contains(where:{JBFirmware.eligible($0.info.firmware,limit:limit)}) {
+                message="PS5 detected. Select your console to continue."
+            }else if !workerAddresses.isEmpty {
                 message="Compatible worker found. Choose your console and confirm firmware if required."
             }else if results.contains(where:{JBFirmware.eligible($0.info.firmware,limit:limit)}) {
                 message="Sony discovery found an eligible console. Select it, then test the worker."
@@ -415,7 +429,12 @@ import GarlicCore
                     savedReportedFirmware=detected ?? ""
                 }
                 if contribution && worker {message="Stop the personal local helper before contributing."}
-                else if contribution && listener {message="Payload listener reachable. Return to Contribute as a Worker to continue."}
+                else if contribution {
+                    if listener && port==9021 && savedIP==ip && JBFirmware.eligible(savedFirmware,limit:limit) && !detailedChecks.contains(where:{$0.state=="Fail" && $0.title != "Bundled helper"}) {
+                        message="PS5 detected. Ready for volunteer worker setup."
+                    } else if !listener {message="Start the payload loader on your PS5 and check the connection again."}
+                    else {message="Check the selected PS5, firmware and payload port before continuing."}
+                }
                 else if worker {message="Compatible helper detected."}
                 else if listener {message=deploy ? "Payload listener reachable. Start local helper to verify compatibility." : "Payload listener reachable. Enable automatic deployment or start the compatible helper manually."}
                 else {message="No compatible worker or payload listener detected. Check the IP, local network access and PS5 listener."}

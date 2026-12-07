@@ -1319,3 +1319,10 @@
 "Manual setup if FTP fails" = "FTP 失败时手动设置";
 "Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app." = "从 GarlicSaves 网站复制完整配置，或将导出的设置与生成的密钥一起使用。备份现有配置。使用 FTP 客户端将 config.ini 保存至 PS5 的 /data/garlic/ 目录。然后在应用中启动节点。";
 "Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start." = "请保护密钥并使用可信的本地网络。初次使用建议将轮询间隔设为 60 秒，HTTP 并发节点数设为 1。";
+
+"PS5 detected. Checking connection…" = "已检测到 PS5，正在检查连接…";
+"PS5 detected. Ready for volunteer worker setup." = "已检测到 PS5，可以设置志愿工作节点。";
+"PS5 detected. Select your console to continue." = "已检测到 PS5。请选择主机以继续。";
+"Select your PS5 or enter its IP manually if discovery fails." = "选择 PS5，或在检测失败时手动输入 IP。";
+"Start the payload loader on your PS5 and check the connection again." = "在 PS5 上启动载荷加载器并重新检查连接。";
+"Check the selected PS5, firmware and payload port before continuing." = "继续前请检查所选 PS5、固件和载荷端口。";

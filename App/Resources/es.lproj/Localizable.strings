@@ -1319,3 +1319,10 @@
 "Manual setup if FTP fails" = "Configuración manual si falla FTP";
 "Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app." = "Copia la configuración completa de GarlicSaves o usa los ajustes exportados con tu clave generada. Haz una copia de la configuración existente. Usa un cliente FTP para guardar config.ini en /data/garlic/ de tu PS5. Luego inicia el worker desde la app.";
 "Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start." = "Mantén tu clave en privado. Usa una red local de confianza. Para empezar, deja el intervalo en 60 segundos y los workers HTTP simultáneos en 1.";
+
+"PS5 detected. Checking connection…" = "PS5 detectada. Comprobando conexión…";
+"PS5 detected. Ready for volunteer worker setup." = "PS5 detectada. Lista para configurar el worker voluntario.";
+"PS5 detected. Select your console to continue." = "PS5 detectada. Selecciona tu consola para continuar.";
+"Select your PS5 or enter its IP manually if discovery fails." = "Selecciona tu PS5 o introduce su IP manualmente si falla la detección.";
+"Start the payload loader on your PS5 and check the connection again." = "Inicia el cargador en tu PS5 y comprueba la conexión otra vez.";
+"Check the selected PS5, firmware and payload port before continuing." = "Comprueba la PS5 seleccionada, el firmware y el puerto antes de continuar.";
