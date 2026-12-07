@@ -53,6 +53,18 @@ struct Item: Codable, QueueSubmissionEntry {
     @Published private(set) var garlicSavesAccount:GarlicSavesAccount?
     @Published private(set) var accountStatusLoading=false
     @Published private(set) var accountStatusUnavailable=false
+    @Published private(set) var accountStatusRejected=false
+    var garlicSavesAuthorizationState:GarlicSavesAuthorizationState {
+        .resolve(hasCredentials:credentials != nil,checking:accountStatusLoading,verified:garlicSavesAccount != nil,rejected:accountStatusRejected,unavailable:accountStatusUnavailable)
+    }
+    var garlicSavesAuthorizationLabel:String {
+        switch garlicSavesAuthorizationState {
+        case .missing,.rejected:return "Not authorized"
+        case .checking:return "Checking account…"
+        case .verified:return credentials?.installation_id.isEmpty == true ? "Server key configured" : "Authorized"
+        case .unavailable:return "Not verified"
+        }
+    }
     private var accountStatusChecked:Date?
     var supporterAPICheckedAt:Date? {accountStatusChecked}
     private var accountRefreshTask:Task<Void,Never>?
@@ -61,7 +73,7 @@ struct Item: Codable, QueueSubmissionEntry {
         accountRefreshID=UUID()
         accountRefreshTask?.cancel();accountRefreshTask=nil
         garlicSavesAccount=nil;accountStatusChecked=nil
-        accountStatusLoading=false;accountStatusUnavailable=false
+        accountStatusLoading=false;accountStatusUnavailable=false;accountStatusRejected=false
     }
     func refreshAccountStatus(force:Bool=false)async {
         guard let credential=credentials else{invalidateAccountStatus();return}
@@ -81,11 +93,12 @@ struct Item: Codable, QueueSubmissionEntry {
                 try Task.checkCancellation()
                 guard self.accountRefreshID==id,self.workerOrigin==origin,self.credentials?.worker_key==key else{return}
                 self.garlicSavesAccount=account
-                self.accountStatusChecked=Date();self.accountStatusUnavailable=false
+                self.accountStatusChecked=Date();self.accountStatusUnavailable=false;self.accountStatusRejected=false
             } catch {
                 guard !Task.isCancelled,self.accountRefreshID==id,self.workerOrigin==origin,self.credentials?.worker_key==key else{return}
                 self.garlicSavesAccount=nil
                 self.accountStatusChecked=Date();self.accountStatusUnavailable=true
+                self.accountStatusRejected=GarlicSavesAuthorizationState.isRejection(error)
             }
         }
         accountRefreshTask=task
@@ -1453,7 +1466,7 @@ struct Item: Codable, QueueSubmissionEntry {
     func setForeground(_ active:Bool) {
         foreground=active
         UIApplication.shared.isIdleTimerDisabled=active && busy && keepAwake
-        if active {pruneActivityLogs();refreshAccountSoon();resumeIfInterrupted()}
+        if active {pruneActivityLogs();refreshAccountSoon(force:true);resumeIfInterrupted()}
         scheduleActivityLogCleanup()
         reconnectLoop?.cancel()
         reconnectLoop=nil
@@ -4250,7 +4263,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         List {
             Group {
             Section("GarlicSaves") {
-                Label(LocalizedStringKey(model.credentials == nil ? "Not authorized" : (model.credentials?.installation_id.isEmpty == true ? "Server key configured" : "Authorized")),systemImage:model.credentials == nil ? "exclamationmark.circle" : "checkmark.shield")
+                Label(LocalizedStringKey(model.garlicSavesAuthorizationLabel),systemImage:model.garlicSavesAuthorizationState == .verified ? "checkmark.shield" : (model.garlicSavesAuthorizationState == .checking ? "arrow.triangle.2.circlepath" : "exclamationmark.circle"))
                 Button(model.credentials==nil ? "Authorize this installation" : "Reauthorize GarlicSaves") {model.authorize()}.disabled(model.busy)
                 if let code = model.authorization {
                     Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code: \(code.user_code)")).textSelection(.enabled)
@@ -4292,6 +4305,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Oracle")
+            .task(id:scenePhase) {
+                guard scenePhase == .active else{return}
+                await model.refreshAccountStatus(force:true)
+                while !Task.isCancelled {
+                    do {try await Task.sleep(for:.seconds(60))} catch{return}
+                    await model.refreshAccountStatus()
+                }
+            }
             .sheet(isPresented:$showGarlicSavesStats) {GarlicSavesStatsDashboard(accent:accent,surface:surface,background:background)}
             .confirmationDialog("Switch to GarlicSaves?",isPresented:$confirmLocalBackendSwitch,titleVisibility:.visible) {
                 Button("Switch and requeue interrupted saves") {

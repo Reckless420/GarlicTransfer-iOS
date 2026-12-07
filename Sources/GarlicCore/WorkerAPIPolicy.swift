@@ -105,3 +105,21 @@ public enum WorkerReauthorization {
         return true
     }
 }
+
+public enum GarlicSavesAuthorizationState: Equatable {
+    case missing, checking, verified, rejected, unavailable
+
+    public static func resolve(hasCredentials:Bool,checking:Bool,verified:Bool,rejected:Bool,unavailable:Bool)->Self {
+        guard hasCredentials else{return .missing}
+        if checking {return .checking}
+        if rejected {return .rejected}
+        if verified {return .verified}
+        if unavailable {return .unavailable}
+        return .checking
+    }
+
+    public static func isRejection(_ error:Error)->Bool {
+        if case WorkerError.http(let code, _) = error {return code==401 || code==403}
+        return false
+    }
+}
