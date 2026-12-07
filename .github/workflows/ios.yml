@@ -151,6 +151,13 @@ jobs:
             echo "::error::Unexpected private database, IPA, or credential file in source tree"
             exit 1
           fi
+      - name: Verify bundled legal documents match repository
+        run: |
+          set -euo pipefail
+          for doc in PRIVACY TERMS SECURITY THIRD_PARTY_NOTICES; do
+            cmp "$doc.md" "App/Resources/$doc.md"
+          done
+          cmp LICENSE App/Resources/LICENSE.txt
       - name: Audit localization resources
         run: python3 Scripts/AuditLocalization.py
       - name: Test IPA validation and source generation

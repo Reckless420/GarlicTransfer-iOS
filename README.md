@@ -114,6 +114,8 @@ The default method modifies regional metadata locally and retains the source key
 
 ## Privacy and diagnostics
 
+See **Settings → Legal & Privacy** for the bundled privacy policy, terms of use, data-management guidance, licenses and developer contact. [Privacy Policy](PRIVACY.md) · [Terms of Use](TERMS.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md). Support is optional; check external providers for current pricing, renewal, refunds and server-side deletion. Back up saves and verify compatibility before writes.
+
 Privacy Mode hides sensitive information in supported screens and reports. In **Settings → Experimental Features → Diagnostics**, Activity Log Retention defaults to three hours. Choose Keep Forever to retain activity logs until manually cleared. Upload History, saves and queue recovery data are separate and unaffected by this setting.
 
 

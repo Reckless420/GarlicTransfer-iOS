@@ -2763,7 +2763,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ObservedObject var model: Model
     @ObservedObject private var updates=UpdateMonitor.shared
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,diagnostics,language,background,files,experimental,support,credits,fonts}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,diagnostics,language,background,files,experimental,support,credits,fonts,legal}
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
@@ -3975,7 +3975,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             VStack(alignment:centerSupportOffer ? .center : .leading,spacing:11) {
                 supporterBenefit("Priority Queue",detail:"Get priority job processing.",symbol:"bolt.fill")
                 supporterBenefit("Faster Decryption & Encryption",detail:"Spend less time waiting for saves.",symbol:"timer")
-                supporterBenefit("No API Job Rate Limits",detail:"Process jobs without API job rate limits.",symbol:"infinity")
+                supporterBenefit("Priority access",detail:"Service capacity and limits may vary.",symbol:"infinity")
             }.frame(maxWidth:.infinity,alignment:centerSupportOffer ? .center : .leading)
             Divider()
             ViewThatFits(in:.horizontal) {
@@ -4003,6 +4003,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text("Get Priority").garlicFont(.subheadline,weight:.semibold)
                     .frame(maxWidth:.infinity).frame(minHeight:32)
             }.buttonStyle(.borderedProminent).tint(buttonColor).controlSize(.small).buttonBorderShape(.roundedRectangle(radius:10))
+            Text("Check GarlicSaves for current pricing, renewal and refund terms.").font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Link("Already a supporter? View your GarlicSaves dashboard",destination:model.workerDashboard)
                 .garlicFont(.caption).multilineTextAlignment(.center)
         }.frame(maxWidth:.infinity).padding(.vertical,9)
@@ -4035,6 +4036,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section {
                 Toggle(isOn:$privacyMode) {
                     settingsRow("Privacy Mode",symbol:"eye.slash")
+                }.listRowBackground(usesCustomSurfaces ? surface : nil)
+                NavigationLink(value:SettingsPage.legal) {
+                    settingsRow("Legal & Privacy",symbol:"doc.text")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
             }
             Section {
@@ -4100,6 +4104,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .experimental: return AnyView(ExperimentalView(model:model,updates:updates).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
         case .support: return AnyView(supportProjectSettings)
         case .credits: return AnyView(creditsSettings)
+        case .legal: return AnyView(legalSettings)
         case .fonts: return AnyView(AppFontSettings().modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
         }
     }
@@ -4425,6 +4430,49 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Button("OK",role:.cancel){}
         } message:{Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.filesStatus))}
 
+    }
+    private var legalSettings:some View {
+        List {
+            Section("Privacy & terms") {
+                Text("GarlicTransfer iOS is an unofficial open-source client. Keep backups and use only consoles and saves you are authorized to access.")
+                NavigationLink {
+                    LegalDocumentView(document:"PRIVACY",title:"Privacy Policy")
+                } label:{Label("Privacy Policy",systemImage:"hand.raised")}
+                NavigationLink {
+                    LegalDocumentView(document:"TERMS",title:"Terms of Use")
+                } label:{Label("Terms of Use",systemImage:"doc.text")}
+            }
+            Section("Data management") {
+                Text("Local deletion does not delete data held by GarlicSaves, GitHub or other services. Review exported copies in Files and revoke unused credentials with the provider.")
+                NavigationLink(value:SettingsPage.files){Label("Files & Storage",systemImage:"folder")}
+                NavigationLink(value:SettingsPage.accounts){Label("PSN Accounts",systemImage:"person.crop.circle")}
+                NavigationLink(value:SettingsPage.garlicSaves){Label("Oracle / GarlicSaves",systemImage:"checkmark.shield")}
+                NavigationLink(value:SettingsPage.updates){Label("Check for Updates",systemImage:"arrow.triangle.2.circlepath")}
+                NavigationLink(value:SettingsPage.diagnostics){Label("Diagnostics",systemImage:"stethoscope")}
+            }
+            Section("Third-party services") {
+                Text("Support is optional. Payments, renewals, refunds and server data requests are handled by the relevant external provider. Review its terms and final price before paying.")
+                Link("GarlicSaves dashboard",destination:model.workerDashboard)
+                Link("Ko-fi",destination:URL(string:"https://ko-fi.com/jxzvy")!)
+            }
+            Section("Licenses") {
+                NavigationLink {
+                    LegalDocumentView(document:"LICENSE",title:"GPL-3.0 license")
+                } label:{Label("GPL-3.0 license",systemImage:"doc.plaintext")}
+                NavigationLink {
+                    LegalDocumentView(document:"THIRD_PARTY_NOTICES",title:"Third-party notices")
+                } label:{Label("Third-party notices",systemImage:"doc.on.doc")}
+                NavigationLink(value:SettingsPage.credits){Label("Credits",systemImage:"person.2")}
+            }
+            Section("Developer contact") {
+                Text("Contact the iOS maintainer through GitHub. Do not include saves, account IDs, credentials or other private data in public reports.")
+                Link("GarlicTransfer iOS GitHub",destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS")!)
+                NavigationLink {
+                    LegalDocumentView(document:"SECURITY",title:"Security policy")
+                } label:{Label("Security policy",systemImage:"lock.shield")}
+            }
+        }.listStyle(.insetGrouped).navigationTitle("Legal & Privacy")
+        // Use system colors and fonts here even if a custom skin has low contrast.
     }
     private var creditsSettings:some View {
         List {
