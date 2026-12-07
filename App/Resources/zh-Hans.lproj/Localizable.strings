@@ -1195,3 +1195,7 @@
 
 "GarlicSaves Worker & Compatibility Testing" = "GarlicSaves Worker 与兼容性测试";
 "Firmware 13.60" = "固件 13.60";
+"Fast requires priority" = "快速模式需要优先权限";
+"Fast processing is available to active GarlicSaves priority accounts and verified developers." = "快速处理仅适用于拥有有效优先权限的 GarlicSaves 账户及已验证的开发者。";
+"Fast access no longer verified. Continuing in Standard mode." = "快速处理权限未通过验证。继续使用标准模式。";
+"Fast access verified. Preferred processing mode restored." = "快速处理权限已验证。已恢复首选处理模式。";

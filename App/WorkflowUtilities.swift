@@ -166,11 +166,11 @@ struct ReportLine: Codable, Identifiable {
             Section("Processing speed") {
                 Picker("Mode",selection:Binding(get:{model.processingMode},set:{model.setProcessingMode($0)})) {
                     ForEach(QueueProcessingMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
-                }.pickerStyle(.segmented).disabled(model.busy || model.congestionLocksFast || model.useLocalWorker)
-                if model.congestionLocksFast {
-                    Label(LocalizedStringKey(model.loadAvailable ? "Server busy · Standard required" : "Server load unavailable · Standard required"),systemImage:"lock.fill")
-                        .garlicFont(.caption).foregroundStyle(.orange)
-                    Text("Fast mode returns when server load is normal. Verified priority accounts and verified developer tokens are exempt.").garlicFont(.caption).foregroundStyle(.secondary)
+                }.pickerStyle(.segmented).disabled(model.busy || model.fastProcessingLocked)
+                if !model.useLocalWorker && model.fastProcessingLocked {
+                    Label("Fast requires priority",systemImage:"lock.fill")
+                        .garlicFont(.caption).foregroundStyle(.secondary)
+                    Text("Fast processing is available to active GarlicSaves priority accounts and verified developers.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 if !model.useLocalWorker && updates.developerAccessGranted {
                     if updates.canOverrideFast {

@@ -1195,3 +1195,7 @@
 
 "GarlicSaves Worker & Compatibility Testing" = "Pruebas del worker y compatibilidad de GarlicSaves";
 "Firmware 13.60" = "Firmware 13.60";
+"Fast requires priority" = "Fast requiere prioridad";
+"Fast processing is available to active GarlicSaves priority accounts and verified developers." = "El procesamiento rápido está disponible para cuentas GarlicSaves con prioridad activa y desarrolladores verificados.";
+"Fast access no longer verified. Continuing in Standard mode." = "El acceso rápido ya no está verificado. Se continúa en modo Standard.";
+"Fast access verified. Preferred processing mode restored." = "Acceso rápido verificado. Se ha restaurado el modo de procesamiento preferido.";

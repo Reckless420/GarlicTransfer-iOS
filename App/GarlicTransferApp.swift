@@ -759,31 +759,34 @@ struct Item: Codable, QueueSubmissionEntry {
     @Published private(set) var keepAwake = UserDefaults.standard.object(forKey:"keepAwakeDuringWork") as? Bool ?? true
     @Published private(set) var backgroundWork = UserDefaults.standard.object(forKey:"backgroundWork") as? Bool ?? true
     @Published private(set) var manualProcessingMode=QueueProcessingMode(rawValue:UserDefaults.standard.string(forKey:"queueProcessingMode") ?? "")
-    var hasVerifiedPriority:Bool {garlicSavesAccount?.activePriority() ?? false}
+    var hasVerifiedPriority:Bool {
+        guard garlicSavesAuthorizationState == .verified,
+              let checked=accountStatusChecked,Date().timeIntervalSince(checked)<300 else{return false}
+        return garlicSavesAccount?.activePriority() ?? false
+    }
     var accountDefaultProcessingMode:QueueProcessingMode { .accountDefault(priority:hasVerifiedPriority) }
     @Published private(set) var loadCongested=false
     @Published private(set) var loadAvailable=false
     private var usesOfficialLoadPolicy:Bool {!useLocalWorker && workerOrigin==OnlineNetworkSettings.defaultOrigin}
-    var congestionLocksFast:Bool {
-        guard usesOfficialLoadPolicy else{return false}
-        let store=GarlicStatsStore.shared
-        return !ServerLoadPolicy.allowsFast(priority:hasVerifiedPriority,congested:store.congested,statsAvailable:store.loadAvailable(),developerOverride:UpdateMonitor.shared.canOverrideFast)
+    var fastProcessingLocked:Bool {
+        useLocalWorker || !QueueProcessingMode.allowsFast(priority:hasVerifiedPriority,developerOverride:UpdateMonitor.shared.canOverrideFast)
     }
     var processingMode:QueueProcessingMode {
-        if congestionLocksFast || useLocalWorker {return .standard}
-        return .preferred(priority:hasVerifiedPriority,manual:manualProcessingMode)
+        if useLocalWorker {return .standard}
+        return .preferred(priority:hasVerifiedPriority,manual:manualProcessingMode,developerOverride:UpdateMonitor.shared.canOverrideFast)
     }
     func refreshProcessingLoad()async {
+        guard !useLocalWorker else{return}
+        await UpdateMonitor.shared.refreshReadAccess()
         guard usesOfficialLoadPolicy else{return}
         let store=GarlicStatsStore.shared
-        await UpdateMonitor.shared.refreshReadAccess()
         await store.refresh()
         loadCongested=store.congested
         loadAvailable=store.loadAvailable()
     }
     @Published private(set) var queueMessages:[UUID:QueueDisplayMessage]=[:]
     func setProcessingMode(_ mode:QueueProcessingMode) {
-        guard !busy,!congestionLocksFast,!useLocalWorker else{return}
+        guard !busy,!useLocalWorker,mode == .standard || !fastProcessingLocked else{return}
         manualProcessingMode=mode
         UserDefaults.standard.set(mode.rawValue,forKey:"queueProcessingMode")
     }
@@ -2378,17 +2381,17 @@ struct Item: Codable, QueueSubmissionEntry {
                 var terminalError:Error?
                 while true {
                     try Task.checkCancellation()
-                    // Refresh only at queue boundaries and reuse the dashboard's
-                    // five-minute cache. Accepted work is never cancelled.
-                    if terminalError==nil,usesOfficialLoadPolicy {
-                        let wasLocked=congestionLocksFast
+                    // Recheck entitlement at queue boundaries on every remote
+                    // backend. Accepted work is never cancelled on downgrade.
+                    if terminalError==nil {
+                        let wasLocked=fastProcessingLocked
                         if accountStatusChecked.map({Date().timeIntervalSince($0)>=300}) ?? true {
                             await refreshAccountStatus()
                         }
                         await refreshProcessingLoad()
                         try Task.checkCancellation()
-                        if wasLocked != congestionLocksFast {
-                            recordLog("Queue",congestionLocksFast ? "Server busy or load unavailable, Standard mode required." : "Server load normal, preferred processing mode restored.")
+                        if wasLocked != fastProcessingLocked {
+                            recordLog("Queue",fastProcessingLocked ? "Fast access no longer verified. Continuing in Standard mode." : "Fast access verified. Preferred processing mode restored.")
                         }
                     }
                     // Refill each available slot, without waiting for its peer.

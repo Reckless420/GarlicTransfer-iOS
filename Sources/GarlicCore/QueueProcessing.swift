@@ -15,11 +15,17 @@ public enum QueueProcessingMode:String,CaseIterable,Sendable {
     case standard="Standard",fast="Fast"
     public var jobLimit:Int {self == .fast ? 2 : 1}
     public static func accountDefault(priority:Bool)->Self {priority ? .fast : .standard}
-    public static func preferred(priority:Bool,manual:Self?)->Self {manual ?? accountDefault(priority:priority)}
+    public static func allowsFast(priority:Bool,developerOverride:Bool=false)->Bool {
+        priority || developerOverride
+    }
+    public static func preferred(priority:Bool,manual:Self?,developerOverride:Bool=false)->Self {
+        guard allowsFast(priority:priority,developerOverride:developerOverride) else{return .standard}
+        return manual ?? accountDefault(priority:priority)
+    }
 }
 
-/// Aggregate load estimate, not worker occupancy. Use hysteresis so a
-/// fluctuating queue cannot repeatedly enable and disable Fast mode.
+/// Aggregate load estimate, not worker occupancy. Load does not grant
+/// Fast processing access.
 public enum ServerLoadPolicy {
     public static func congested(queued:Int,workers:Int,previouslyCongested:Bool)->Bool {
         guard queued>=0,workers>0 else{return true}
@@ -27,7 +33,9 @@ public enum ServerLoadPolicy {
         return previouslyCongested ? ratio>0.25 : ratio>=0.50
     }
     public static func allowsFast(priority:Bool,congested:Bool,statsAvailable:Bool,developerOverride:Bool=false)->Bool {
-        priority || developerOverride || (statsAvailable && !congested)
+        // Kept for callers of the earlier load policy. Neither quiet nor
+        // unavailable statistics change account entitlement.
+        QueueProcessingMode.allowsFast(priority:priority,developerOverride:developerOverride)
     }
     public static func fresh(timestamp:Date,now:Date)->Bool {
         let age=now.timeIntervalSince(timestamp)

@@ -1195,3 +1195,7 @@
 
 "GarlicSaves Worker & Compatibility Testing" = "GarlicSaves Worker & Compatibility Testing";
 "Firmware 13.60" = "Firmware 13.60";
+"Fast requires priority" = "Fast requires priority";
+"Fast processing is available to active GarlicSaves priority accounts and verified developers." = "Fast processing is available to active GarlicSaves priority accounts and verified developers.";
+"Fast access no longer verified. Continuing in Standard mode." = "Fast access no longer verified. Continuing in Standard mode.";
+"Fast access verified. Preferred processing mode restored." = "Fast access verified. Preferred processing mode restored.";
