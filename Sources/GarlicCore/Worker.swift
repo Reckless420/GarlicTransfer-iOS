@@ -257,7 +257,7 @@ public final class WorkerClient: @unchecked Sendable {
     // The original single-request and local-worker safety ceiling.
     public static let maxInput = 80 * 1024 * 1024
     // Bound archive processing to the existing validated ZIP parser ceiling.
-    public static let maxRemoteInput = 128 * 1024 * 1024
+    public static let maxRemoteInput = 200 * 1024 * 1024
     static let jobStatusLimit=1024*1024
     public static let chunkSize = 10 * 1024 * 1024
     static func resultFitsLimit(written:Int64,expected:Int64)->Bool {

@@ -115,7 +115,7 @@ public enum QueueRecovery {
 /// ceiling, not the worker's maximum number of images.
 public enum BatchDecryptPolicy {
     public static let maxCount=20
-    public static let maxBytes=128*1024*1024
+    public static let maxBytes=WorkerClient.maxRemoteInput
     public struct Input:Sendable {
         public let id:UUID
         public let group:String

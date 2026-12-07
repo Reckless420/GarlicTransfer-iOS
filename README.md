@@ -28,7 +28,7 @@ This port is pending upstream review. Back up your saves before using Upload: tr
 - PS5 discovery on the local network, manual IP entry, console pairing and save browsing.
 - Download original encrypted PS5 saves, with game names, title IDs and user information.
 - Decrypt, encrypt and resign saves through authorized GarlicSaves workers.
-- Automatic GarlicSaves batching for compatible decrypt, encrypt and resign jobs, up to 20 saves per job with a 128 MiB combined archive limit. Decryption retains download-session and game/user grouping. Encryption and resigning retain their compatibility checks and target account grouping. Local worker processing remains individual.
+- Automatic GarlicSaves batching for compatible decrypt, encrypt and resign jobs, up to 20 saves per job with a 200 MiB combined archive limit. Decryption retains download-session and game/user grouping. Encryption and resigning retain their compatibility checks and target account grouping. Local worker processing remains individual.
 - Saved PSN accounts, 16-character hexadecimal Account ID entry and byte-order display.
 - Multi-save upload selection and a searchable destination title picker.
 - Local save library grouped by game, ZIP import/export, editable decrypted workspaces in Files and confirmed individual or group deletion.
@@ -104,7 +104,7 @@ Use **Settings → PSN Accounts** to manage named target accounts. Enter the cor
 
 Use **Saves → Decrypt, Encrypt or Resign** to import supported files or process existing results. Select the appropriate target account for Encrypt and Resign, then start the queue from Activity.
 
-Decrypted workspaces are available in the iOS Files app. Keep the original backups when modifying a save. Input size depends on the iOS device's available memory, local archive safety limits and the selected processing backend. Remote processing supports inputs up to 128 MiB when device resources permit, using chunked upload for inputs above 80 MiB. The experimental local worker retains its 80 MiB ceiling. Larger archives and saves may require a desktop client.
+Decrypted workspaces are available in the iOS Files app. Keep the original backups when modifying a save. Input size depends on the iOS device's available memory, local archive safety limits and the selected processing backend. Remote processing supports inputs up to 200 MiB when device resources permit, using chunked upload for inputs above 80 MiB. The experimental local worker retains its 80 MiB ceiling. Larger archives and saves may require a desktop client.
 
 ## ReRegion — Experimental
 

@@ -83,7 +83,7 @@ struct LocalSaveZIPPicker:View {
                 guard info.isDirectory==true,info.isSymbolicLink != true else{continue}
                 for url in try fm.contentsOfDirectory(at:directory,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey],options:[.skipsHiddenFiles]) where url.pathExtension.lowercased()=="zip" {
                     let values=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
-                    if values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=128*1024*1024 {
+                    if values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=WorkerClient.maxRemoteInput {
                         found.append(Entry(url:url,folder:folder,size:size))
                     }
                 }

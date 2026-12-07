@@ -2105,7 +2105,7 @@ struct Item: Codable, QueueSubmissionEntry {
         let staging=try makeSaveIOStaging()
         defer{try? FileManager.default.removeItem(at:staging)}
         let staged=staging.appendingPathComponent("workspace-export.zip")
-        let work=Task.detached(priority:.utility){try SaveWorkspace.archive(url,to:staged,limit:128*1024*1024,single:false)}
+        let work=Task.detached(priority:.utility){try SaveWorkspace.archive(url,to:staged,limit:WorkerClient.maxRemoteInput,single:false)}
         try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
         try Task.checkCancellation()
         let target=try await publicLibrary.writeWorkspaceExport(staged,name:url.lastPathComponent)
@@ -2141,7 +2141,7 @@ struct Item: Codable, QueueSubmissionEntry {
                     workspaces.append((id,try await publicLibrary.workspaceURL(id)))
                 }
                 let selected=workspaces,staged=staging.appendingPathComponent("workspace-export.zip")
-                let work=Task.detached(priority:.utility){try SaveWorkspace.archiveSelected(selected,to:staged,limit:128*1024*1024)}
+                let work=Task.detached(priority:.utility){try SaveWorkspace.archiveSelected(selected,to:staged,limit:WorkerClient.maxRemoteInput)}
                 try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
                 try Task.checkCancellation()
                 let target=try await publicLibrary.writeWorkspaceExport(staged,name:name)
@@ -2838,7 +2838,7 @@ struct Item: Codable, QueueSubmissionEntry {
     nonisolated private static func readOwner(_ url: URL) -> (String?,String?) {
         do {
             let size = try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-            guard size > 0,size <= 128*1024*1024 else { return (nil,"Result exceeds the metadata inspection limit.") }
+            guard size > 0,size <= WorkerClient.maxRemoteInput else { return (nil,"Result exceeds the metadata inspection limit.") }
             let owner = try SaveOwner.fromZIP(at:url)
             return (owner, owner == nil ? "No sce_sys/param.sfo found." : nil)
         } catch { return (nil,error.localizedDescription) }
@@ -3911,7 +3911,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Button("Choose folder in Files"){openImport(.export)}
                     } label: {Label("Export Decrypted Game ZIP",systemImage:"archivebox")}
                     .disabled(model.busy || model.publishingFiles)
-                    Text(LocalizedStringKey(DeviceCopy.text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 128 MiB."))).garlicFont(.caption).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(DeviceCopy.text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB."))).garlicFont(.caption).foregroundStyle(.secondary)
                     if model.exportingWorkspace {ProgressView("Creating ZIP…")}
                     if !model.workspaceStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.workspaceStatus)).garlicFont(.caption).textSelection(.enabled)}
                     if let url=model.workspaceExport {ShareLink(item:url){Label("Share Save ZIP",systemImage:"square.and.arrow.up")}}
@@ -4153,7 +4153,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             .disabled(model.busy || selected.isEmpty)
                     }
                 }
-                Text("One ZIP containing the original encrypted image filenames (up to 128 MiB). Individual exports remain available.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("One ZIP containing the original encrypted image filenames (up to 200 MiB). Individual exports remain available.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             if !model.completedBatchExportStatus.isEmpty {
                 Text(model.displayStatus(model.completedBatchExportStatus,privateMode:privacyMode)).garlicFont(.caption)

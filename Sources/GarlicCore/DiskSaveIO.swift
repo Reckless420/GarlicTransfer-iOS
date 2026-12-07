@@ -115,8 +115,8 @@ public enum DiskSaveIO {
     /// streaming each file. The central directory is the only retained data.
     // Combine verified single-image results without altering their names or
     // bytes. Do not silently overwrite duplicate names or publish partial ZIPs.
-    public static func exportEncryptedBatch(_ sources:[URL],to destination:URL,staging:URL,limit:Int=128*1024*1024)throws {
-        guard !sources.isEmpty,sources.count<10000,limit>0,limit<=128*1024*1024 else{throw WorkerError.invalid("Invalid batch export size.")}
+    public static func exportEncryptedBatch(_ sources:[URL],to destination:URL,staging:URL,limit:Int=WorkerClient.maxRemoteInput)throws {
+        guard !sources.isEmpty,sources.count<10000,limit>0,limit<=WorkerClient.maxRemoteInput else{throw WorkerError.invalid("Invalid batch export size.")}
         let fm=FileManager.default
         let root=staging.appendingPathComponent(UUID().uuidString,isDirectory:true)
         try fm.createDirectory(at:root,withIntermediateDirectories:false)
@@ -129,13 +129,13 @@ public enum DiskSaveIO {
             let item=try SaveOwner.extractEncryptedResult(at:source,to:folder,limit:limit-total)
             guard names.insert(item.name.lowercased()).inserted else{throw WorkerError.invalid("Two results have the same save filename. Select one per filename or export them separately.")}
             let size=try item.url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-            guard size>0,size<=limit-total else{throw WorkerError.invalid("Combined export exceeds 128 MiB. Select fewer saves.")}
+            guard size>0,size<=limit-total else{throw WorkerError.invalid("Combined export exceeds 200 MiB. Select fewer saves.")}
             total+=size;entries.append(item)
         }
         try storedZIP(entries,to:destination,limit:limit)
     }
     public static func storedZIP(_ files:[(name:String,url:URL)],to destination:URL,limit:Int)throws {
-        guard !files.isEmpty,files.count<10000,limit>0,limit<=128*1024*1024 else{throw WorkerError.invalid("Invalid ZIP limits.")}
+        guard !files.isEmpty,files.count<10000,limit>0,limit<=WorkerClient.maxRemoteInput else{throw WorkerError.invalid("Invalid ZIP limits.")}
         try writeNewFile(destination){out in
             var central=Data(),names=Set<String>()
             func u16(_ n:UInt16,_ d:inout Data){d.append(DownloadWire.le16(n))}

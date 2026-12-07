@@ -40,7 +40,7 @@ public enum SaveOwner {
     }
     // Read metadata only; never extract paths to the filesystem.
     public static func fromZIP(_ data:Data) throws -> String? {
-        guard data.count >= 22,data.count <= 128*1024*1024 else { throw invalid() }
+        guard data.count >= 22,data.count <= WorkerClient.maxRemoteInput else { throw invalid() }
         let b = data
         var eocd:Int?
         for p in stride(from:b.count-22,through:max(0,b.count-65557),by:-1) {
@@ -89,7 +89,7 @@ public enum SaveOwner {
         let directory:Bool
     }
     private static func handoffEntries<B:RandomAccessCollection>(_ b:B) throws -> ([Entry],Int) where B.Index == Int,B.Element == UInt8 {
-        guard b.count >= 22,b.count <= 128*1024*1024 else { throw invalid() }
+        guard b.count >= 22,b.count <= WorkerClient.maxRemoteInput else { throw invalid() }
         var end:Int?
         for p in stride(from:b.count-22,through:max(0,b.count-65557),by:-1) {
             if try u32(b,p) == 0x06054b50,p+22+(try u16(b,p+20)) == b.count { end=p; break }
@@ -111,7 +111,7 @@ public enum SaveOwner {
             guard !parts.contains(where:{$0.isEmpty || $0=="." || $0==".."}),
                 names.insert(path.lowercased()).inserted,
                 kind==0 || kind==(directory ? 0x4000 : 0x8000),
-                size<=128*1024*1024-total else { throw invalid() }
+                size<=WorkerClient.maxRemoteInput-total else { throw invalid() }
             total += size
             entries.append(Entry(name:name,flags:flags,method:method,checksum:UInt32(checksum),packed:packed,size:size,local:local,directory:directory))
             pos=next
@@ -356,7 +356,7 @@ extension SaveOwner {
         return (Data(b),source)
     }
     public static func storedZIP(_ files:[HandoffEntry],limit:Int)throws->Data {
-        guard !files.isEmpty,files.count<10000,limit<=128*1024*1024 else{throw invalid()}
+        guard !files.isEmpty,files.count<10000,limit<=WorkerClient.maxRemoteInput else{throw invalid()}
         var archive=Data(),central=Data(),names=Set<String>()
         func u16(_ n:UInt16,_ d:inout Data){d.append(DownloadWire.le16(n))}
         func u32(_ n:UInt32,_ d:inout Data){d.append(DownloadWire.le32(n))}
@@ -410,14 +410,14 @@ extension SaveOwner {
     }
     public static func regionSample(at url:URL)throws->RegionSample {
         guard let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize,
-              size>0,size<=128*1024*1024 else {throw WorkerError.invalid("Decrypted ZIP exceeds the supported size limit.")}
+              size>0,size<=WorkerClient.maxRemoteInput else {throw WorkerError.invalid("Decrypted ZIP exceeds the supported size limit.")}
         return try regionSample(Data(contentsOf:url,options:.mappedIfSafe))
     }
     /// A nil destination keystone means metadata-only conversion: retain the
     /// source keystone. This may not load in games using region-specific keys.
     /// A supplied destination keystone opts into the compatibility path.
     public static func prepareRegion(_ data:Data,target:String,keystone:Data?,limit:Int)throws->Data {
-        guard validTitle(target),keystone.map({[96,1024].contains($0.count)}) ?? true,limit>0,limit<=128*1024*1024 else{throw WorkerError.invalid("Choose a target PPSA and, if provided, its 96- or 1024-byte keystone")}
+        guard validTitle(target),keystone.map({[96,1024].contains($0.count)}) ?? true,limit>0,limit<=WorkerClient.maxRemoteInput else{throw WorkerError.invalid("Choose a target PPSA and, if provided, its 96- or 1024-byte keystone")}
         try validateEncryptArchive(data)
         let b=Data(data)
         let (entries,offset)=try handoffEntries(b)
@@ -550,7 +550,7 @@ extension SaveOwner {
     public static func extractArchive(at source:URL,to directory:URL,temporary:Bool=false)throws {
         let fm=FileManager.default
         let size=try source.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-        guard size>0,size<=128*1024*1024 else{throw invalid()}
+        guard size>0,size<=WorkerClient.maxRemoteInput else{throw invalid()}
         let b=try Data(contentsOf:source,options:.alwaysMapped)
         let (entries,offset)=try handoffEntries(b)
         for entry in entries where !entry.directory {
@@ -573,7 +573,7 @@ extension SaveOwner {
         let fm=FileManager.default
         let values=try source.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey,.isSymbolicLinkKey])
         guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,
-              size>0,size<=128*1024*1024 else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 128 MiB.")}
+              size>0,size<=WorkerClient.maxRemoteInput else{throw WorkerError.invalid("Choose a nonempty file or ZIP up to 200 MiB.")}
         let header=try DiskSaveIO.prefix(source,count:4)
         let zip=source.pathExtension.lowercased()=="zip" || header==Data([80,75,3,4])
         if !zip {
@@ -688,7 +688,7 @@ extension SaveOwner {
     /// Inspect the actual TITLE_ID in a single decrypted ZIP, not its filename.
     public static func archiveTitle(at url:URL)throws->String {
         let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-        guard size>0,size<=128*1024*1024 else{throw invalid()}
+        guard size>0,size<=WorkerClient.maxRemoteInput else{throw invalid()}
         let bytes=try Data(contentsOf:url,options:.alwaysMapped)
         let (entries,offset)=try handoffEntries(bytes)
         let metadata=entries.filter{!$0.directory && $0.name.split(separator:"/").suffix(2).map(String.init)==["sce_sys","param.sfo"]}
@@ -698,7 +698,7 @@ extension SaveOwner {
     }
     public static func fromZIP(at url:URL)throws->String? {
         let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-        guard size>0,size<=128*1024*1024 else{throw invalid()}
+        guard size>0,size<=WorkerClient.maxRemoteInput else{throw invalid()}
         return try fromZIP(Data(contentsOf:url,options:.alwaysMapped))
     }
     public static func visitArchiveFiles(_ data:Data,write:(String,Data)throws->Void)throws {
@@ -708,7 +708,7 @@ extension SaveOwner {
             try BlockingIO.checkCancellation()
             guard entry.name.utf8.count<=4096,
                 entry.name.split(separator:"/").allSatisfy({$0.utf8.count<=255 && !$0.utf8.contains(where:{$0<32 || $0==127})}) else {throw invalid()}
-            try write(entry.name,entryBytes(b,entry,offset:offset,limit:128*1024*1024))
+            try write(entry.name,entryBytes(b,entry,offset:offset,limit:WorkerClient.maxRemoteInput))
         }
     }
 }

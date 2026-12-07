@@ -14,7 +14,7 @@ final class WorkerTests: XCTestCase {
         XCTAssertThrowsError(try RetryPolicy.activeWait(until:now.addingTimeInterval(huge),deadline:deadline,now:now))
     }
     func testWorkerResultLimitChecksReportedAndActualBytes() {
-        let limit=Int64(128*1024*1024)
+        let limit=Int64(200*1024*1024)
         XCTAssertTrue(WorkerClient.resultFitsLimit(written:limit,expected:-1))
         XCTAssertTrue(WorkerClient.resultFitsLimit(written:limit,expected:limit))
         XCTAssertFalse(WorkerClient.resultFitsLimit(written:0,expected:limit+1))
@@ -22,6 +22,7 @@ final class WorkerTests: XCTestCase {
     }
     func testWorkerInputLimit() throws {
         XCTAssertEqual(WorkerClient.maxInput, 80 * 1024 * 1024)
+        XCTAssertEqual(WorkerClient.maxRemoteInput, 200 * 1024 * 1024)
         XCTAssertThrowsError(try WorkerClient.multipart(operation:.decrypt,account:"",filename:"empty",input:Data(),boundary:"TEST"))
         XCTAssertThrowsError(try WorkerClient.multipart(operation:.decrypt,account:"",filename:"oversized",input:Data(count:WorkerClient.maxInput+1),boundary:"TEST"))
         let body = try WorkerClient.multipart(operation:.decrypt,account:"",filename:"at-limit",input:Data(count:WorkerClient.maxInput),boundary:"TEST")

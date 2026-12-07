@@ -17,7 +17,17 @@ final class BatchDecryptTests:XCTestCase {
             .init(id:a,group:"game",name:"sdimg_a",size:80*1024*1024),
             .init(id:b,group:"game",name:"sdimg_a",size:1024*1024),
             .init(id:c,group:"game",name:"sdimg_b",size:80*1024*1024)]
-        XCTAssertEqual(BatchDecryptPolicy.select(inputs,starting:a),[a])
+        XCTAssertEqual(BatchDecryptPolicy.select(inputs,starting:a),[a,c])
+    }
+    func test200MiBBatchBoundary() {
+        let mib=1024*1024
+        XCTAssertEqual(BatchDecryptPolicy.maxBytes,200*mib)
+        XCTAssertEqual(BatchDecryptPolicy.maxBytes,WorkerClient.maxRemoteInput)
+        let ids=(0..<21).map{_ in UUID()}
+        let inputs=ids.enumerated().map{index,id in BatchDecryptPolicy.Input(id:id,group:"game",name:"sdimg_\(index)",size:10*mib-1024)}
+        XCTAssertEqual(BatchDecryptPolicy.select(inputs,starting:ids[0]),Array(ids.prefix(20)))
+        let oversized=ids.enumerated().map{index,id in BatchDecryptPolicy.Input(id:id,group:"game",name:"sdimg_\(index)",size:10*mib)}
+        XCTAssertEqual(BatchDecryptPolicy.select(oversized,starting:ids[0]).count,19)
     }
     func testCompleteResultRequired()throws {
         try BatchDecryptPolicy.validateReturnedNames(expected:["sdimg_a","sdimg_b"],actual:["sdimg_b","sdimg_a"])
