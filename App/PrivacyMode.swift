@@ -50,6 +50,6 @@ extension View {
         return PrivacyText.redact(safe,names:names)
     }
     func displayStatus(_ message:String,privateMode:Bool)->String {
-        privateReport(localized(message),enabled:privateMode)
+        AppLocalization.displayCopy(privateReport(AppLocalization.translatedMessage(privateReport(message,enabled:privateMode),language:uiLanguage),enabled:privateMode))
     }
 }

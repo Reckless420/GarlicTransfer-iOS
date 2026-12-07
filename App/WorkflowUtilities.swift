@@ -50,8 +50,8 @@ struct ReportLine: Codable, Identifiable {
     var hostedJobFingerprint:String?=nil
     var text:String {"\(date.ISO8601Format()) [\(category)] \(message)"}
     func localizedText(language:String)->String {
-        let category=AppLocalization.message(self.category,language:language)
-        let message=AppLocalization.message(self.message,language:language)
+        let category=AppLocalization.translatedMessage(self.category,language:language)
+        let message=AppLocalization.translatedMessage(self.message,language:language)
         return "\(date.ISO8601Format()) [\(category)] \(message)"
     }
     static func redact(_ input:String)->String {
@@ -77,7 +77,7 @@ struct ReportLine: Codable, Identifiable {
                 LazyVStack(alignment:.leading,spacing:8) {
                     if entries.isEmpty {Text(model.localized(uploadsOnly ? "No cached upload logs." : "No log entries yet."))}
                     ForEach(entries) {line in
-                        Text(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode)).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                        Text(AppLocalization.displayCopy(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode))).font(.system(.caption,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
                     }
                     Color.clear.frame(height:1).id("end")
                 }.padding()
@@ -184,7 +184,7 @@ struct ReportLine: Codable, Identifiable {
                 if model.manualProcessingMode != nil {
                     Button("Use account default"){model.resetProcessingMode()}.disabled(model.busy)
                 }
-                Text(model.localized("Account default")+": "+model.localized(model.accountDefaultProcessingMode.rawValue)+(model.hasVerifiedPriority ? " · "+model.localized("Priority account") : "")).garlicFont(.caption).foregroundStyle(.secondary)
+                Text(model.localized("Account default")+" · "+model.localized(model.accountDefaultProcessingMode.rawValue)+(model.hasVerifiedPriority ? " · "+model.localized("Priority account") : "")).garlicFont(.caption).foregroundStyle(.secondary)
                 Text(model.localized(model.useLocalWorker ? "Local JB processing always runs one job at a time." : (model.processingMode == .fast ? "Rolling queue, up to two jobs with automatic server-error fallback." : "One job at a time."))).garlicFont(.caption).foregroundStyle(.secondary)
             }
             Section("Cache") {

@@ -123,7 +123,7 @@ import GarlicCore
                             }
                         }
                     }
-                    if !sourceError.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : sourceError)).garlicFont(.caption).foregroundStyle(.orange)}
+                    if !sourceError.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : sourceError)).garlicFont(.caption).foregroundStyle(.orange)}
                 }
                 Section("Destination region") {
                     if let info=sourceInfo,loadedSource==source,!sourceLoading {
@@ -196,7 +196,7 @@ import GarlicCore
                             Text("Destination keystone extracted automatically.").garlicFont(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    if !sampleError.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : sampleError)).garlicFont(.caption).foregroundStyle(.orange)}
+                    if !sampleError.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : sampleError)).garlicFont(.caption).foregroundStyle(.orange)}
                     Text("Create a save in the destination game, download and decrypt it, then choose it here. The original save is not replaced.").garlicFont(.caption).foregroundStyle(.secondary)
                     DisclosureGroup("Advanced",isExpanded:$advanced) {
                         Button("Choose destination keystone") {importingZIP=false;importing=true}
@@ -220,7 +220,7 @@ import GarlicCore
                     }.disabled(!ready)
                     Text("Creates a separate prepared archive and queues normal encryption. Original files are unchanged. ReRegion is experimental.").garlicFont(.caption)
                     Label("Remember to resign the converted save to your PSN account if needed before uploading to your PS5.",systemImage:"exclamationmark.circle").garlicFont(.caption).foregroundStyle(.orange)
-                    if !error.isEmpty {Text(LocalizedStringKey(privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.orange)}
+                    if !error.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.orange)}
                 }
                 }.listRowBackground(palette.card)
             }.garlicListBackground(palette.background)

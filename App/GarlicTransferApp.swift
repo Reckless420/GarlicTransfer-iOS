@@ -3407,7 +3407,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         Text(file.name).garlicFont(.subheadline)
         Text("\(Double(file.size)/1048576,format:.number.precision(.fractionLength(1))) MiB").garlicFont(.caption).foregroundStyle(.secondary)
         if let date=try? model.downloadedURL(file).resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate {
-            Text(model.localized("Local file date")+": "+date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.caption2).foregroundStyle(.secondary)
+            Text(model.localized("Local file date")+" · "+date.formatted(date:.abbreviated,time:.shortened)).garlicFont(.caption2).foregroundStyle(.secondary)
         }
         Button("Queue for decryption") {model.queueDownloaded(file)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads || !eligible)
         Button("Resign encrypted save"){handoff=HandoffDraft(operation:.resign,initial:file.id,scopedIDs:[file.id])}.buttonStyle(.borderless).disabled(!model.canQueueDownloads)
@@ -3632,11 +3632,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.psnAccounts.selected == nil {
                         PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($model.account)).textInputAutocapitalization(.never).autocorrectionDisabled().focused($accountFocused).disabled(model.busy)
                         if let reverse = AccountID.reversed(model.account.trimmingCharacters(in:.whitespacesAndNewlines)) {
-                            Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized("Byte-reversed")+": "+reverse)).garlicFont(.caption).textSelection(.enabled)
+                            Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized("Byte-reversed")+" · "+reverse)).garlicFont(.caption).textSelection(.enabled)
                         }
                     }
                     Button("Manage saved accounts") { openSettings(.accounts) }
-                    if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : error)).garlicFont(.caption).foregroundStyle(.orange) }
+                    if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized(error))).garlicFont(.caption).foregroundStyle(.orange) }
                     if model.currentBatch(model.operation).contains(where:{$0.phase != "done"}) {
                         Text("Changing the selection does not change the queued jobs.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
@@ -3741,7 +3741,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }.disabled(!model.canManageSaves || !request.ids.isSubset(of:model.deletableSaveIDs))
             Button("Cancel",role:.cancel){saveDeletion=nil}
         } message: { request in
-            Text((request.scope.map{"\($0): all \(request.ids.count) saves in this group, including any hidden by search. "} ?? "")+model.deletionDescription(request.ids))
+            Text((request.scope.map{"\($0) · all \(request.ids.count) saves in this group, including any hidden by search. "} ?? "")+model.deletionDescription(request.ids))
         }
     }
     @ViewBuilder private var queueClearButton:some View {
@@ -4145,7 +4145,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Label(LocalizedStringKey(model.garlicSavesAuthorizationLabel),systemImage:model.garlicSavesAuthorizationState == .verified ? "checkmark.shield" : (model.garlicSavesAuthorizationState == .checking ? "arrow.triangle.2.circlepath" : "exclamationmark.circle"))
                 Button(model.credentials==nil ? "Authorize this installation" : "Reauthorize GarlicSaves") {model.authorize()}.disabled(model.busy)
                 if let code = model.authorization {
-                    Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code: \(code.user_code)")).textSelection(.enabled)
+                    Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code \(code.user_code)")).textSelection(.enabled)
                     Link("Open approval page",destination:code.verification_uri)
                 }
                 if model.credentials == nil || (model.status != "Ready" && model.status != "Authorized") {
@@ -4235,7 +4235,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Button { accountEditor = AccountDraft() } label: { Label("Add account",systemImage:"person.crop.circle.badge.plus") }.disabled(model.busy)
                 NavigationLink("Find PSN Account ID") { FindingAccountIDView() }
                 Text("Save a display name and the exact 16-character hexadecimal PSN Account ID. These are stored on your device.").garlicFont(.caption).foregroundStyle(.secondary)
-                if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : error)).garlicFont(.caption).foregroundStyle(.orange) }
+                if let error = model.accountsError { Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized(error))).garlicFont(.caption).foregroundStyle(.orange) }
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("PSN Accounts")
@@ -4375,7 +4375,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         .alert("Export failed",isPresented:Binding(get:{themeExportError != nil},set:{if !$0 {themeExportError=nil}})) {
             Button("OK",role:.cancel){themeExportError=nil}
-        } message:{Text(themeExportError ?? "")}
+        } message:{Text(model.localized(themeExportError ?? ""))}
         .sheet(isPresented:$pickingSkin) {
             SkinDocumentPicker(onPick:{url in
                 model.importSkinFile(url)
@@ -4540,6 +4540,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Text("PS5 Jailbreak & Compatibility Testing").garlicFont(.caption).foregroundStyle(.secondary)
                         Text("Firmware 5.50").garlicFont(.caption2).foregroundStyle(.secondary)
                     }
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(verbatim:"isaacm080")
+                        Text("GarlicSaves Worker & Compatibility Testing").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("Firmware 13.60").garlicFont(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 Section("Artwork & Attribution") {
                     Text("All game covers, artwork, logos and trademarks belong to their respective owners. GarlicTransfer iOS displays game artwork for identification purposes and does not claim ownership of these assets.")
@@ -4627,7 +4632,7 @@ private struct AccountDraft: Identifiable {
                     PrivacyTextField("Name or PSN username",text:$name)
                     PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($accountID)).textInputAutocapitalization(.never).autocorrectionDisabled()
                     if let reverse = AccountID.reversed(accountID.trimmingCharacters(in:.whitespacesAndNewlines)) {
-                        Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized("Byte-reversed")+": "+reverse)).garlicFont(.caption).textSelection(.enabled)
+                        Text((privacyMode ? model.localized("Hidden in Privacy mode") : model.localized("Byte-reversed")+" · "+reverse)).garlicFont(.caption).textSelection(.enabled)
                     }
                 }
                 if let error { Text(privacyMode ? model.localized("Hidden in Privacy mode") : model.localized(error)).foregroundStyle(.orange) }
@@ -5231,7 +5236,7 @@ private struct HandoffDraft: Identifiable {
         Section("Download session") {
             Button("Download \(selection.count) selected", action: downloadSelected).tint(palette.button ?? Color.accentColor).disabled(selection.isEmpty)
             if !selection.isEmpty {
-                Text("Selected size: "+ByteCountFormatter.string(fromByteCount:Int64(selectedBytes),countStyle:.binary)).garlicFont(.caption).foregroundStyle(.secondary)
+                Text(model.localized("Selected size: ")+ByteCountFormatter.string(fromByteCount:Int64(selectedBytes),countStyle:.binary)).garlicFont(.caption).foregroundStyle(.secondary)
             }
             Text("Select saves across different users. You can download more without reopening the connection.").garlicFont(.caption)
             Button("Finish and reboot PS5") { confirmReboot = true }
