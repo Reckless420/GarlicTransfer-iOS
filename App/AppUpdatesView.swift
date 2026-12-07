@@ -592,6 +592,13 @@ private enum UpdateTokenStore {
         case .unknown,.newerUnpublished:return "info.circle"
         }
     }
+    private var updateSourcePicker:some View {
+        Picker("Source",selection:Binding(get:{monitor.selectedSource},set:{monitor.setUpdateSource($0)})) {
+            Text("Public releases").tag(UpdateMonitor.UpdateSource.publicReleases)
+            Text("GitHub Actions").tag(UpdateMonitor.UpdateSource.main)
+            Text("Release Candidate").tag(UpdateMonitor.UpdateSource.candidate)
+        }.disabled(monitor.busy)
+    }
     var body:some View {
         List {
             Group {
@@ -606,11 +613,7 @@ private enum UpdateTokenStore {
                         }.foregroundStyle(monitor.developerAccessGranted ? Color.green : Color.secondary).fixedSize(horizontal:true,vertical:true)
                     }.frame(minHeight:24).accessibilityElement(children:.combine)
                 if monitor.developerAccessGranted {
-                    Picker("Source",selection:Binding(get:{monitor.selectedSource},set:{monitor.setUpdateSource($0)})) {
-                        Text("Public releases").tag(UpdateMonitor.UpdateSource.publicReleases)
-                        Text("GitHub Actions").tag(UpdateMonitor.UpdateSource.main)
-                        Text("Release Candidate").tag(UpdateMonitor.UpdateSource.candidate)
-                    }.disabled(monitor.busy)
+                    updateSourcePicker
                 } else if monitor.checkingReadAccess {
                     ProgressView("Verifying GitHub read access…").garlicFont(.caption)
                 } else {
@@ -710,7 +713,9 @@ private enum UpdateTokenStore {
                         .contentShape(Rectangle())
                         .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 }
-                if monitor.hasLegacyToken {
+                if monitor.developerUpdatesEnabled && monitor.developerAccessGranted {
+                    updateSourcePicker
+                } else if monitor.hasLegacyToken {
                     LabeledContent("Source") {
                         Text(LocalizedStringKey(monitor.selectedSource.label))
                     }
