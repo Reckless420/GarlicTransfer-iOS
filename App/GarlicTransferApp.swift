@@ -1317,9 +1317,17 @@ struct Item: Codable, QueueSubmissionEntry {
         if value == .neon {setAppearanceMode(.dark)}
     }
     var diagnosticCredentials:[String] {
-        items.flatMap{[$0.job?.job_token ?? "",$0.job?.job_id ?? ""]} +
-            [credentials?.worker_key ?? "",credentials?.installation_id ?? "",
-             authorization?.user_code ?? "",authorization?.device_code ?? ""]
+        var values=items.compactMap { $0.job?.job_token }
+        values.append(contentsOf:items.compactMap { $0.job?.job_id })
+        if let credentials {
+            values.append(credentials.worker_key)
+            values.append(credentials.installation_id)
+        }
+        if let authorization {
+            values.append(authorization.user_code)
+            values.append(authorization.device_code)
+        }
+        return values
     }
     private func recordLog(_ category:String,_ message:String,hostedJobFingerprint:String?=nil,persist:Bool=true) {
         guard !message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
