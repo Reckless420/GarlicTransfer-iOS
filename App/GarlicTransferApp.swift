@@ -4720,6 +4720,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var themeExportError:String?
     private var appearanceSettings:some View {
         List {
+            Section("App Icon") {
+                AppIconSettingsRows()
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)
                 Text(LocalizedStringKey(DeviceCopy.text("Downloads artwork from PlayStation's image CDN and caches it on this device."))).garlicFont(.caption).foregroundStyle(.secondary)

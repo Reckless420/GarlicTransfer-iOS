@@ -312,6 +312,22 @@ jobs:
       - name: Build device app without signing
         run: |
           xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' ARCHS=arm64 MARKETING_VERSION="$GARLIC_MARKETING_VERSION" CURRENT_PROJECT_VERSION="$GARLIC_BUILD_NUMBER" build
+      - name: Verify primary and alternate app icon metadata
+        run: |
+          python3 - <<'PY'
+          import pathlib, plistlib
+          app = pathlib.Path("build/Build/Products/Release-iphoneos/GarlicTransferIOS.app")
+          info = plistlib.loads((app / "Info.plist").read_bytes())
+          def verify(icons):
+              primary = icons.get("CFBundlePrimaryIcon", {})
+              assert primary.get("CFBundleIconName") == "AppIcon", "Missing primary icon"
+              alternate = icons.get("CFBundleAlternateIcons", {}).get("ClassicIcon")
+              assert alternate and (alternate.get("CFBundleIconFiles") or alternate.get("CFBundleIconName")), "Missing classic alternate icon"
+          verify(info["CFBundleIcons"])
+          if "CFBundleIcons~ipad" in info:
+              verify(info["CFBundleIcons~ipad"])
+          print("Primary and classic alternate icon metadata verified")
+          PY
       - name: Ad-hoc sign and package IPA
         id: package
         env:

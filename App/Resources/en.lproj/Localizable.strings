@@ -1424,3 +1424,11 @@
 "Shutdown could not be verified. Session retained." = "Shutdown could not be verified. Session retained.";
 "Configuration backups are stored in /data/garlic/backups. They may contain your worker key. Keep them private. Changes take effect on the next worker launch." = "Configuration backups are stored in /data/garlic/backups. They may contain your worker key. Keep them private. Changes take effect on the next worker launch.";
 "Confirm on your PS5 that the worker has stopped. The app also checks that the emergency stop port refuses connections before clearing the session. This does not stop the worker." = "Confirm on your PS5 that the worker has stopped. The app also checks that the emergency stop port refuses connections before clearing the session. This does not stop the worker.";
+
+"App Icon" = "App Icon";
+"Angel Garlic" = "Angel Garlic";
+"Classic Garlic" = "Classic Garlic";
+"Default icon" = "Default icon";
+"Icon switching is unavailable for this installation." = "Icon switching is unavailable for this installation.";
+"Unable to change app icon" = "Unable to change app icon";
+"Your current icon has not been changed. Try again from the installed app." = "Your current icon has not been changed. Try again from the installed app.";

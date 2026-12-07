@@ -1424,3 +1424,11 @@
 "Shutdown could not be verified. Session retained." = "Impossible de vérifier l’arrêt. Session conservée.";
 "Configuration backups are stored in /data/garlic/backups. They may contain your worker key. Keep them private. Changes take effect on the next worker launch." = "Les sauvegardes de configuration sont stockées dans /data/garlic/backups. Elles peuvent contenir votre clé de worker. Gardez-les privées. Les changements prennent effet au prochain lancement du worker.";
 "Confirm on your PS5 that the worker has stopped. The app also checks that the emergency stop port refuses connections before clearing the session. This does not stop the worker." = "Confirmez sur votre PS5 que le worker est arrêté. L’app vérifie aussi que le port d’arrêt d’urgence refuse les connexions avant d’effacer la session. Cela n’arrête pas le worker.";
+
+"App Icon" = "Icône de l’app";
+"Angel Garlic" = "Ail angélique";
+"Classic Garlic" = "Ail classique";
+"Default icon" = "Icône par défaut";
+"Icon switching is unavailable for this installation." = "Le changement d’icône n’est pas disponible pour cette installation.";
+"Unable to change app icon" = "Impossible de changer l’icône de l’app";
+"Your current icon has not been changed. Try again from the installed app." = "Votre icône actuelle n’a pas été modifiée. Réessayez depuis l’app installée.";

@@ -6,6 +6,9 @@ Payload/
 .DS_Store
 
 App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+App/Assets.xcassets/ClassicIcon.appiconset/ClassicIcon.png
+App/Assets.xcassets/AngelIconPreview.imageset/Preview.png
+App/Assets.xcassets/ClassicIconPreview.imageset/Preview.png
 
 # Private data and local build credentials
 .env
