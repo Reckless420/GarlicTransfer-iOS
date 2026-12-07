@@ -1403,3 +1403,5 @@
 "Expand batch" = "Expand batch";
 "Collapse batch" = "Collapse batch";
 "Share activity log" = "Share activity log";
+"Clear completed batch" = "Clear completed batch";
+"Keeps original saves and completed results." = "Keeps original saves and completed results.";

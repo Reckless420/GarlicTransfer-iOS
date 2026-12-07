@@ -1403,3 +1403,5 @@
 "Expand batch" = "Expandir lote";
 "Collapse batch" = "Contraer lote";
 "Share activity log" = "Compartir registro de actividad";
+"Clear completed batch" = "Limpiar lote completado";
+"Keeps original saves and completed results." = "Conserva los archivos originales y los resultados completados.";

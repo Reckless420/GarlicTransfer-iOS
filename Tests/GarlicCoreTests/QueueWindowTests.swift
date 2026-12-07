@@ -20,6 +20,17 @@ final class QueueWindowTests:XCTestCase {
         XCTAssertFalse(empty.isComplete)
     }
 
+    func testCompletedActivityDismissalIdentity() {
+        let batch=UUID(),last=UUID(),next=UUID()
+        let complete=QueueBatchProgress(phases:["done","done"])
+        XCTAssertEqual(complete.completedDisplayID(batchID:batch,lastItemID:last),batch)
+        XCTAssertEqual(complete.completedDisplayID(batchID:nil,lastItemID:last),last)
+        XCTAssertNotEqual(complete.completedDisplayID(batchID:next,lastItemID:last),batch)
+        for phases in [[],["pending"],["done","known"],["failed"]] {
+            XCTAssertNil(QueueBatchProgress(phases:phases).completedDisplayID(batchID:batch,lastItemID:last))
+        }
+        XCTAssertFalse(QueueRecovery.canRemoveLocally(phase:"done",hasOutput:true,hasDependents:true))
+    }
     func testLimitsAndKnownFirst() {
         XCTAssertEqual(QueueWindow.select(known:[3],pending:[1,2],limit:2),[3,1])
         XCTAssertEqual(QueueWindow.select(known:[3,4],pending:[1,2],limit:1),[3])

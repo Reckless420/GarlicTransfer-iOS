@@ -1403,3 +1403,5 @@
 "Expand batch" = "展开批次";
 "Collapse batch" = "折叠批次";
 "Share activity log" = "分享活动日志";
+"Clear completed batch" = "清除已完成的批次";
+"Keeps original saves and completed results." = "保留原始存档和已完成的结果。";

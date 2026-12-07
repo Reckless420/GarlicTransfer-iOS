@@ -5,6 +5,10 @@ public struct QueueBatchProgress:Equatable,Sendable {
     public let done:Int
     public let total:Int
     public var isComplete:Bool {total>0 && done==total}
+    /// A dismissal is display-only and never applies to unfinished work.
+    public func completedDisplayID(batchID:UUID?,lastItemID:UUID?)->UUID? {
+        isComplete ? (batchID ?? lastItemID) : nil
+    }
     public init(phases:[String]) {
         total=phases.count
         done=phases.filter{$0=="done"}.count

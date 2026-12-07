@@ -1410,6 +1410,21 @@ struct Item: Codable, QueueSubmissionEntry {
     func batchProgress(_ op:GarlicCore.Operation)->QueueBatchProgress {
         QueueBatchProgress(phases:currentBatch(op).map(\.phase))
     }
+    @Published private var dismissedActivityBatches:[String:String] =
+        UserDefaults.standard.dictionary(forKey:"dismissedActivityBatches") as? [String:String] ?? [:]
+    private func completedActivityID(_ batch:[Item])->UUID? {
+        QueueBatchProgress(phases:batch.map(\.phase)).completedDisplayID(batchID:batch.last?.batchID,lastItemID:batch.last?.id)
+    }
+    func activityBatch(_ op:GarlicCore.Operation)->[Item] {
+        let batch=currentBatch(op)
+        if let id=completedActivityID(batch),dismissedActivityBatches[op.rawValue]==id.uuidString {return []}
+        return batch
+    }
+    func dismissCompletedActivityBatch(_ op:GarlicCore.Operation) {
+        guard !busy,let id=completedActivityID(currentBatch(op)) else{return}
+        dismissedActivityBatches[op.rawValue]=id.uuidString
+        UserDefaults.standard.set(dismissedActivityBatches,forKey:"dismissedActivityBatches")
+    }
     private func appendToQueue(_ item:Item) {
         var next=item
         let pending=items.indices.filter{items[$0].operation==item.operation && QueueRecovery.isActivePhase(items[$0].phase)}
@@ -4214,18 +4229,34 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink("View full activity log") {ReportLogView(model:model)}
                 if model.busy { Button("Pause",role:.cancel) { model.cancel() } }
             }
-            if !model.currentBatch(model.operation).isEmpty {
-                Section(LocalizedStringKey(model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation ? "Last completed batch" : "Files")) {
-                    queueClearButton
-                    if model.operation != .decrypt && (model.currentBatch(model.operation).contains{$0.phase == "done" && model.resultURL($0) != nil} || !model.completedBatchExportStatus.isEmpty || model.completedBatchExport != nil) {completedImageExportControls}
-                    ForEach(model.imageBatchDisplayGroups(model.currentBatch(model.operation))) {group in
-                        if group.members.count>1 {imageBatchRow(group)}
-                        else {activityFileRow(group.leader)}
-                    }
-                }
-            }
+            activityBatchSection
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
+    }
+    @ViewBuilder private var activityBatchSection:some View {
+        let batch=model.activityBatch(model.operation)
+        let complete=model.batchProgress(model.operation).isComplete && model.runningOperation != model.operation
+        if !batch.isEmpty {
+            Section(LocalizedStringKey(complete ? "Last completed batch" : "Files")) {
+                if complete {
+                    Button {
+                        model.dismissCompletedActivityBatch(model.operation)
+                        selectedExportIDs=[]
+                    } label:{
+                        Label("Clear completed batch",systemImage:"xmark.circle")
+                    }
+                    .disabled(model.busy)
+                    .accessibilityHint(Text("Keeps original saves and completed results."))
+                } else {
+                    queueClearButton
+                }
+                if model.operation != .decrypt && (batch.contains{$0.phase == "done" && model.resultURL($0) != nil} || !model.completedBatchExportStatus.isEmpty || model.completedBatchExport != nil) {completedImageExportControls}
+                ForEach(model.imageBatchDisplayGroups(batch)) {group in
+                    if group.members.count>1 {imageBatchRow(group)}
+                    else {activityFileRow(group.leader)}
+                }
+            }
+        }
     }
     private var completedImageExportControls:some View {
         let completed=model.currentBatch(model.operation).filter{$0.phase=="done" && model.resultURL($0) != nil}
