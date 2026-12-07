@@ -693,9 +693,10 @@ private enum UpdateTokenStore {
             Section("Version") {
                 LabeledContent("Installed") {
                     Text(AppBuild.display).foregroundStyle(installedColor)
-                        .contentShape(Rectangle())
-                        .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 }
+                .frame(maxWidth:.infinity,alignment:.leading)
+                .contentShape(Rectangle())
+                .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 if monitor.hasLegacyToken {
                     LabeledContent("Source") {
                         Text(LocalizedStringKey(monitor.selectedSource.label))
