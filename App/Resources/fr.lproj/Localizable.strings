@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Supprime les sauvegardes locales, les résultats liés et les copies GarlicTransfer correspondantes dans Fichiers.\nLes sauvegardes PS5 et les exports séparés sont conservés.";
 "Batch decryption" = "Déchiffrement par lot";
 "Batch decryption (Experimental)" = "Déchiffrement par lot (expérimental)";
-"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Regroupe jusqu’à 8 sauvegardes du même lot de téléchargement en une tâche GarlicSaves, dans la limite de 128 Mio au total.\nLes tâches acceptées, le chiffrement et le traitement local restent séparés.";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Regroupe jusqu’à 20 sauvegardes du même lot de téléchargement en une tâche GarlicSaves, dans la limite de 128 Mio au total.\nLes tâches acceptées, le chiffrement et le traitement local restent séparés.";
 
 "Queue all for this game (%lld)" = "Mettre tout ce jeu en file d’attente (%lld)";
 "Queue this download (%lld)" = "Mettre ce téléchargement en file d’attente (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "Échecs · %@";
 "Batch resigning" = "Resignature par lots";
 "Batch resigning (Experimental)" = "Resignature par lots (expérimental)";
-"Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combine jusqu’à 8 images PS5 compatibles pour le même compte cible, jusqu’à 128 Mio par tâche.\nLes résultats incomplets conservent la tâche acceptée.";
+"Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combine jusqu’à 20 images PS5 compatibles pour le même compte cible, jusqu’à 128 Mio par tâche.\nLes résultats incomplets conservent la tâche acceptée.";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "Placez un ZIP dans Fichiers → GarlicTransfer → Imports ou Exports.";
 "Import (%lld)" = "Importer (%lld)";
 "Title ID (PPSA12345)" = "ID de titre (PPSA12345)";

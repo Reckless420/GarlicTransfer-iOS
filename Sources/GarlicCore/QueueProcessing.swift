@@ -114,7 +114,7 @@ public enum QueueRecovery {
 /// Experimental remote decrypt batches are bounded by the current iOS archive
 /// ceiling, not the worker's maximum number of images.
 public enum BatchDecryptPolicy {
-    public static let maxCount=8
+    public static let maxCount=20
     public static let maxBytes=128*1024*1024
     public struct Input:Sendable {
         public let id:UUID
@@ -147,11 +147,11 @@ public enum BatchDecryptPolicy {
     }
 }
 
-/// Client-side groups only: encryption continues to submit exactly one
-/// complete save root per job. Never combine roots into a shared image.
+/// Compatible hosted encryption batches preserve independent save roots.
+/// Never combine roots into a shared image.
 public enum EncryptionQueueGrouping {
     /// Hosted encryption uses its own existing archive ceiling.
-    public static let maxCount=9
+    public static let maxCount=BatchDecryptPolicy.maxCount
 
     public static func eligible(officialHosted:Bool,account:String,hasTitleOverride:Bool,retryIndividually:Bool)->Bool {
         officialHosted && AccountID.valid(account) && !hasTitleOverride && !retryIndividually
@@ -166,7 +166,7 @@ public enum EncryptionQueueGrouping {
         for entry in entries where seen.insert(entry.id).inserted {
             let account=entry.account.lowercased()
             if AccountID.valid(account),let index=accounts.indices.last(where:{
-                accounts[$0]==account && groups[$0].count<BatchDecryptPolicy.maxCount
+                accounts[$0]==account && groups[$0].count<maxCount
             }) {
                 groups[index].append(entry.id)
             } else {

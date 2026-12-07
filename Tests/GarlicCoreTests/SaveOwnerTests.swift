@@ -207,16 +207,20 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertEqual(try Data(contentsOf:result.appendingPathComponent("sdimg_slotB/save.dat")),Data([2]))
         XCTAssertThrowsError(try BatchDecryptPolicy.validateReturnedNames(expected:expected.values.map(\.name),actual:["sdimg_slotA"]))
         XCTAssertNoThrow(try BatchDecryptPolicy.validateReturnedNames(expected:expected.values.map(\.name),actual:["sdimg_slotB","sdimg_slotA"]))
-        let nineStage=folder.appendingPathComponent("nine-stage",isDirectory:true)
-        try fm.createDirectory(at:nineStage,withIntermediateDirectories:true)
-        let nineTarget=folder.appendingPathComponent("nine.zip")
-        let ten=try (0..<10).map { index in
+        let largeStage=folder.appendingPathComponent("twenty-stage",isDirectory:true)
+        try fm.createDirectory(at:largeStage,withIntermediateDirectories:true)
+        let largeTarget=folder.appendingPathComponent("twenty.zip")
+        let twentyOne=try (0..<21).map { index in
             try source("sdimg_test"+String(index),title:"PPSA01547",byte:UInt8(index))
         }
-        let nine=try SaveWorkspace.prepareEncryptionBatch(ten,in:nineStage,to:nineTarget,limit:128*1024*1024)
-        XCTAssertEqual(Set(nine.keys),Set(ten.prefix(9).map{$0.id}))
-        XCTAssertEqual(BatchDecryptPolicy.maxCount,8)
-        XCTAssertEqual(EncryptionQueueGrouping.maxCount,9)
+        let twenty=try SaveWorkspace.prepareEncryptionBatch(twentyOne,in:largeStage,to:largeTarget,limit:128*1024*1024)
+        XCTAssertEqual(Set(twenty.keys),Set(twentyOne.prefix(20).map{$0.id}))
+        XCTAssertEqual(BatchDecryptPolicy.maxCount,20)
+        XCTAssertEqual(EncryptionQueueGrouping.maxCount,20)
+        let largeResult=folder.appendingPathComponent("twenty-result",isDirectory:true)
+        try fm.createDirectory(at:largeResult,withIntermediateDirectories:true)
+        try SaveOwner.extractArchive(at:largeTarget,to:largeResult)
+        XCTAssertEqual(Set(try SaveWorkspace.roots(largeResult).map(\.lastPathComponent)),Set(twenty.values.map(\.name)))
     }
 
     func testDiskImportPreservesSingleZIPNameAndContents()throws {

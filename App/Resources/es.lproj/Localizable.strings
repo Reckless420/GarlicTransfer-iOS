@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Elimina los guardados locales, los resultados vinculados y las copias correspondientes en Archivos de GarlicTransfer.\nLos guardados de PS5 y las exportaciones independientes se conservan.";
 "Batch decryption" = "Descifrado por lotes";
 "Batch decryption (Experimental)" = "Descifrado por lotes (experimental)";
-"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combina hasta 8 partidas del mismo lote de descarga en un trabajo de GarlicSaves, hasta 128 MiB en total.\nLos trabajos aceptados, el cifrado y el procesamiento local siguen separados.";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combina hasta 20 partidas del mismo lote de descarga en un trabajo de GarlicSaves, hasta 128 MiB en total.\nLos trabajos aceptados, el cifrado y el procesamiento local siguen separados.";
 
 "Queue all for this game (%lld)" = "Añadir todo este juego a la cola (%lld)";
 "Queue this download (%lld)" = "Añadir esta descarga a la cola (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "Fallidas · %@";
 "Batch resigning" = "Reasignación por lotes";
 "Batch resigning (Experimental)" = "Reasignación por lotes (experimental)";
-"Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combina hasta 8 imágenes de PS5 compatibles para la misma cuenta de destino, hasta 128 MiB por trabajo.\nLos resultados incompletos conservan el trabajo aceptado.";
+"Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combina hasta 20 imágenes de PS5 compatibles para la misma cuenta de destino, hasta 128 MiB por trabajo.\nLos resultados incompletos conservan el trabajo aceptado.";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "Coloca un ZIP en Archivos → GarlicTransfer → Imports o Exports.";
 "Import (%lld)" = "Importar (%lld)";
 "Title ID (PPSA12345)" = "ID de título (PPSA12345)";

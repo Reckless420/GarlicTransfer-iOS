@@ -4,10 +4,11 @@ import XCTest
 
 final class BatchDecryptTests:XCTestCase {
     func testGroupingAndLimit() {
-        let ids=(0..<12).map{_ in UUID()}
+        let ids=(0..<24).map{_ in UUID()}
         let inputs=ids.enumerated().map{index,id in BatchDecryptPolicy.Input(id:id,group:index==1 ? "other" : "game",name:"sdimg_\(index)",size:1024*1024)}
         let result=BatchDecryptPolicy.select(inputs,starting:ids[0])
-        XCTAssertEqual(result.count,8)
+        XCTAssertEqual(result.count,20)
+        XCTAssertEqual(result,Array(ids.filter{$0 != ids[1]}.prefix(20)))
         XCTAssertFalse(result.contains(ids[1]))
     }
     func testSizeAndCollision() {

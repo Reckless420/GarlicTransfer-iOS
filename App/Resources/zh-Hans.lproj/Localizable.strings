@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "删除本地存档、关联结果以及 GarlicTransfer 在“文件”中的对应副本。\nPS5 存档和单独导出的文件将保留。";
 "Batch decryption" = "批量解密";
 "Batch decryption (Experimental)" = "批量解密（实验性）";
-"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "将同一下载批次中的最多 8 个存档合并为一个 GarlicSaves 任务，总计不超过 128 MiB。\n已接受的任务、加密和本地处理保持独立。";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "将同一下载批次中的最多 20 个存档合并为一个 GarlicSaves 任务，总计不超过 128 MiB。\n已接受的任务、加密和本地处理保持独立。";
 
 "Queue all for this game (%lld)" = "将此游戏的全部存档加入队列 (%lld)";
 "Queue this download (%lld)" = "将此次下载加入队列 (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "失败 %@";
 "Batch resigning" = "批量重签名";
 "Batch resigning (Experimental)" = "批量重签名（实验性）";
-"Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "最多将 8 个兼容的 PS5 镜像合并为同一目标账户的任务，每个任务最多 128 MiB。\n结果不完整时保留已接受的任务。";
+"Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "最多将 20 个兼容的 PS5 镜像合并为同一目标账户的任务，每个任务最多 128 MiB。\n结果不完整时保留已接受的任务。";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "将 ZIP 放入“文件 → GarlicTransfer → Imports 或 Exports”。";
 "Import (%lld)" = "导入（%lld）";
 "Title ID (PPSA12345)" = "游戏 ID（PPSA12345）";

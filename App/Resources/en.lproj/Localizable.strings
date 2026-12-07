@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Delete local saves, linked results and matching GarlicTransfer Files copies.\nPS5 saves and separate exports are kept.";
 "Batch decryption" = "Batch decryption";
 "Batch decryption (Experimental)" = "Batch decryption (Experimental)";
-"Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combine up to 8 saves from the same download batch into one GarlicSaves job, up to 128 MiB total.\nExisting accepted jobs, encryption and local processing stay separate.";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 128 MiB total.\nExisting accepted jobs, encryption and local processing stay separate.";
 
 "Queue all for this game (%lld)" = "Queue all for this game (%lld)";
 "Queue this download (%lld)" = "Queue this download (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "Failed · %@";
 "Batch resigning" = "Batch resigning";
 "Batch resigning (Experimental)" = "Batch resigning (Experimental)";
-"Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combine up to 8 compatible PS5 images for the same target account, up to 128 MiB per job.\nIncomplete results retain the accepted job.";
+"Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job. Incomplete results retain the accepted job." = "Combine up to 20 compatible PS5 images for the same target account, up to 128 MiB per job.\nIncomplete results retain the accepted job.";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "Place a ZIP in Files → GarlicTransfer → Imports or Exports.";
 "Import (%lld)" = "Import (%lld)";
 "Title ID (PPSA12345)" = "Title ID (PPSA12345)";
