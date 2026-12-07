@@ -170,7 +170,6 @@ struct ReportLine: Codable, Identifiable {
                 if !model.useLocalWorker && model.fastProcessingLocked {
                     Label("Fast requires priority",systemImage:"lock.fill")
                         .garlicFont(.caption).foregroundStyle(.secondary)
-                    Text("Fast processing is available to active GarlicSaves priority accounts and verified developers.").garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 if !model.useLocalWorker && updates.developerAccessGranted {
                     if updates.canOverrideFast {
