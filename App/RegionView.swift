@@ -745,7 +745,7 @@ import GarlicCore
                 Label(model.uploading ? "Transfer in progress" : "Upload log",systemImage:"terminal")
                     .garlicFont(.caption,weight:.semibold)
                 Spacer()
-                ShareLink(item:DiagnosticTextExport(text:model.privateReport(model.uploadReport,enabled:privacyMode),filename:"GarlicTransfer-upload-log.txt")){Image(systemName:"square.and.arrow.up").garlicFont(.subheadline)}
+                ShareLink(item:DiagnosticTextExport(text:model.privateReport(model.uploadReport,enabled:privacyMode),filename:"GarlicTransfer-upload-log.txt"),preview:SharePreview("GarlicTransfer-upload-log.txt")){Image(systemName:"square.and.arrow.up").garlicFont(.subheadline)}
                     .accessibilityLabel("Share full upload log")
             }
             if let since=waitingAfterPower {

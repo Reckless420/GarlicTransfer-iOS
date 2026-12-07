@@ -125,7 +125,7 @@ struct ReportLine: Codable, Identifiable {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
-                ShareLink(item:DiagnosticTextExport(text:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode),filename:uploadsOnly ? "GarlicTransfer-upload-history.txt" : "GarlicTransfer-activity-log.txt")) {Image(systemName:"square.and.arrow.up")}
+                ShareLink(item:DiagnosticTextExport(text:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode),filename:uploadsOnly ? "GarlicTransfer-upload-history.txt" : "GarlicTransfer-activity-log.txt"),preview:SharePreview(uploadsOnly ? "GarlicTransfer-upload-history.txt" : "GarlicTransfer-activity-log.txt")) {Image(systemName:"square.and.arrow.up")}
                     .accessibilityLabel(Text(LocalizedStringKey(uploadsOnly ? "Share full upload log" : "Share activity log")))
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }
