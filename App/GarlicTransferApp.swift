@@ -160,6 +160,158 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     @Published private(set) var workerOrigin=OnlineNetworkSettings.savedOrigin
     private var localSession:LocalJBSession?
+    @Published private(set) var volunteerReceipt:VolunteerWorkerReceipt? = {
+        guard let data=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt") else{return nil}
+        return try? JSONDecoder().decode(VolunteerWorkerReceipt.self,from:data)
+    }()
+    @Published private(set) var volunteerStatus=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt")==nil ? "Not started from this app." : "Previous worker launch recorded. Check your PS5 to confirm its status."
+    @Published private(set) var volunteerLogs:[ReportLine]=[]
+    @Published private(set) var volunteerLogStorageError=false
+    private var volunteerLogFile:URL {directory.appendingPathComponent("volunteer-worker-logs.json")}
+    private func persistVolunteerLogs() {
+        do {
+            try JSONEncoder().encode(volunteerLogs).write(to:volunteerLogFile,options:[.atomic,.completeFileProtection])
+            volunteerLogStorageError=false
+        } catch {volunteerLogStorageError=true}
+    }
+    func clearVolunteerLogs() {
+        let previous=volunteerLogs
+        volunteerLogs=[]
+        persistVolunteerLogs()
+        if volunteerLogStorageError {volunteerLogs=previous}
+    }
+    var volunteerLogReport:String {
+        "GarlicTransfer iOS "+AppBuild.display+"\n"+volunteerLogs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
+    }
+    var volunteerMayBeRunning:Bool {volunteerReceipt != nil}
+    private var volunteerTransferConflict:Bool {
+        guard let receipt=volunteerReceipt,let console=selectedConsole else{return false}
+        return receipt.conflicts(ip:console.ip,hostID:console.info.hostID)
+    }
+    var canStartVolunteer:Bool {
+        canInspectLocalWorker && !uploadReviewActive && queueAvailable && !volunteerMayBeRunning &&
+        !useLocalWorker && !useLocalTransferOracle && localConfig?.loaderPort==VolunteerWorkerRelease.loaderPort
+    }
+    // Existing config edits do not deploy, stop or reload the worker.
+    var canConfigureVolunteerFTP:Bool {
+        if canStartVolunteer {return true}
+        guard canInspectLocalWorker,!uploadReviewActive,queueAvailable,
+              !useLocalWorker,!useLocalTransferOracle,
+              let receipt=volunteerReceipt,let config=localConfig,
+              config.loaderPort==VolunteerWorkerRelease.loaderPort else{return false}
+        return receipt.allowsEmergencyStop(ip:config.ip,hostID:config.hostID)
+    }
+    var canStopVolunteer:Bool {
+        guard canInspectLocalWorker,let receipt=volunteerReceipt,let config=localConfig else{return false}
+        return receipt.allowsEmergencyStop(ip:config.ip,hostID:config.hostID)
+    }
+    private func saveVolunteerReceipt(_ receipt:VolunteerWorkerReceipt?) {
+        if let receipt,let encoded=try? JSONEncoder().encode(receipt) {
+            UserDefaults.standard.set(encoded,forKey:"volunteerWorkerReceipt")
+        }else{UserDefaults.standard.removeObject(forKey:"volunteerWorkerReceipt")}
+        volunteerReceipt=receipt
+    }
+    @Published private(set) var volunteerFTPSettings:VolunteerWorkerConfig?
+    @Published private(set) var volunteerFTPRevision=UUID()
+    @Published private(set) var volunteerFTPStatus=""
+    func configureVolunteerFTP(confirmed:LocalJBConfiguration,port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil) {
+        guard canConfigureVolunteerFTP,localConfig==confirmed,port>0,
+              ![9021,9022,9023,9024,8088].contains(Int(port)),
+              workerKey==nil || canStartVolunteer else{
+            volunteerFTPStatus="FTP request blocked. Check the selected PS5 and worker state."
+            recordLog("Volunteer worker warning",volunteerFTPStatus)
+            return
+        }
+        let existingSession=volunteerMayBeRunning
+        volunteerFTPSettings=nil
+        volunteerFTPStatus=settings==nil ? "Reading worker configuration…" : "Applying worker configuration…"
+        launch(localHelperControl:true){[self] in
+            do {
+                recordLog("Volunteer worker",volunteerFTPStatus)
+                if let settings {
+                    recordLog("Volunteer worker","Requested config.ini settings: pollInterval=\(settings.pollInterval), httpConcurrentWorkers=\(settings.httpWorkers).")
+                }
+                let result=try await LocalJBSession(configuration:confirmed).volunteerFTP(port:port,settings:settings,workerKey:workerKey,allowRecordedVolunteer:existingSession)
+                volunteerFTPSettings=result.settings
+                switch result.outcome {
+                case .read: volunteerFTPStatus="Worker configuration loaded."
+                case .unchanged: volunteerFTPStatus="No changes needed. The PS5 already has these settings."
+                case .created,.updated: volunteerFTPStatus=existingSession ? "Configuration saved and verified. Changes take effect on the next worker launch." : "Worker configuration verified on PS5."
+                }
+                volunteerFTPRevision=UUID()
+                recordLog("Volunteer worker success",volunteerFTPStatus)
+                recordLog("Volunteer worker success","Verified config.ini settings: pollInterval=\(result.settings.pollInterval), httpConcurrentWorkers=\(result.settings.httpWorkers).")
+            }catch{
+                volunteerFTPStatus=error.localizedDescription
+                recordLog("Volunteer worker error",volunteerFTPStatus)
+                throw error
+            }
+        }
+    }
+    func startVolunteer(confirmed:LocalJBConfiguration) {
+        guard canStartVolunteer,localConfig==confirmed else{return}
+        launch(localHelperControl:true) { [self] in
+            let session=LocalJBSession(configuration:confirmed)
+            do {
+                volunteerStatus="Downloading and verifying official worker…"
+                recordLog("Volunteer worker",volunteerStatus)
+                let bytes=try await session.prepareVolunteerPayload(report:{[weak self] message in
+                    await MainActor.run {self?.recordLog("Volunteer worker success",message)}
+                })
+                try Task.checkCancellation()
+                guard localConfig==confirmed else{throw WorkerError.invalid("Selected JB PS5 changed.")}
+                // Persist before delivery: interrupted transmission is ambiguous.
+                var receipt=VolunteerWorkerReceipt(ip:confirmed.ip,hostID:confirmed.hostID)
+                saveVolunteerReceipt(receipt)
+                volunteerStatus="Sending official worker…"
+                recordLog("Volunteer worker",volunteerStatus)
+                try await session.deliverVolunteerPayload(bytes)
+                receipt.delivered=true;saveVolunteerReceipt(receipt)
+                volunteerStatus="Payload sent. Check your PS5 to confirm startup. Server registration is not verified."
+                recordLog("Volunteer worker success","Payload transmission completed.")
+                recordLog("Volunteer worker warning",volunteerStatus)
+            }catch{
+                volunteerStatus=error.localizedDescription
+                recordLog("Volunteer worker error",volunteerStatus)
+                recordLog("Volunteer worker warning","Launch not confirmed. Check the PS5 before retrying.")
+                throw error
+            }
+        }
+    }
+    func checkVolunteer() {
+        guard canInspectLocalWorker,let receipt=volunteerReceipt,let config=localConfig,
+              receipt.ip==config.ip,receipt.hostID==config.hostID.lowercased() else{return}
+        launch(localHelperControl:true){[self] in
+            do {
+                recordLog("Volunteer worker","Checking worker port…")
+                let reachable=try await LocalJBSession(configuration:config).volunteerKillPortReachable()
+                volunteerStatus=reachable ? "Emergency stop port reachable. Worker identity and server status are not verified." : "Emergency stop port refused the connection. Check your PS5 to confirm the worker has stopped."
+                if reachable {recordLog("Volunteer worker success","Worker port reachable.")}
+                recordLog("Volunteer worker warning",volunteerStatus)
+            }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
+        }
+    }
+    func stopVolunteer(confirmed:VolunteerWorkerReceipt) {
+        guard canStopVolunteer,volunteerReceipt==confirmed,let config=localConfig else{return}
+        launch(localHelperControl:true){[self] in
+            do {
+                recordLog("Volunteer worker","Sending emergency stop…")
+                // A failed or interrupted stop transmission can still have reached the PS5.
+                var receipt=confirmed
+                receipt.stopRequested=true
+                saveVolunteerReceipt(receipt)
+                try await LocalJBSession(configuration:config).emergencyStopVolunteer()
+                volunteerStatus="Emergency stop sent. Confirm shutdown on the PS5 before clearing the session."
+                recordLog("Volunteer worker warning",volunteerStatus)
+            }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
+        }
+    }
+    func confirmVolunteerStopped(confirmed:VolunteerWorkerReceipt) {
+        guard canInspectLocalWorker,volunteerReceipt==confirmed else{return}
+        saveVolunteerReceipt(nil)
+        volunteerStatus="Console shutdown confirmed by user."
+        recordLog("Volunteer worker success",volunteerStatus)
+    }
     private var backendSwitchIdle:Bool {!busy && !searching && !pairing && queueAvailable}
     private func isRestartableLocalItem(_ item:Item)->Bool {
         item.phase=="local-interrupted" && item.job==nil && item.output==nil && item.remoteBatchID==nil && item.remoteEncryptImage==nil
@@ -186,11 +338,12 @@ struct Item: Codable, QueueSubmissionEntry {
     // Inspecting or configuring an unused local backend must not require
     // clearing interrupted remote jobs. Keep the active local queue protected.
     var canInspectLocalWorker:Bool {!busy && !searching && !pairing}
-    var canConfigureLocalWorker:Bool {canInspectLocalWorker && (!useLocalWorker || (backendSwitchIdle && !hasBackendBoundJobs))}
-    var canStartLocalHelper:Bool {canInspectLocalWorker && queueAvailable && (!useLocalWorker || !items.contains{item in
+    var canConfigureLocalWorker:Bool {!volunteerMayBeRunning && canInspectLocalWorker && (!useLocalWorker || (backendSwitchIdle && !hasBackendBoundJobs))}
+    var canStartLocalHelper:Bool {!volunteerMayBeRunning && canInspectLocalWorker && queueAvailable && (!useLocalWorker || !items.contains{item in
         item.phase != "done" && (item.job != nil || item.phase != "pending") && !isRestartableLocalItem(item)
     })}
     var localWorkerConfigurationBlockReason:String? {
+        if volunteerMayBeRunning {return "Confirm the volunteer worker has stopped before using or configuring the personal local helper."}
         if busy || pairing {return "Active work is running. Wait for it to finish or cancel it in Activity."}
         if searching {return "Console discovery is running. Try again when it finishes."}
         if useLocalWorker && !queueAvailable {return "The active local queue could not be opened. Diagnostics are available; configuration is protected."}
@@ -198,13 +351,14 @@ struct Item: Codable, QueueSubmissionEntry {
         return nil
     }
     var localConfig:LocalJBConfiguration? {LocalJBConfiguration.saved}
-    var backendReady:Bool {useLocalWorker ? localConfig != nil : remoteWorkAllowed}
-    var transferBackendReady:Bool {TransferOraclePolicy.ready(local:useLocalTransferOracle,localConfigured:localConfig != nil,remoteAuthorized:remoteWorkAllowed)}
+    var backendReady:Bool {useLocalWorker ? (localConfig != nil && !volunteerMayBeRunning) : remoteWorkAllowed}
+    var transferBackendReady:Bool {!volunteerTransferConflict && TransferOraclePolicy.ready(local:useLocalTransferOracle,localConfigured:localConfig != nil && !volunteerMayBeRunning,remoteAuthorized:remoteWorkAllowed)}
     var canSwitchTransferOracle:Bool {!busy && !searching && !pairing && !uploadReviewActive}
     private var transferKey:String? {useLocalTransferOracle ? (localConfig == nil ? nil : "") : (remoteWorkAllowed ? credentials?.worker_key : nil)}
     func selectTransferOracle(local:Bool)throws {
         guard local != useLocalTransferOracle else{return}
         guard canSwitchTransferOracle else{throw WorkerError.invalid("Finish active transfers before changing the transfer Oracle.")}
+        if local && volunteerMayBeRunning {throw WorkerError.invalid("Confirm the volunteer worker has stopped before selecting local processing or Oracle.")}
         if local && localConfig==nil {throw WorkerError.invalid("Select an eligible JB PS5 first.")}
         useLocalTransferOracle=local
         UserDefaults.standard.set(local,forKey:"useLocalTransferOracle")
@@ -224,6 +378,7 @@ struct Item: Codable, QueueSubmissionEntry {
     func selectBackend(local:Bool,requeueInterruptedLocal:Bool=false)throws {
         guard local != useLocalWorker else{return}
         guard canSwitchBackend else{throw WorkerError.invalid(backendSwitchBlockReason ?? "Resolve active or interrupted jobs before changing the Oracle backend.")}
+        if local && volunteerMayBeRunning {throw WorkerError.invalid("Confirm the volunteer worker has stopped before selecting local processing or Oracle.")}
         if local && localConfig==nil {throw WorkerError.invalid("Select an eligible JB PS5 first.")}
         let count=interruptedLocalSwitchCount
         if !local && count>0 {
@@ -245,11 +400,13 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     func localConfigurationChanged(){objectWillChange.send()}
     private func sessionForLocal()throws->LocalJBSession {
+        guard !volunteerMayBeRunning else{throw WorkerError.invalid("Confirm the volunteer worker has stopped before using the personal local helper.")}
         guard let config=localConfig else{throw WorkerError.invalid("Select an eligible JB PS5 in Oracle settings.")}
         if let localSession,localSession.configuration==config{return localSession}
         let session=LocalJBSession(configuration:config);localSession=session;return session
     }
     private func transferAPI()throws->WorkerClient {
+        guard !volunteerTransferConflict else{throw WorkerError.invalid("Stop the volunteer worker before transferring saves to or from that PS5.")}
         guard useLocalTransferOracle else{return api}
         let session=try sessionForLocal()
         return WorkerClient(origin:workerOrigin,localDeriver:{client,server,deadline in
@@ -545,7 +702,8 @@ struct Item: Codable, QueueSubmissionEntry {
         if searching {reasons.append("PS5 discovery is running.")}
         if selectedConsole==nil {reasons.append("Locate and select your PS5.")}
         else if !uploadConsolePaired {reasons.append("Pair the selected PS5 first.")}
-        if !transferBackendReady {reasons.append(useLocalTransferOracle ? "Select a JB PS5 in Oracle settings." : "Authorize GarlicSaves in Settings.")}
+        if volunteerTransferConflict {reasons.append("Stop the volunteer worker before transferring saves to or from that PS5.")}
+        else if !transferBackendReady {reasons.append(useLocalTransferOracle ? "Select a JB PS5 in Oracle settings." : "Authorize GarlicSaves in Settings.")}
         if busy {reasons.append("Another operation is running.")}
         return reasons
     }
@@ -1109,6 +1267,12 @@ struct Item: Codable, QueueSubmissionEntry {
         // Preserve useful diagnostics but do not store recognized personal names or addresses.
         safe=privateReport(safe,enabled:true)
         let line=ReportLine(date:Date(),category:category,message:safe,hostedJobFingerprint:hostedJobFingerprint)
+        if category=="Volunteer worker" || category.hasPrefix("Volunteer worker ") {
+            volunteerLogs.append(line)
+            if volunteerLogs.count>500 {volunteerLogs.removeFirst(volunteerLogs.count-500)}
+            persistVolunteerLogs()
+            return
+        }
         if category=="Upload" {
             if uploadLogs.last?.message==safe {return}
             uploadLogs.append(line)
@@ -1566,6 +1730,10 @@ struct Item: Codable, QueueSubmissionEntry {
             defaults.removeObject(forKey:"lastPS5IPv4")
         }
         consoleIP=defaults.string(forKey:"lastPS5IPv4") ?? ""
+        if FileManager.default.fileExists(atPath:volunteerLogFile.path) {
+            do {volunteerLogs=Array(try JSONDecoder().decode([ReportLine].self,from:Data(contentsOf:volunteerLogFile)).suffix(500))}
+            catch {volunteerLogStorageError=true}
+        }
         if let bytes=try? Data(contentsOf:uploadLogFile),let saved=try? JSONDecoder().decode([ReportLine].self,from:bytes) {
             uploadHistory=Array(saved.filter{$0.category=="Upload"}.suffix(500))
         }
@@ -1690,7 +1858,7 @@ struct Item: Codable, QueueSubmissionEntry {
         return .init(title:"Pairing",state:saved ? "Pass" : "Warning",detail:saved ? "Saved approval exists; live handshake not verified by this check." : "No saved approval; use the explicit pairing test.")
     }
     func diagnosticsLocalSave(_ url:URL){
-        guard !busy,!searching,let config=localConfig else{return}
+        guard !busy,!searching,!volunteerMayBeRunning,let config=localConfig else{return}
         launch(localHelperControl:true){[self] in
             let start=Date()
             TesterDiagnosticsStore.shared.add("Disposable local decrypt test started")
@@ -2676,7 +2844,7 @@ struct Item: Codable, QueueSubmissionEntry {
         } catch { return (nil,error.localizedDescription) }
     }
     func pairConsole() {
-        guard canManageConsoles,let selected=selectedConsole,let key=transferKey else {return}
+        guard canManageConsoles,transferBackendReady,let selected=selectedConsole,let key=transferKey else {return}
         launch(usesLocalHelper:useLocalTransferOracle) { [self] in
             pairing=true
             defer {pairing=false}
@@ -4256,6 +4424,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }
                 if model.authorizationInProgress {Button("Cancel",role:.cancel){model.cancel()}}
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
+                NavigationLink {VolunteerWorkerSettingsView(model:model)} label:{
+                    settingsRow("Contribute as a Worker",symbol:"heart.circle")
+                }
                 Button {showGarlicSavesStats=true} label:{
                     settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
                 }
