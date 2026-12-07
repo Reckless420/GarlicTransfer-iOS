@@ -50,7 +50,13 @@ import GarlicCore
                 Section("Worker controls") {
                     LabeledContent("Selected console",value:privacyMode ? model.localized("Hidden in Privacy mode") : (model.volunteerReceipt?.ip ?? model.localConfig?.ip ?? model.localized("Not configured")))
                     if model.volunteerMayBeRunning {
-                        Label("Volunteer session pending shutdown confirmation",systemImage:"exclamationmark.circle").foregroundStyle(.orange)
+                        if model.volunteerReceipt?.stopRequested == true {
+                            Label("Volunteer session pending shutdown confirmation",systemImage:"exclamationmark.circle").foregroundStyle(.orange)
+                        } else if model.volunteerReceipt?.delivered == true {
+                            Label("Worker payload sent",systemImage:"checkmark.circle").foregroundStyle(.green)
+                        } else {
+                            Label("Worker launch not confirmed",systemImage:"info.circle").foregroundStyle(.secondary)
+                        }
                         Button("Check worker port"){model.checkVolunteer()}.disabled(!model.canInspectLocalWorker)
                         Button("Emergency stop worker",role:.destructive){stopTarget=model.volunteerReceipt;askStop=true}.disabled(!model.canStopVolunteer)
                         Button("Confirm worker stopped"){clearTarget=model.volunteerReceipt;askClear=true}.disabled(!model.canInspectLocalWorker)

@@ -1371,3 +1371,6 @@
 "Service capacity and limits may vary." = "La capacité et les limites du service peuvent varier.";
 "Check GarlicSaves for current pricing, renewal and refund terms." = "Consultez GarlicSaves pour les tarifs et conditions de renouvellement et de remboursement en vigueur.";
 "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct." = "Démarrez un serveur FTP sur votre PS5 avant de lire ou d’appliquer la configuration. Saisissez le port indiqué par votre serveur FTP. 2121 est seulement la valeur par défaut de cette app. Si le port ne répond pas, vérifiez que le serveur FTP fonctionne et que le port est correct.";
+
+"Worker payload sent" = "Payload du worker envoyé";
+"Worker launch not confirmed" = "Démarrage du worker non confirmé";

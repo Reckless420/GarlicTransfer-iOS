@@ -256,6 +256,10 @@ struct Item: Codable, QueueSubmissionEntry {
         launch(localHelperControl:true){[self] in
             do {
                 recordLog("Volunteer worker","Sending emergency stop…")
+                // A failed or interrupted stop transmission can still have reached the PS5.
+                var receipt=confirmed
+                receipt.stopRequested=true
+                saveVolunteerReceipt(receipt)
                 try await LocalJBSession(configuration:config).emergencyStopVolunteer()
                 volunteerStatus="Emergency stop sent. Confirm shutdown on the PS5 before clearing the session."
                 recordLog("Volunteer worker warning",volunteerStatus)

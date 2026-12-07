@@ -30,6 +30,8 @@ public struct VolunteerWorkerReceipt:Codable,Equatable,Sendable {
     public let ip:String
     public let hostID:String
     public var delivered:Bool
+    // Optional for compatibility with receipts written before stop tracking.
+    public var stopRequested:Bool? = nil
     public init(ip:String,hostID:String,delivered:Bool=false) {
         self.ip=ip;self.hostID=hostID.lowercased();self.delivered=delivered
     }

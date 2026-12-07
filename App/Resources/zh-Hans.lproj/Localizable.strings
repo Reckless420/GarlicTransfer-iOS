@@ -1371,3 +1371,6 @@
 "Service capacity and limits may vary." = "服务容量和限制可能有所不同。";
 "Check GarlicSaves for current pricing, renewal and refund terms." = "请在 GarlicSaves 查看当前价格、续订和退款条款。";
 "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct." = "读取或应用配置前，请在 PS5 上启动 FTP 服务器。输入 FTP 服务器显示的端口。2121 仅为此应用的默认值。如果端口未监听，请确认 FTP 服务器正在运行且端口正确。";
+
+"Worker payload sent" = "工作节点载荷已发送";
+"Worker launch not confirmed" = "工作节点启动尚未确认";

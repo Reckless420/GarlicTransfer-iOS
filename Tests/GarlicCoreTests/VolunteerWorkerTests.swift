@@ -81,6 +81,17 @@ final class VolunteerWorkerTests:XCTestCase {
         XCTAssertThrowsError(try config.newConfiguration(workerKey:"changeme"))
         XCTAssertThrowsError(try config.mergedExisting(Data("serverHost=other\n".utf8),workerKey:"example"))
     }
+    func testVolunteerStopRequestPersistsAndOlderReceiptsDecode()throws {
+        let old=Data(#"{"ip":"192.168.1.10","hostID":"abcdef","delivered":true}"#.utf8)
+        var receipt=try JSONDecoder().decode(VolunteerWorkerReceipt.self,from:old)
+        XCTAssertNil(receipt.stopRequested)
+        XCTAssertTrue(receipt.delivered)
+        receipt.stopRequested=true
+        let restored=try JSONDecoder().decode(VolunteerWorkerReceipt.self,from:JSONEncoder().encode(receipt))
+        XCTAssertEqual(restored,receipt)
+        XCTAssertEqual(restored.stopRequested,true)
+        XCTAssertTrue(restored.allowsEmergencyStop(ip:"192.168.1.10",hostID:"abcdef"))
+    }
     func testReceiptPreventsCrossConsoleStop()throws {
         var receipt=VolunteerWorkerReceipt(ip:"192.168.1.10",hostID:"ABCDEF")
         XCTAssertTrue(receipt.conflicts(ip:"192.168.1.10",hostID:"other"))

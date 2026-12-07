@@ -1371,3 +1371,6 @@
 "Service capacity and limits may vary." = "Service capacity and limits may vary.";
 "Check GarlicSaves for current pricing, renewal and refund terms." = "Check GarlicSaves for current pricing, renewal and refund terms.";
 "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct." = "Start an FTP server on your PS5 before reading or applying configuration. Enter the port shown by your FTP server. 2121 is only the default in this app. If the port is not listening, check that the FTP server is running and the port is correct.";
+
+"Worker payload sent" = "Worker payload sent";
+"Worker launch not confirmed" = "Worker launch not confirmed";
