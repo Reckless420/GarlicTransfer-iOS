@@ -1160,7 +1160,7 @@
 "Prepare a public IPA?" = "Prepare a public IPA?";
 "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.";
 "Choose preview or prepare. Live publishing is locked." = "Choose preview or prepare. Live publishing is locked.";
-"Release candidate builds" = "Release candidate builds";
+"Release Candidate" = "Release Candidate";
 "Generate changelog" = "Generate changelog";
 "Replace current release notes?" = "Replace current release notes?";
 "Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow.";

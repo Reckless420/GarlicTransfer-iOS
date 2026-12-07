@@ -55,7 +55,7 @@ private enum UpdateTokenStore {
             switch self {
             case .publicReleases:return "Public releases"
             case .main:return "GitHub Actions"
-            case .candidate:return "Release candidate builds"
+            case .candidate:return "Release Candidate"
             }
         }
     }
@@ -609,7 +609,7 @@ private enum UpdateTokenStore {
                     Picker("Source",selection:Binding(get:{monitor.selectedSource},set:{monitor.setUpdateSource($0)})) {
                         Text("Public releases").tag(UpdateMonitor.UpdateSource.publicReleases)
                         Text("GitHub Actions").tag(UpdateMonitor.UpdateSource.main)
-                        Text("Release candidate builds").tag(UpdateMonitor.UpdateSource.candidate)
+                        Text("Release Candidate").tag(UpdateMonitor.UpdateSource.candidate)
                     }.disabled(monitor.busy)
                 } else if monitor.checkingReadAccess {
                     ProgressView("Verifying GitHub read access…").garlicFont(.caption)

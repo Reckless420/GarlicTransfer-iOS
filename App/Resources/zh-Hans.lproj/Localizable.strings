@@ -1160,7 +1160,7 @@
 "Prepare a public IPA?" = "准备公开 IPA？";
 "Build the selected version and build number and rehearse publishing. No release, tag or README will be changed." = "构建选定的版本和构建号并演练发布。不会修改发行版、标签或 README。";
 "Choose preview or prepare. Live publishing is locked." = "请选择预览或准备。正式发布已锁定。";
-"Release candidate builds" = "候选版本构建";
+"Release Candidate" = "候选版本";
 "Generate changelog" = "生成更新日志";
 "Replace current release notes?" = "替换当前发行说明？";
 "Edit generated notes before previewing or preparing. Leaving notes blank generates them during the workflow." = "预览或准备前可编辑生成的说明。留空将在工作流中自动生成。";
