@@ -4453,7 +4453,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Third-party services") {
                 Text("Support is optional. Payments, renewals, refunds and server data requests are handled by the relevant external provider. Review its terms and final price before paying.")
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
-                Link("Ko-fi",destination:URL(string:"https://ko-fi.com/jxzvy")!)
             }
             Section("Licenses") {
                 NavigationLink {
