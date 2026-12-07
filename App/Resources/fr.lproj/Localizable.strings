@@ -1253,3 +1253,17 @@
 "Applying worker configuration…" = "Application de la configuration…";
 "Worker configuration loaded." = "Configuration chargée.";
 "Worker configuration verified on PS5." = "Configuration vérifiée sur la PS5.";
+
+"Generate volunteer worker key" = "Générer une clé de worker volontaire";
+"Volunteer worker key" = "Clé du worker volontaire";
+"Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "Générez une clé de worker sur GarlicSaves et collez-la ici pour la première configuration. N’utilisez pas votre clé API personnelle.";
+"Set up worker on PS5" = "Configurer le worker sur PS5";
+"Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker." = "FTP anonyme uniquement pour le moment. Les mises à jour ordinaires conservent la clé. Les modifications ne démarrent pas le worker.";
+"Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker." = "Confirmez qu’il s’agit de votre PS5 et que tous les workers sont arrêtés. Le FTP créera la configuration ou sauvegardera et mettra à jour l’ancienne avec votre nouvelle clé. La clé transite par FTP non chiffré. Cela ne démarre pas le worker.";
+"I agree to set up the worker" = "J’accepte de configurer le worker";
+"Worker setup" = "Configuration du worker";
+"1. Start the payload loader and FTP server on your jailbroken PS5." = "1. Démarrez le chargeur et le serveur FTP sur votre PS5 jailbreakée.";
+"2. Generate a volunteer worker key on GarlicSaves." = "2. Générez une clé de worker volontaire sur GarlicSaves.";
+"3. Open Worker configuration to set up FTP or export settings for manual setup." = "3. Ouvrez la configuration du worker pour utiliser FTP ou exporter les réglages manuellement.";
+"4. Start the volunteer worker and confirm consent. Check your PS5 notification and GarlicSaves contribution page." = "4. Démarrez le worker et confirmez votre consentement. Vérifiez la notification PS5 et la page de contribution GarlicSaves.";
+"For lower resource use, try a polling interval of 60 or 120 seconds. The worker stops when the console shuts down or enters rest mode. Automatic startup is optional and must be configured on your PS5." = "Pour réduire l’utilisation des ressources, essayez un intervalle de 60 ou 120 secondes. Le worker s’arrête lorsque la console s’éteint ou passe en repos. Le démarrage automatique est facultatif et se configure sur la PS5.";

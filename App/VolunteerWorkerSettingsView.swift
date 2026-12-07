@@ -21,6 +21,13 @@ import GarlicCore
                     LabeledContent("Official payload",value:VolunteerWorkerRelease.version)
                     Link("Official worker source",destination:URL(string:"https://github.com/earthonion/garlic-worker")!)
                     Link("GarlicSaves contribution guide",destination:URL(string:"https://garlicsaves.com/contribute")!)
+                    DisclosureGroup("Worker setup") {
+                        Text("1. Start the payload loader and FTP server on your jailbroken PS5.")
+                        Text("2. Generate a volunteer worker key on GarlicSaves.")
+                        Text("3. Open Worker configuration to set up FTP or export settings for manual setup.")
+                        Text("4. Start the volunteer worker and confirm consent. Check your PS5 notification and GarlicSaves contribution page.")
+                        Text("For lower resource use, try a polling interval of 60 or 120 seconds. The worker stops when the console shuts down or enters rest mode. Automatic startup is optional and must be configured on your PS5.")
+                    }.garlicFont(.caption)
                     Text("The worker runs on the PS5, not this device. It can continue when this app is closed. It uses the console's existing worker configuration, or upstream defaults. No personal API key is sent.")
                         .garlicFont(.caption).foregroundStyle(.secondary)
                 }
@@ -155,13 +162,20 @@ private struct VolunteerConfigDocument:FileDocument {
     @State private var ftpConfirmedPort:UInt16?
     @State private var ftpDraft:VolunteerWorkerConfig?
     @State private var askFTP=false
+    @State private var workerKey=""
+    @State private var ftpConfirmedKey:String?
+    @State private var replacingKey=false
     private var validFTPPort:UInt16? {
         guard let port=UInt16(exactly:ftpPort),port>0,![9021,9022,9023,9024,8088].contains(ftpPort) else{return nil}
         return port
     }
-    private func requestFTP(apply:Bool) {
+    private func requestFTP(apply:Bool,newKey:Bool=false) {
         guard ftpEnabled,model.canStartVolunteer,let target=model.localConfig,let port=validFTPPort else{return}
-        ftpTarget=target;ftpConfirmedPort=port;ftpDraft=apply ? config : nil;askFTP=true
+        guard !newKey || VolunteerWorkerConfig.validWorkerKey(workerKey) else{return}
+        ftpTarget=target;ftpConfirmedPort=port;ftpDraft=apply ? config : nil
+        ftpConfirmedKey=newKey ? workerKey : nil
+        replacingKey=newKey
+        askFTP=true
     }
     private var config:VolunteerWorkerConfig {VolunteerWorkerConfig(pollInterval:pollInterval,httpWorkers:httpWorkers)}
     private var blocked:Bool {model.busy || model.volunteerMayBeRunning}
@@ -185,6 +199,13 @@ private struct VolunteerConfigDocument:FileDocument {
                 Section("FTP configuration (Experimental)") {
                     Toggle("Enable experimental FTP",isOn:$ftpEnabled).disabled(blocked)
                     if ftpEnabled {
+                        Link("Generate volunteer worker key",destination:URL(string:"https://garlicsaves.com/contribute")!)
+                        SecureField("Volunteer worker key",text:$workerKey)
+                            .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .disabled(blocked)
+                        Text("Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key.").garlicFont(.caption).foregroundStyle(.secondary)
+                        Button("Set up worker on PS5"){requestFTP(apply:true,newKey:true)}
+                            .disabled(!model.canStartVolunteer || validFTPPort==nil || !VolunteerWorkerConfig.validWorkerKey(workerKey))
                         Text("Start an FTP server on your own PS5. FTP is unencrypted. Use only a trusted private network.").garlicFont(.caption).foregroundStyle(.secondary)
                         LabeledContent("FTP port") {
                             TextField("2121",value:$ftpPort,format:.number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
@@ -196,7 +217,7 @@ private struct VolunteerConfigDocument:FileDocument {
                         if !model.volunteerFTPStatus.isEmpty {
                             Text(model.localized(model.volunteerFTPStatus)).garlicFont(.caption).foregroundStyle(.secondary)
                         }
-                        Text("Anonymous FTP only for now. The existing worker key is kept. Changes do not start the worker.").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section("Configuration export") {
@@ -230,15 +251,16 @@ private struct VolunteerConfigDocument:FileDocument {
             if let loaded=model.volunteerFTPSettings {pollInterval=loaded.pollInterval;httpWorkers=loaded.httpWorkers}
         }
         .confirmationDialog("Connect to PS5 using FTP?",isPresented:$askFTP,titleVisibility:.visible) {
-            Button(ftpDraft==nil ? "I agree to read the configuration" : "I agree to apply the configuration"){
+            Button(replacingKey ? "I agree to set up the worker" : (ftpDraft==nil ? "I agree to read the configuration" : "I agree to apply the configuration")){
                 if ftpEnabled,let target=ftpTarget,let port=ftpConfirmedPort {
-                    model.configureVolunteerFTP(confirmed:target,port:port,settings:ftpDraft)
+                    model.configureVolunteerFTP(confirmed:target,port:port,settings:ftpDraft,workerKey:ftpConfirmedKey)
                 }
-                ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil
+                if replacingKey {workerKey=""}
+                ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil;ftpConfirmedKey=nil;replacingKey=false
             }
-            Button("Cancel",role:.cancel){ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil}
+            Button("Cancel",role:.cancel){ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil;ftpConfirmedKey=nil;replacingKey=false}
         } message:{
-            Text(ftpDraft==nil ? "Confirm this is your PS5 and all workers are stopped. FTP will read the existing configuration over your private network." : "Confirm this is your PS5 and all workers are stopped. FTP will back up the existing configuration, apply the draft and read it back. It will not start the worker.")
+            Text(replacingKey ? "Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker." : (ftpDraft==nil ? "Confirm this is your PS5 and all workers are stopped. FTP will read the existing configuration over your private network." : "Confirm this is your PS5 and all workers are stopped. FTP will back up the existing configuration, apply the draft and read it back. It will not start the worker."))
         }
         .fileExporter(isPresented:$exporting,document:document,contentType:VolunteerConfigDocument.readableContentTypes[0],defaultFilename:"garlic-worker-settings.ini"){result in
             if case .failure = result {exportError=true} else {exportError=false}

@@ -1253,3 +1253,17 @@
 "Applying worker configuration…" = "正在应用配置…";
 "Worker configuration loaded." = "已加载配置。";
 "Worker configuration verified on PS5." = "已在 PS5 上验证配置。";
+
+"Generate volunteer worker key" = "生成志愿工作节点密钥";
+"Volunteer worker key" = "志愿工作节点密钥";
+"Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "在 GarlicSaves 生成单独的工作节点密钥并粘贴到这里进行首次设置。不要使用个人 API 密钥。";
+"Set up worker on PS5" = "在 PS5 上设置工作节点";
+"Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker." = "目前仅支持匿名 FTP。普通设置更新保留现有密钥。更改不会启动节点。";
+"Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker." = "确认这是您的 PS5 且所有节点均已停止。FTP 将创建配置，或备份现有配置并更新新密钥。密钥通过未加密 FTP 传输。此操作不会启动节点。";
+"I agree to set up the worker" = "我同意设置工作节点";
+"Worker setup" = "工作节点设置";
+"1. Start the payload loader and FTP server on your jailbroken PS5." = "1. 在越狱 PS5 上启动载荷加载器和 FTP 服务器。";
+"2. Generate a volunteer worker key on GarlicSaves." = "2. 在 GarlicSaves 生成志愿工作节点密钥。";
+"3. Open Worker configuration to set up FTP or export settings for manual setup." = "3. 打开工作节点配置以设置 FTP 或导出设置进行手动配置。";
+"4. Start the volunteer worker and confirm consent. Check your PS5 notification and GarlicSaves contribution page." = "4. 启动志愿工作节点并确认同意。检查 PS5 通知和 GarlicSaves 贡献页面。";
+"For lower resource use, try a polling interval of 60 or 120 seconds. The worker stops when the console shuts down or enters rest mode. Automatic startup is optional and must be configured on your PS5." = "若要减少资源使用，可尝试 60 或 120 秒的轮询间隔。主机关机或进入休眠模式时节点会停止。自动启动是可选项，需在 PS5 上设置。";

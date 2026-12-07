@@ -154,7 +154,7 @@ struct Item: Codable, Identifiable {
     @Published private(set) var volunteerFTPSettings:VolunteerWorkerConfig?
     @Published private(set) var volunteerFTPRevision=UUID()
     @Published private(set) var volunteerFTPStatus=""
-    func configureVolunteerFTP(confirmed:LocalJBConfiguration,port:UInt16,settings:VolunteerWorkerConfig?) {
+    func configureVolunteerFTP(confirmed:LocalJBConfiguration,port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil) {
         guard canStartVolunteer,localConfig==confirmed,port>0,
               ![9021,9022,9023,9024,8088].contains(Int(port)) else{return}
         volunteerFTPSettings=nil
@@ -162,7 +162,7 @@ struct Item: Codable, Identifiable {
         launch(localHelperControl:true){[self] in
             do {
                 recordLog("Volunteer worker",volunteerFTPStatus)
-                let result=try await LocalJBSession(configuration:confirmed).volunteerFTP(port:port,settings:settings)
+                let result=try await LocalJBSession(configuration:confirmed).volunteerFTP(port:port,settings:settings,workerKey:workerKey)
                 volunteerFTPSettings=result
                 volunteerFTPStatus=settings==nil ? "Worker configuration loaded." : "Worker configuration verified on PS5."
                 volunteerFTPRevision=UUID()

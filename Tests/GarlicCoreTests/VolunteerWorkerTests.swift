@@ -38,6 +38,20 @@ final class VolunteerWorkerTests:XCTestCase {
         XCTAssertThrowsError(try updated.mergedExisting(Data("pollInterval=60\n".utf8)))
         XCTAssertThrowsError(try updated.mergedExisting(Data("workerKey=x\nworkerKey=y\n".utf8)))
     }
+    func testFirstTimeVolunteerConfiguration()throws {
+        let config=VolunteerWorkerConfig(pollInterval:120,httpWorkers:1)
+        let fresh=try config.newConfiguration(workerKey:"example-volunteer-key")
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(fresh),config)
+        XCTAssertTrue(String(decoding:fresh,as:UTF8.self).contains("workerKey=example-volunteer-key"))
+        let defaultConfig=Data("serverHost=garlicsaves.com\nworkerKey=changeme\n# preserve\n".utf8)
+        let merged=try config.mergedExisting(defaultConfig,workerKey:"example-volunteer-key")
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(merged),config)
+        XCTAssertTrue(String(decoding:merged,as:UTF8.self).contains("# preserve"))
+        XCTAssertFalse(String(decoding:merged,as:UTF8.self).contains("changeme"))
+        XCTAssertThrowsError(try config.newConfiguration(workerKey:"a\nserverHost=other"))
+        XCTAssertThrowsError(try config.newConfiguration(workerKey:"changeme"))
+        XCTAssertThrowsError(try config.mergedExisting(Data("serverHost=other\n".utf8),workerKey:"example"))
+    }
     func testReceiptPreventsCrossConsoleStop()throws {
         var receipt=VolunteerWorkerReceipt(ip:"192.168.1.10",hostID:"ABCDEF")
         XCTAssertTrue(receipt.conflicts(ip:"192.168.1.10",hostID:"other"))

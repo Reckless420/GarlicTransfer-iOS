@@ -60,20 +60,32 @@ public extension VolunteerWorkerConfig {
         guard let poll,let workers,(60...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
         return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
     }
-    func mergedExisting(_ data:Data)throws->Data {
-        let parsed=try Self.parseExisting(data)
+    static func validWorkerKey(_ key:String)->Bool {
+        (1...255).contains(key.utf8.count) && key != "changeme" &&
+        key.utf8.allSatisfy{(33...126).contains($0)}
+    }
+    func newConfiguration(workerKey:String)throws->Data {
+        guard Self.validWorkerKey(workerKey) else{throw VolunteerConfigError.invalid}
+        let data=Data((settingsText+"workerKey="+workerKey+"\n").utf8)
+        guard try Self.existingSettings(data)==self else{throw VolunteerConfigError.invalid}
+        return data
+    }
+    func mergedExisting(_ data:Data,workerKey:String?=nil)throws->Data {
+        if let workerKey {guard Self.validWorkerKey(workerKey) else{throw VolunteerConfigError.invalid}}
+        let parsed=try Self.parseExisting(data,allowMissingKey:workerKey != nil)
         var lines=parsed.lines.filter{line in
             let key=line.split(separator:"=",maxSplits:1,omittingEmptySubsequences:false).first.map(String.init) ?? ""
-            return key != "pollInterval" && key != "httpConcurrentWorkers"
+            return key != "pollInterval" && key != "httpConcurrentWorkers" && !(workerKey != nil && key=="workerKey")
         }
         // The upstream parser accepts the last concurrency setting. Append after concurrentWorkers.
         while lines.last=="" {lines.removeLast()}
+        if let workerKey {lines.append("workerKey="+workerKey)}
         lines += ["pollInterval=\(pollInterval)","httpConcurrentWorkers=\(httpWorkers)",""]
         let result=Data(lines.joined(separator:"\n").utf8)
         guard result.count<=4095,try Self.existingSettings(result)==self else{throw VolunteerConfigError.invalid}
         return result
     }
-    private static func parseExisting(_ data:Data)throws->(lines:[String],values:[String:String]) {
+    private static func parseExisting(_ data:Data,allowMissingKey:Bool=false)throws->(lines:[String],values:[String:String]) {
         guard (1...4095).contains(data.count),let raw=String(data:data,encoding:.utf8),
               !raw.contains("\0") else{throw VolunteerConfigError.invalid}
         let normalized=raw.replacingOccurrences(of:"\r\n",with:"\n")
@@ -91,7 +103,7 @@ public extension VolunteerWorkerConfig {
               (values["serverPort"] ?? "80") == "80",
               ["http","0"].contains(values["connectionMode"] ?? "http"),
               (values["killPort"] ?? "8088") == "8088",
-              let key=values["workerKey"],!key.isEmpty,key != "changeme" else{throw VolunteerConfigError.invalid}
+              allowMissingKey || validWorkerKey(values["workerKey"] ?? "") else{throw VolunteerConfigError.invalid}
         return (lines,values)
     }
 }

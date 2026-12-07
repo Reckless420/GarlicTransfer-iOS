@@ -237,17 +237,33 @@ final class LocalJBSession:@unchecked Sendable {
     }
     // Experimental FTP uses only the already selected private-subnet PS5.
     // It never accepts arbitrary paths or a server-supplied data connection host.
-    func volunteerFTP(port:UInt16,settings:VolunteerWorkerConfig?)async throws->VolunteerWorkerConfig {
+    func volunteerFTP(port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil)async throws->VolunteerWorkerConfig {
         try await background{[self] in try synchronized{
             try verifyConsole()
             try requireVolunteerPortsFree()
             let ftp=try VolunteerConfigFTP(connect:{try self.connect($0,deadline:Date().addingTimeInterval(5))},port:port)
             try ftp.login()
             let path="/data/garlic/config.ini"
+            // First-time setup is explicit and requires a separately generated volunteer key.
+            if let workerKey,let settings {
+                guard VolunteerWorkerConfig.validWorkerKey(workerKey) else{throw VolunteerConfigError.invalid}
+                try ftp.ensureGarlicDirectory()
+                if try ftp.configurationMissing() {
+                    let replacement=try settings.newConfiguration(workerKey:workerKey)
+                    let staged=path+".pending-"+UUID().uuidString.lowercased()
+                    try ftp.upload(replacement,path:staged)
+                    guard try ftp.download(staged)==replacement else{throw WorkerError.invalid("FTP staging verification failed. Configuration was not installed.")}
+                    try requireVolunteerPortsFree()
+                    guard try ftp.configurationMissing() else{throw WorkerError.invalid("Configuration appeared during setup. Nothing was replaced.")}
+                    try ftp.replace(staged,with:path)
+                    guard try ftp.download(path)==replacement else{throw WorkerError.invalid("FTP read-back failed. Check the PS5 before starting the worker.")}
+                    return settings
+                }
+            }
             let original=try ftp.download(path)
-            let current=try VolunteerWorkerConfig.existingSettings(original)
-            guard let settings,settings != current else{return current}
-            let replacement=try settings.mergedExisting(original)
+            guard let settings else{return try VolunteerWorkerConfig.existingSettings(original)}
+            if workerKey==nil,try VolunteerWorkerConfig.existingSettings(original)==settings {return settings}
+            let replacement=try settings.mergedExisting(original,workerKey:workerKey)
             let suffix=UUID().uuidString.lowercased()
             let backup=path+".backup-"+suffix
             let staged=path+".pending-"+suffix
@@ -516,10 +532,32 @@ private final class VolunteerConfigFTP {
         // Always reconnect to the selected PS5, not the address advertised by PASV.
         return try connect(UInt16(port))
     }
+    // Directory listings must succeed before treating a path as missing.
+    // A generic 550 from RETR alone could mean a permission error.
+    private func names(_ directory:String)throws->Set<String> {
+        let bytes=try receiveData("NLST "+directory,limit:65536)
+        guard let text=String(data:bytes,encoding:.utf8),!text.contains("\0") else{throw WorkerError.invalid("FTP directory listing could not be verified.")}
+        return Set(text.components(separatedBy:.newlines).filter{!$0.isEmpty}.map{
+            ($0 as NSString).lastPathComponent
+        })
+    }
+    func ensureGarlicDirectory()throws {
+        let directories=try names("/data")
+        if !directories.contains("garlic") {
+            try expect(command("MKD /data/garlic").0,[257,250])
+        }
+        try expect(command("CWD /data/garlic").0,[250])
+    }
+    func configurationMissing()throws->Bool {
+        try !names("/data/garlic").contains("config.ini")
+    }
     func download(_ path:String)throws->Data {
+        try receiveData("RETR "+path,limit:4095)
+    }
+    private func receiveData(_ request:String,limit:Int)throws->Data {
         let dataFD=try dataSocket()
         defer{Darwin.close(dataFD)}
-        try expect(command("RETR "+path).0,[125,150])
+        try expect(command(request).0,[125,150])
         let deadline=Date().addingTimeInterval(10)
         var result=Data(),buffer=[UInt8](repeating:0,count:4096)
         while true {
@@ -533,7 +571,7 @@ private final class VolunteerConfigFTP {
             if n==0 {break}
             if n<0 {if errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR{continue};throw NativePairing.error("FTP read")}
             result.append(contentsOf:buffer.prefix(n))
-            guard result.count<=4095 else{throw WorkerError.invalid("Worker configuration exceeds the supported size.")}
+            guard result.count<=limit else{throw WorkerError.invalid("FTP response exceeds the supported limit.")}
         }
         try expect(reply().0,[226,250])
         return result
