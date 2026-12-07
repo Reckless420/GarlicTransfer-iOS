@@ -248,6 +248,7 @@ public final class WorkerClient: @unchecked Sendable {
     private let cooldowns=WorkerRetryCooldowns()
     private let jobLogs=HostedJobLogHistory()
     private let origin:URL
+    private let installationCredential:Credentials?
     private let localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?
     // The original single-request and local-worker safety ceiling.
     public static let maxInput = 80 * 1024 * 1024
@@ -258,11 +259,11 @@ public final class WorkerClient: @unchecked Sendable {
     static func resultFitsLimit(written:Int64,expected:Int64)->Bool {
         written<=Int64(maxRemoteInput) && expected<=Int64(maxRemoteInput)
     }
-    public convenience init(origin:URL=OnlineNetworkSettings.defaultOrigin,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil) {
-        self.init(origin:origin,proxy:proxy,localDeriver:localDeriver,configuration:.ephemeral)
+    public convenience init(origin:URL=OnlineNetworkSettings.defaultOrigin,proxy:OnlineNetworkSettings.Proxy?=nil,credentials:Credentials?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil) {
+        self.init(origin:origin,proxy:proxy,credentials:credentials,localDeriver:localDeriver,configuration:.ephemeral)
     }
-    init(origin:URL,proxy:OnlineNetworkSettings.Proxy?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil,configuration config:URLSessionConfiguration) {
-        self.origin=origin;self.localDeriver=localDeriver
+    init(origin:URL,proxy:OnlineNetworkSettings.Proxy?=nil,credentials:Credentials?=nil,localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?=nil,configuration config:URLSessionConfiguration) {
+        self.origin=origin;self.installationCredential=credentials;self.localDeriver=localDeriver
         config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 1800; config.httpCookieStorage = nil; config.urlCache = nil
         config.urlCredentialStorage=nil
         OnlineNetworkSettings.apply(proxy,to:config)
@@ -277,9 +278,20 @@ public final class WorkerClient: @unchecked Sendable {
             throw WorkerError.invalid("Server connection returned HTTP \(http.statusCode).")
         }
     }
-    private func request(_ path: String, method: String = "GET", key: String? = nil, token: String? = nil) -> URLRequest {
+    static func validInstallationID(_ value:String)->Bool {
+        !value.isEmpty && value.utf8.count<=512 && value.utf8.allSatisfy{(33...126).contains($0)}
+    }
+    func request(_ path: String, method: String = "GET", key: String? = nil, token: String? = nil, replacement:Credentials?=nil) -> URLRequest {
         var req = URLRequest(url: origin.appendingPathComponent(path)); req.httpMethod = method
-        if let key { req.setValue(key, forHTTPHeaderField: "X-Worker-Key") }; if let token { req.setValue(token, forHTTPHeaderField: "X-Job-Token") }
+        if let key {
+            req.setValue(key, forHTTPHeaderField: "X-Worker-Key")
+            let identity=replacement ?? installationCredential
+            // Never attach another installation's ID to a different key.
+            if let identity,identity.worker_key==key,Self.validInstallationID(identity.installation_id) {
+                req.setValue(identity.installation_id,forHTTPHeaderField:"X-Installation-Id")
+            }
+        }
+        if let token {req.setValue(token,forHTTPHeaderField:"X-Job-Token")}
         return req
     }
     private func jsonPost(_ path: String, fields: [String:String]) throws -> URLRequest {
@@ -329,6 +341,9 @@ public final class WorkerClient: @unchecked Sendable {
     private func check(_ data: Data, _ http: HTTPURLResponse, known:[String]=[]) throws {
         guard (200..<300).contains(http.statusCode) else {
             let decoded = (try? JSONSerialization.jsonObject(with: data)) as? [String:Any]
+            if http.statusCode==403,decoded?["code"] as? String == "key_in_use" {
+                throw WorkerError.http(403,"Installation authorization no longer matches. Reauthorize GarlicSaves on this device.")
+            }
             let reason = (decoded?["error"] as? String).map { String(PrivacyText.redactCredentials($0,known:known).prefix(180)) } ?? "Server request failed"
             throw WorkerError.http(http.statusCode, reason)
         }
@@ -406,7 +421,7 @@ public final class WorkerClient: @unchecked Sendable {
                 let credentials=try JSONDecoder().decode(Credentials.self,from:data)
                 guard !credentials.worker_key.isEmpty,credentials.worker_key.utf8.count<=4096,
                       credentials.worker_key.utf8.allSatisfy({(33...126).contains($0)}),
-                      !credentials.installation_id.isEmpty,credentials.installation_id.utf8.count<=512 else {
+                      Self.validInstallationID(credentials.installation_id) else {
                     throw WorkerError.invalid("Missing or invalid authorization credentials")
                 }
                 try Task.checkCancellation()
@@ -420,12 +435,12 @@ public final class WorkerClient: @unchecked Sendable {
             hasBoundWork:hasBoundWork || !jobs.isEmpty,hasUnidentifiedWork:hasUnidentifiedWork) else{return}
         var verified=Set<Job>()
         for job in jobs where verified.insert(job).inserted {
-            try await verifyAccess(to:job,key:replacement.worker_key)
+            try await verifyAccess(to:job,key:replacement.worker_key,replacement:replacement)
         }
     }
 
-    public func verifyAccess(to job:Job,key:String)async throws {
-        var request=try jobRequest(job,key:key)
+    public func verifyAccess(to job:Job,key:String,replacement:Credentials?=nil)async throws {
+        var request=try jobRequest(job,key:key,replacement:replacement)
         request.timeoutInterval=15
         let deadline=ContinuousClock.now.advanced(by:.seconds(15))
         let (data,http)=try await beforeDeadline(request,deadline:deadline) { [self] in
@@ -582,9 +597,9 @@ public final class WorkerClient: @unchecked Sendable {
         } else { token=nil }
         return Job(job_id:id,job_token:token)
     }
-    private func jobRequest(_ job: Job, key: String, result: Bool = false) throws -> URLRequest {
+    private func jobRequest(_ job: Job, key: String, result: Bool = false,replacement:Credentials?=nil) throws -> URLRequest {
         guard Self.validJob(job.job_id) else { throw WorkerError.invalid("Invalid job ID") }
-        return request("api/v1/jobs/\(job.job_id)\(result ? "/result" : "")", key: key, token: job.job_token)
+        return request("api/v1/jobs/\(job.job_id)\(result ? "/result" : "")", key: key, token: job.job_token,replacement:replacement)
     }
     private func waitForRetry(_ request:URLRequest,deadline:ContinuousClock.Instant) async throws {
         let eligible=await cooldowns.eligible(for:request.url)

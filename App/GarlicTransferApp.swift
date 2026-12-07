@@ -276,7 +276,7 @@ struct Item: Codable, QueueSubmissionEntry {
         UserDefaults.standard.set(origin.absoluteString,forKey:OnlineNetworkSettings.originKey)
         invalidateAccountStatus()
         credentials=Keychain.load(origin:origin);authorization=nil
-        api=WorkerClient(origin:origin,proxy:OnlineNetworkSettings.savedProxy)
+        api=WorkerClient(origin:origin,proxy:OnlineNetworkSettings.savedProxy,credentials:credentials)
         refreshAccountSoon(force:true)
         status=credentials==nil ? "Authorize this installation on the selected server." : "Server changed."
     }
@@ -289,6 +289,7 @@ struct Item: Codable, QueueSubmissionEntry {
         try Keychain.save(value,origin:workerOrigin)
         invalidateAccountStatus()
         credentials=value;authorization=nil
+        api=WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy,credentials:value)
         refreshAccountSoon(force:true)
         status="Manual server key saved. Not yet verified by the server."
     }
@@ -297,7 +298,7 @@ struct Item: Codable, QueueSubmissionEntry {
         let proxy=try OnlineNetworkSettings.proxy(raw)
         proxyAddress=proxy?.address ?? ""
         UserDefaults.standard.set(proxyAddress,forKey:OnlineNetworkSettings.proxyKey)
-        api=WorkerClient(origin:workerOrigin,proxy:proxy)
+        api=WorkerClient(origin:workerOrigin,proxy:proxy,credentials:credentials)
         invalidateAccountStatus();refreshAccountSoon(force:true)
     }
     @Published var authorization: DeviceCode?
@@ -1288,7 +1289,7 @@ struct Item: Codable, QueueSubmissionEntry {
     func exportResults(_ op:GarlicCore.Operation)->[URL] {
         items.filter{$0.operation==op && $0.phase=="done"}.compactMap{resultURL($0)}
     }
-    private lazy var api = WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy)
+    private lazy var api = WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy,credentials:credentials)
     private var task: Task<Void,Never>?
     private var probeGeneration = UUID()
     private var discoveryTask:Task<Void,Never>?
@@ -1683,6 +1684,7 @@ struct Item: Codable, QueueSubmissionEntry {
             try Task.checkCancellation()
             try Keychain.save(replacement,origin:workerOrigin)
             invalidateAccountStatus();credentials=replacement;authorization=nil;status="Authorized"
+            api=WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy,credentials:replacement)
             await refreshAccountStatus(force:true)
         }
     }

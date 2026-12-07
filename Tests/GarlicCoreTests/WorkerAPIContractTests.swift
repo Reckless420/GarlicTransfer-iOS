@@ -56,6 +56,24 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertThrowsError(try WorkerAuthorizationPolicy.nextPoll(now:now,wait:3,deadline:now.addingTimeInterval(2)))
     }
 
+    func testInstallationHeaderMatchesAuthenticatedKey() {
+        let identity=Credentials(worker_key:"worker-key",installation_id:"installation-1",username:"owner")
+        let worker=WorkerClient(credentials:identity)
+        for path in ["api/v1/account","api/v1/jobs","api/v1/jobs/known/result","api/upload/init","api/upload/id/chunk/0","api/upload/id/complete"] {
+            let request=worker.request(path,key:"worker-key",token:"job-token")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Installation-Id"),"installation-1")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"worker-key")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"job-token")
+        }
+        XCTAssertNil(worker.request("api/v1/device/code").value(forHTTPHeaderField:"X-Installation-Id"))
+        XCTAssertNil(worker.request("api/v1/jobs",key:"other-key").value(forHTTPHeaderField:"X-Installation-Id"))
+        let manual=WorkerClient(credentials:Credentials(worker_key:"manual",installation_id:"",username:nil))
+        XCTAssertNil(manual.request("api/v1/jobs",key:"manual").value(forHTTPHeaderField:"X-Installation-Id"))
+        XCTAssertFalse(WorkerClient.validInstallationID("bad\nheader"))
+        let rotated=Credentials(worker_key:"new",installation_id:"installation-2",username:"owner")
+        XCTAssertEqual(worker.request("api/v1/jobs/job",key:"new",replacement:rotated).value(forHTTPHeaderField:"X-Installation-Id"),"installation-2")
+    }
+
     func testAuthorizationCancelledBeforePolling()async throws {
         let code=try JSONDecoder().decode(DeviceCode.self,from:Data(#"{"device_code":"x","user_code":"y","verification_uri":"https://example.test","interval":3}"#.utf8))
         let client=WorkerClient()
@@ -103,6 +121,7 @@ final class WorkerAPIContractTests:XCTestCase {
             let path=request.url?.lastPathComponent
             XCTAssertEqual(request.httpMethod,"GET")
             XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"replacement")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Installation-Id"),"same")
             requests.add()
             switch path {
             case "first-job":
