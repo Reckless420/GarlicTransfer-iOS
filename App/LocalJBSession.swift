@@ -285,13 +285,17 @@ final class LocalJBSession:@unchecked Sendable {
             try ftp.upload(original,path:backup)
             stage="Verifying configuration backup"
             guard try ftp.download(backup)==original else{throw WorkerError.invalid("FTP backup verification failed. Original configuration was not replaced.")}
+            stage="Uploading staged configuration"
             try ftp.upload(replacement,path:staged)
+            stage="Verifying staged configuration"
             guard try ftp.download(staged)==replacement else{throw WorkerError.invalid("FTP staging verification failed. Original configuration was not replaced.")}
             stage="Rechecking worker ports and original configuration"
             try requireVolunteerPortsFree(allowRecordedVolunteer:allowRecordedVolunteer)
             guard try ftp.download(path)==original else{throw WorkerError.invalid("Configuration changed during FTP setup. Original configuration was not replaced.")}
             // Never delete the live config to accommodate a server that rejects replacement.
+            stage="Replacing config.ini"
             try ftp.replace(staged,with:path)
+            stage="Reading installed configuration back"
             guard try ftp.download(path)==replacement else{throw WorkerError.invalid("FTP read-back failed. Check the PS5 configuration and its backup before starting the worker.")}
             return VolunteerFTPResult(settings:settings,outcome:.updated)
             } catch is CancellationError {throw CancellationError()}
