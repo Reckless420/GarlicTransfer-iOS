@@ -1391,3 +1391,12 @@
 "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "授权撤销时已保留这些存档。重新加入队列前，请查看 GarlicSaves 控制面板。旧任务可能仍存在于服务器上。";
 "Queue saved input" = "将保留的存档加入队列";
 "Generate a separate volunteer worker key on GarlicSaves." = "请在 GarlicSaves 上单独生成志愿工作节点密钥。";
+"{0}: up to {1} concurrent server jobs…" = "{0} · 最多 {1} 个并发服务器任务…";
+"Queued {0} of {1}" = "排队第 {0} 位，共 {1} 位";
+"Uploading chunks {0} of {1}…" = "正在上传分块 {0}/{1}…";
+"Submitting batch of {0} saves…" = "正在提交 {0} 个存档…";
+"Preparing save upload…" = "正在准备上传…";
+"Finalizing save upload…" = "正在完成上传…";
+"Submitting to GarlicSaves…" = "正在提交到 GarlicSaves…";
+"Accepted · checking queue position…" = "已接受 · 正在查询排队位置…";
+"Queued · waiting for worker" = "排队中 · 等待工作节点";

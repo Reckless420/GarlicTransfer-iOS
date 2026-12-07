@@ -1391,3 +1391,12 @@
 "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "Estes saves foram preservados quando a autorização foi revogada. Verifique o painel GarlicSaves antes de recolocá-los na fila. Tarefas antigas ainda podem existir no servidor.";
 "Queue saved input" = "Enfileirar arquivo preservado";
 "Generate a separate volunteer worker key on GarlicSaves." = "Gere uma chave separada para o worker voluntário no GarlicSaves.";
+"{0}: up to {1} concurrent server jobs…" = "{0} · até {1} tarefas simultâneas no servidor…";
+"Queued {0} of {1}" = "Na fila {0} de {1}";
+"Uploading chunks {0} of {1}…" = "Enviando partes {0} de {1}…";
+"Submitting batch of {0} saves…" = "Enviando lote de {0} saves…";
+"Preparing save upload…" = "Preparando envio…";
+"Finalizing save upload…" = "Finalizando envio…";
+"Submitting to GarlicSaves…" = "Enviando ao GarlicSaves…";
+"Accepted · checking queue position…" = "Aceito · verificando posição…";
+"Queued · waiting for worker" = "Na fila · aguardando worker";

@@ -497,7 +497,7 @@ public final class WorkerClient: @unchecked Sendable {
         for (name,value) in fields { add("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n") }
         add("--\(boundary)\r\nContent-Disposition: form-data; name=\"files\"; filename=\"\(safeName)\"\r\nContent-Type: application/octet-stream\r\n\r\n"); body.append(input); add("\r\n--\(boundary)--\r\n"); return body
     }
-    public func submit(operation: Operation, account: String, file: URL, key: String) async throws -> Job {
+    public func submit(operation: Operation, account: String, file: URL, key: String, report: @escaping @Sendable (String) async -> Void = {_ in}) async throws -> Job {
         try await WorkerAPILimits.shared.checkSubmission(origin:origin)
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0,size <= Self.maxRemoteInput else {throw WorkerError.invalid("Input exceeds the remote save size limit.")}
@@ -511,7 +511,7 @@ public final class WorkerClient: @unchecked Sendable {
             // Stage chunks before the job creation POST. A staging failure
             // cannot have created a worker job.
             do {
-                let uploadID=try await stageChunks(file:file,size:size,key:key)
+                let uploadID=try await stageChunks(file:file,size:size,key:key,report:report)
                 req.httpBody=try Self.chunkedJobBody(operation:operation,account:account,uploadID:uploadID,boundary:boundary)
             } catch {
                 if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
@@ -522,6 +522,7 @@ public final class WorkerClient: @unchecked Sendable {
             let staged=file.deletingLastPathComponent().appendingPathComponent(".multipart-"+UUID().uuidString)
             do {
                 // Queue inputs have a private directory and only one active submission.
+                await report("Preparing save upload…")
                 try Self.writeMultipart(operation:operation,account:account,file:file,size:size,boundary:boundary,to:staged)
                 multipartFile=staged
             } catch {
@@ -530,6 +531,7 @@ public final class WorkerClient: @unchecked Sendable {
                 throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
             }
         }
+        await report("Submitting to GarlicSaves…")
         // Never automatically repeat a POST whose outcome is unknown.
         let data: Data, http: HTTPURLResponse
         try await WorkerAPILimits.shared.checkSubmission(origin:origin)
@@ -570,10 +572,11 @@ public final class WorkerClient: @unchecked Sendable {
         body.append(contentsOf:"--\(boundary)--\r\n".utf8)
         return body
     }
-    private func stageChunks(file:URL,size:Int,key:String)async throws->String {
+    private func stageChunks(file:URL,size:Int,key:String,report:@Sendable (String) async -> Void)async throws->String {
         let filename=file.lastPathComponent
         guard !filename.isEmpty,filename != ".",filename != "..",!filename.contains("/"),!filename.contains("\\"),
               !filename.utf8.contains(where:{$0<32 || $0==127}) else {throw WorkerError.invalid("Invalid save filename.")}
+        await report("Preparing save upload…")
         var start=request("api/upload/init",method:"POST",key:key)
         start.setValue("application/json",forHTTPHeaderField:"Content-Type")
         start.httpBody=try JSONSerialization.data(withJSONObject:["filename":filename,"total_size":size,"chunk_size":Self.chunkSize])
@@ -585,6 +588,8 @@ public final class WorkerClient: @unchecked Sendable {
         let reader=try FileHandle(forReadingFrom:file)
         defer{try? reader.close()}
         var remaining=size,index=0
+        let totalChunks=(size+Self.chunkSize-1)/Self.chunkSize
+        await report("Uploading chunks 0 of \(totalChunks)…")
         while remaining>0 {
             try Task.checkCancellation()
             let count=min(remaining,Self.chunkSize)
@@ -598,7 +603,9 @@ public final class WorkerClient: @unchecked Sendable {
             let ack=try JSONDecoder().decode(ChunkResponse.self,from:response)
             guard ack.ok,ack.index==index else{throw WorkerError.invalid("Chunk confirmation failed.")}
             remaining-=count;index+=1
+            await report("Uploading chunks \(index) of \(totalChunks)…")
         }
+        await report("Finalizing save upload…")
         guard (try reader.read(upToCount:1) ?? Data()).isEmpty else{throw WorkerError.invalid("Save changed while uploading.")}
         let (completed,status)=try await raw(request("api/upload/\(id)/complete",method:"POST",key:key))
         try check(completed,status,known:[key])

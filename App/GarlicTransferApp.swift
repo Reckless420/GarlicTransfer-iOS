@@ -1062,6 +1062,14 @@ struct Item: Codable, QueueSubmissionEntry {
     var queueAddFailureMessage:String {
         queueAddFailureCount==1 ? "Failed adding 1 save" : "Failed adding \(queueAddFailureCount) saves"
     }
+    var visibleHostedQueuePositions:[String] {
+        guard busy,runningOperation==operation,!useLocalWorker else{return []}
+        return queueDisplayGroups(operation).compactMap { group in
+            guard group.leader.job != nil,group.leader.phase=="known" else{return nil}
+            let label=queueMessage(group.leader,privateMode:true)
+            return label.hasPrefix("Queued ") ? label : nil
+        }
+    }
     var queueDisplayStatus:String {
         let pending=pendingQueue(operation)
         if !busy && status=="Ready" && !pending.isEmpty {
@@ -2405,7 +2413,9 @@ struct Item: Codable, QueueSubmissionEntry {
         }
         let job:Job
         do {
-            job=try await api.submit(operation:item.operation,account:item.account,file:file,key:key)
+            job=try await api.submit(operation:item.operation,account:item.account,file:file,key:key,report:{[weak self] message in
+                await self?.reportQueueItem(id,message)
+            })
         } catch let error as WorkerSubmissionRateLimit {
             submissionRetryDate=Date().addingTimeInterval(error.retryAfter)
             try resetSubmission()
@@ -2428,8 +2438,8 @@ struct Item: Codable, QueueSubmissionEntry {
             acceptanceNeedsCheckpoint=true
             throw error
         }
-        reportQueueItem(id,"Accepted")
-        if members.count>1 {recordLog("Queue","Accepted one \(item.operation.rawValue) job for \(members.count) saves.")}
+        reportQueueItem(id,"Accepted · checking queue position…")
+        recordLog("Queue","Accepted one \(item.operation.rawValue) job for \(members.count) saves.")
         return job
     }
     private func completeQueueFile(_ id:UUID,staged:URL,op:GarlicCore.Operation,total:Int)async throws {
@@ -2691,7 +2701,7 @@ struct Item: Codable, QueueSubmissionEntry {
             // Unconfirmed submissions must not prevent recovery of known IDs.
             // Hold new POSTs until the user resolves the uncertain entry.
             let initialLimit=min(adaptivePolicy.limit,processingMode.jobLimit)
-            status="\(op.rawValue.capitalized): processing up to \(initialLimit) save(s)…"
+            status="\(op.rawValue.capitalized): up to \(initialLimit) concurrent server jobs…"
             recordLog("Queue","Starting rolling \(op.rawValue) queue with up to \(initialLimit) outstanding jobs.")
             workLease.progress(done:batch.filter{$0.phase=="done"}.count,total:total,subtitle:"\(op.rawValue.capitalized) queue")
             try await withThrowingTaskGroup(of:QueueEvent.self) {group in
@@ -4129,7 +4139,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if group.members.contains(where:{$0.phase=="failed"}) {
                     Text("Failed").garlicFont(.caption).foregroundStyle(.red)
                 } else if group.members.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
-                    Text(model.localized(model.busy ? "Submitting…" : "Submission unconfirmed")).garlicFont(.caption).foregroundStyle(.secondary)
+                    Text(model.localized(model.busy ? model.queueMessage(group.leader,privateMode:privacyMode) : "Submission unconfirmed")).garlicFont(.caption).foregroundStyle(.secondary)
                 } else if done<group.members.count {
                     Text(model.localized(model.queueMessage(group.leader,privateMode:privacyMode))).garlicFont(.caption).foregroundStyle(.secondary)
                 }
@@ -4183,6 +4193,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Group {
             Section("Processing queue") {
                 Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).garlicFont(.callout).textSelection(.enabled)
+                ForEach(Array(model.visibleHostedQueuePositions.enumerated()),id:\.offset) { entry in
+                    Label(model.localized(entry.element),systemImage:"clock").garlicFont(.subheadline).foregroundStyle(.secondary)
+                }
                 if model.operation == .decrypt && model.queueAddFailureCount>0 {
                     Text(model.localized(model.queueAddFailureMessage)).garlicFont(.caption).foregroundStyle(.red)
                 }

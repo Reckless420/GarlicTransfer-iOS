@@ -1391,3 +1391,12 @@
 "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist." = "These saves were kept when authorization was revoked. Check the GarlicSaves dashboard before requeuing. Old server jobs may still exist.";
 "Queue saved input" = "Queue saved input";
 "Generate a separate volunteer worker key on GarlicSaves." = "Generate a separate volunteer worker key on GarlicSaves.";
+"{0}: up to {1} concurrent server jobs…" = "{0} · up to {1} concurrent server jobs…";
+"Queued {0} of {1}" = "Queued {0} of {1}";
+"Uploading chunks {0} of {1}…" = "Uploading chunks {0} of {1}…";
+"Submitting batch of {0} saves…" = "Submitting batch of {0} saves…";
+"Preparing save upload…" = "Preparing save upload…";
+"Finalizing save upload…" = "Finalizing save upload…";
+"Submitting to GarlicSaves…" = "Submitting to GarlicSaves…";
+"Accepted · checking queue position…" = "Accepted · checking queue position…";
+"Queued · waiting for worker" = "Queued · waiting for worker";
