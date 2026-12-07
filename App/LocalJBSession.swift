@@ -225,8 +225,9 @@ final class LocalJBSession:@unchecked Sendable {
         TesterDiagnosticsStore.emit("Local helper startup: helper bytes sent; execution is not confirmed until a compatible worker greeting arrives")
     }
     // Explicit volunteer operations; never used by auto-deployment or discovery.
-    private func requireVolunteerPortsFree()throws {
-        for port in VolunteerWorkerRelease.personalPorts+[VolunteerWorkerRelease.killPort] {
+    private func requireVolunteerPortsFree(allowRecordedVolunteer:Bool=false)throws {
+        let ports=VolunteerWorkerRelease.personalPorts+(allowRecordedVolunteer ? [] : [VolunteerWorkerRelease.killPort])
+        for port in ports {
             do {
                 let fd=try connect(port,deadline:Date().addingTimeInterval(4))
                 Darwin.close(fd)
@@ -236,10 +237,11 @@ final class LocalJBSession:@unchecked Sendable {
     }
     // Experimental FTP uses only the already selected private-subnet PS5.
     // It never accepts arbitrary paths or a server-supplied data connection host.
-    func volunteerFTP(port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil)async throws->VolunteerWorkerConfig {
+    func volunteerFTP(port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil,allowRecordedVolunteer:Bool=false)async throws->VolunteerWorkerConfig {
         try await background{[self] in try synchronized{
+            guard !allowRecordedVolunteer || workerKey==nil else{throw VolunteerConfigError.invalid}
             try verifyConsole()
-            try requireVolunteerPortsFree()
+            try requireVolunteerPortsFree(allowRecordedVolunteer:allowRecordedVolunteer)
             let ftp=try VolunteerConfigFTP(connect:{try self.connect($0,deadline:Date().addingTimeInterval(5))},port:port)
             try ftp.login()
             let path="/data/garlic/config.ini"
@@ -270,7 +272,7 @@ final class LocalJBSession:@unchecked Sendable {
             guard try ftp.download(backup)==original else{throw WorkerError.invalid("FTP backup verification failed. Original configuration was not replaced.")}
             try ftp.upload(replacement,path:staged)
             guard try ftp.download(staged)==replacement else{throw WorkerError.invalid("FTP staging verification failed. Original configuration was not replaced.")}
-            try requireVolunteerPortsFree()
+            try requireVolunteerPortsFree(allowRecordedVolunteer:allowRecordedVolunteer)
             guard try ftp.download(path)==original else{throw WorkerError.invalid("Configuration changed during FTP setup. Original configuration was not replaced.")}
             // Never delete the live config to accommodate a server that rejects replacement.
             try ftp.replace(staged,with:path)

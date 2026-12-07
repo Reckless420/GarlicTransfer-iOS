@@ -1338,3 +1338,11 @@
 "Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately." = "以文本方式编辑轮询间隔和 HTTP 并发数，或使用上方控件。更改需另行应用到 PS5。";
 "Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor." = "轮询间隔必须为 30 至 600 秒，HTTP 并发数必须为 1 至 8。服务器、HTTP 模式和紧急停止端口保持固定。仅在安全密钥字段中输入密钥。此编辑器不支持其他设置。";
 "Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved." = "请检查配置。不支持的设置、重复键或无效值无法保存。";
+
+"Configuration saved and verified. Changes take effect on the next worker launch." = "配置已保存并验证。更改将在下次启动工作节点时生效。";
+"The recorded worker session could not be matched to this PS5. Confirm shutdown before changing its configuration." = "记录的工作节点会话与此 PS5 不匹配。请确认停止后再修改配置。";
+"You can edit the configuration while the worker is running. Changes take effect the next time it starts." = "工作节点运行时可以编辑配置。更改将在下次启动时生效。";
+"Stop the worker and confirm shutdown before replacing its worker key." = "替换工作节点密钥前，请停止节点并确认已停止。";
+"For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch." = "手动设置时，请备份现有配置并合并设置。保留 workerKey 和其他设置。更改将在下次启动时生效。";
+"Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker." = "确认这是您的 PS5。FTP 将通过私有网络读取配置，不会停止工作节点。";
+"Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted." = "确认这是您的 PS5。FTP 将备份、保存并验证配置。更改将在下次启动时生效。不会停止或重启工作节点。";

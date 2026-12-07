@@ -196,22 +196,22 @@ private struct VolunteerConfigDocument:FileDocument {
         return port
     }
     private func requestFTP(apply:Bool,newKey:Bool=false) {
-        guard ftpEnabled,model.canStartVolunteer,let target=model.localConfig,let port=validFTPPort else{return}
-        guard !newKey || VolunteerWorkerConfig.validWorkerKey(workerKey) else{return}
+        guard ftpEnabled,model.canConfigureVolunteerFTP,let target=model.localConfig,let port=validFTPPort else{return}
+        guard !newKey || (model.canStartVolunteer && VolunteerWorkerConfig.validWorkerKey(workerKey)) else{return}
         ftpTarget=target;ftpConfirmedPort=port;ftpDraft=apply ? config : nil
         ftpConfirmedKey=newKey ? workerKey : nil
         replacingKey=newKey
         askFTP=true
     }
     private var config:VolunteerWorkerConfig {VolunteerWorkerConfig(pollInterval:pollInterval,httpWorkers:httpWorkers)}
-    private var blocked:Bool {model.busy || model.volunteerMayBeRunning}
+    private var blocked:Bool {model.busy}
     private var ftpBlockReason:String? {
-        if model.volunteerMayBeRunning {return "Stop the worker on your PS5 when its jobs finish. Return to Contribute as a Worker and tap Confirm worker stopped to unlock configuration."}
         if !model.canInspectLocalWorker {return "Wait for active work or console discovery to finish."}
         if model.localConfig==nil {return "Select your PS5 and confirm its firmware in Configure JB PS5 first."}
         if model.localConfig?.loaderPort != VolunteerWorkerRelease.loaderPort {return "Set the payload listener port to 9021 in JB worker settings."}
         if model.useLocalWorker || model.useLocalTransferOracle {return "Select remote save processing and remote transfer Oracle first. Stop the personal local helper before starting."}
-        if !model.canStartVolunteer {return "Finish any pending transfer review and resolve queue errors before continuing."}
+        if model.volunteerMayBeRunning && !model.canConfigureVolunteerFTP {return "The recorded worker session could not be matched to this PS5. Confirm shutdown before changing its configuration."}
+        if !model.canConfigureVolunteerFTP {return "Finish any pending transfer review and resolve queue errors before continuing."}
         if validFTPPort==nil {return "Enter a valid FTP server port."}
         return nil
     }
@@ -242,7 +242,11 @@ private struct VolunteerConfigDocument:FileDocument {
                         Label(model.localized(reason),systemImage:"info.circle")
                             .garlicFont(.caption).foregroundStyle(.secondary)
                     }
+                    if model.volunteerMayBeRunning {
+                        Text("You can edit the configuration while the worker is running. Changes take effect the next time it starts.").garlicFont(.caption).foregroundStyle(.secondary)
+                    }
                     if ftpEnabled {
+                        if !model.volunteerMayBeRunning {
                         SecureField("Volunteer worker key",text:$workerKey)
                             .textContentType(.none).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .disabled(blocked)
@@ -252,14 +256,17 @@ private struct VolunteerConfigDocument:FileDocument {
                         if ftpBlockReason==nil && !VolunteerWorkerConfig.validWorkerKey(workerKey) {
                             Text("Paste your volunteer worker key to enable first-time setup.").garlicFont(.caption).foregroundStyle(.secondary)
                         }
+                        } else {
+                            Text("Stop the worker and confirm shutdown before replacing its worker key.").garlicFont(.caption).foregroundStyle(.secondary)
+                        }
                         Text("Start an FTP server on your own PS5. FTP is unencrypted. Use only a trusted private network.").garlicFont(.caption).foregroundStyle(.secondary)
                         LabeledContent("FTP port") {
                             TextField("2121",value:$ftpPort,format:.number.grouping(.never)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                         }.disabled(blocked)
                         Button("Read configuration"){requestFTP(apply:false)}
-                            .disabled(!model.canStartVolunteer || validFTPPort==nil)
+                            .disabled(!model.canConfigureVolunteerFTP || validFTPPort==nil)
                         Button("Apply to PS5"){requestFTP(apply:true)}
-                            .disabled(!model.canStartVolunteer || validFTPPort==nil)
+                            .disabled(!model.canConfigureVolunteerFTP || validFTPPort==nil)
                         if !model.volunteerFTPStatus.isEmpty {
                             Text(model.localized(model.volunteerFTPStatus)).garlicFont(.caption).foregroundStyle(.secondary)
                         }
@@ -281,8 +288,7 @@ private struct VolunteerConfigDocument:FileDocument {
                     Button {confirmExport=true} label:{
                         Label("Export configuration",systemImage:"square.and.arrow.up")
                     }.disabled(blocked)
-                    Text("For manual setup, back up the existing console configuration and merge these settings while stopped. Keep workerKey and other settings.").garlicFont(.caption).foregroundStyle(.secondary)
-                    if model.volunteerMayBeRunning {Text("Confirm worker shutdown before changing configuration.").garlicFont(.caption).foregroundStyle(.orange)}
+                    Text("For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch.").garlicFont(.caption).foregroundStyle(.secondary)
                     if exportError {Text("Could not export worker configuration.").foregroundStyle(.red)}
                     Link("Official configuration source",destination:URL(string:"https://github.com/earthonion/garlic-worker/blob/v1.7.5/src/config.c")!)
                     DisclosureGroup("How to set up your worker",isExpanded:$showSetupGuide) {
@@ -367,7 +373,19 @@ private struct VolunteerConfigDocument:FileDocument {
             }
             Button("Cancel",role:.cancel){ftpTarget=nil;ftpConfirmedPort=nil;ftpDraft=nil;ftpConfirmedKey=nil;replacingKey=false}
         } message:{
-            Text(replacingKey ? "Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker." : (ftpDraft==nil ? "Confirm this is your PS5 and all workers are stopped. FTP will read the existing configuration over your private network." : "Confirm this is your PS5 and all workers are stopped. FTP will back up the existing configuration, apply the draft and read it back. It will not start the worker."))
+            if replacingKey {
+                Text("Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker.")
+            } else if model.volunteerMayBeRunning {
+                if ftpDraft==nil {
+                    Text("Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker.")
+                } else {
+                    Text("Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted.")
+                }
+            } else if ftpDraft==nil {
+                Text("Confirm this is your PS5 and all workers are stopped. FTP will read the existing configuration over your private network.")
+            } else {
+                Text("Confirm this is your PS5 and all workers are stopped. FTP will back up the existing configuration, apply the draft and read it back. It will not start the worker.")
+            }
         }
         .fileExporter(isPresented:$exporting,document:document,contentType:VolunteerConfigDocument.readableContentTypes[0],defaultFilename:"garlic-worker-settings.ini"){result in
             if case .failure = result {exportError=true} else {exportError=false}

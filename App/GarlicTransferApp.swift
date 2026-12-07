@@ -152,6 +152,15 @@ struct Item: Codable, QueueSubmissionEntry {
         canInspectLocalWorker && !uploadReviewActive && queueAvailable && !volunteerMayBeRunning &&
         !useLocalWorker && !useLocalTransferOracle && localConfig?.loaderPort==VolunteerWorkerRelease.loaderPort
     }
+    // Existing config edits do not deploy, stop or reload the worker.
+    var canConfigureVolunteerFTP:Bool {
+        if canStartVolunteer {return true}
+        guard canInspectLocalWorker,!uploadReviewActive,queueAvailable,
+              !useLocalWorker,!useLocalTransferOracle,
+              let receipt=volunteerReceipt,let config=localConfig,
+              config.loaderPort==VolunteerWorkerRelease.loaderPort else{return false}
+        return receipt.allowsEmergencyStop(ip:config.ip,hostID:config.hostID)
+    }
     var canStopVolunteer:Bool {
         guard canInspectLocalWorker,let receipt=volunteerReceipt,let config=localConfig else{return false}
         return receipt.allowsEmergencyStop(ip:config.ip,hostID:config.hostID)
@@ -166,16 +175,18 @@ struct Item: Codable, QueueSubmissionEntry {
     @Published private(set) var volunteerFTPRevision=UUID()
     @Published private(set) var volunteerFTPStatus=""
     func configureVolunteerFTP(confirmed:LocalJBConfiguration,port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil) {
-        guard canStartVolunteer,localConfig==confirmed,port>0,
-              ![9021,9022,9023,9024,8088].contains(Int(port)) else{return}
+        guard canConfigureVolunteerFTP,localConfig==confirmed,port>0,
+              ![9021,9022,9023,9024,8088].contains(Int(port)),
+              workerKey==nil || canStartVolunteer else{return}
+        let existingSession=volunteerMayBeRunning
         volunteerFTPSettings=nil
         volunteerFTPStatus=settings==nil ? "Reading worker configuration…" : "Applying worker configuration…"
         launch(localHelperControl:true){[self] in
             do {
                 recordLog("Volunteer worker",volunteerFTPStatus)
-                let result=try await LocalJBSession(configuration:confirmed).volunteerFTP(port:port,settings:settings,workerKey:workerKey)
+                let result=try await LocalJBSession(configuration:confirmed).volunteerFTP(port:port,settings:settings,workerKey:workerKey,allowRecordedVolunteer:existingSession)
                 volunteerFTPSettings=result
-                volunteerFTPStatus=settings==nil ? "Worker configuration loaded." : "Worker configuration verified on PS5."
+                volunteerFTPStatus=settings==nil ? "Worker configuration loaded." : (existingSession ? "Configuration saved and verified. Changes take effect on the next worker launch." : "Worker configuration verified on PS5.")
                 volunteerFTPRevision=UUID()
                 recordLog("Volunteer worker success",volunteerFTPStatus)
             }catch{
