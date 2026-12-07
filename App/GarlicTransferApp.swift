@@ -743,6 +743,16 @@ struct Item: Codable, QueueSubmissionEntry {
         guard let console=selectedConsole else{return false}
         return ConsoleApprovalStore.exists(console.info.hostID)
     }
+    var uploadMetadataAvailable:Bool {
+        guard UIApplication.shared.isProtectedDataAvailable,let host=selectedConsole?.info.hostID else{return false}
+        return ConsoleUploadContext.isAvailable(root:downloadsRoot,host:host)
+    }
+    func didReturnFromMetadataBrowse() {
+        guard uploadMetadataAvailable else{return}
+        if uploadStatus.hasPrefix("No saved catalogue for the selected PS5") || uploadStatus.hasPrefix("Refresh PS5 metadata first") {
+            uploadStatus="Ready to start a prepared transfer."
+        }
+    }
     func uploadBlockers(_ ids:Set<UUID>)->[String] {
         var reasons:[String]=[]
         if ids.isEmpty {reasons.append("Select at least one save.")}
@@ -761,6 +771,7 @@ struct Item: Codable, QueueSubmissionEntry {
         if searching {reasons.append("PS5 discovery is running.")}
         if selectedConsole==nil {reasons.append("Locate and select your PS5.")}
         else if !uploadConsolePaired {reasons.append("Pair the selected PS5 first.")}
+        else if !uploadMetadataAvailable {reasons.append("Refresh PS5 metadata before transferring.")}
         if volunteerTransferConflict {reasons.append("Stop the volunteer worker before transferring saves to or from that PS5.")}
         else if !transferBackendReady {reasons.append(useLocalTransferOracle ? "Select a JB PS5 in Oracle settings." : "Authorize GarlicSaves in Settings.")}
         if busy {reasons.append("Another operation is running.")}
@@ -5411,7 +5422,7 @@ private struct HandoffDraft: Identifiable {
     }
 }
 
-@MainActor private struct DownloadView: View {
+@MainActor struct DownloadView: View {
     @Environment(\.garlicScreenPalette) private var palette
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model: Model

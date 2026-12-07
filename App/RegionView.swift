@@ -317,6 +317,7 @@ import GarlicCore
     private var restoringOriginals:Bool {!selected.isDisjoint(with:originalIDs)}
     private var candidateIDs:Set<UUID> {Set(candidates.map(\.id)).union(originalIDs)}
     @State private var confirmOriginalRestore=false
+    @State private var showMetadataBrowse=false
     @State private var ps5Error=""
     @State private var destinationTitle=""
     @State private var confirmProcessedTransfer=false
@@ -638,6 +639,17 @@ import GarlicCore
                             }
                         }
                     }
+                    if !model.uploading && model.uploadConsolePaired {
+                        Button {
+                            showMetadataBrowse=true
+                        } label:{
+                            Label("Refresh PS5 Metadata",systemImage:"arrow.clockwise")
+                        }.disabled(!model.canDownload)
+                        if !model.uploadMetadataAvailable {
+                            Text("Connect and browse the save list, then finish the session. No save download is required. Your selected saves are kept.")
+                                .garlicFont(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Button("Start transfer to PS5"){
                         if restoringOriginals {confirmOriginalRestore=true}
                         else {confirmProcessedTransfer=true}
@@ -693,6 +705,9 @@ import GarlicCore
             }
         }
         .onDisappear {model.setUploadReviewActive(false)}
+        .sheet(isPresented:$showMetadataBrowse,onDismiss:{model.didReturnFromMetadataBrowse()}) {
+            DownloadView(model:model,onSaves:{showMetadataBrowse=false})
+        }
         .onChange(of:candidateIDs) {_,ids in selected.formIntersection(ids)}
         .onChange(of:selected) {_,_ in
             manualDestination=false;confirmedOverride=false;destinationTitle=""

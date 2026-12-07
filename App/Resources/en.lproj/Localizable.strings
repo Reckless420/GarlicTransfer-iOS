@@ -1406,3 +1406,6 @@
 "Clear completed batch" = "Clear completed batch";
 "Keeps original saves and completed results." = "Keeps original saves and completed results.";
 "Review before sharing. Redaction may miss personal details." = "Review before sharing. Redaction may miss personal details.";
+"Refresh PS5 metadata before transferring." = "Refresh PS5 metadata before transferring.";
+"Refresh PS5 Metadata" = "Refresh PS5 Metadata";
+"Connect and browse the save list, then finish the session. No save download is required. Your selected saves are kept." = "Connect and browse the save list, then finish the session. No save download is required. Your selected saves are kept.";

@@ -1406,3 +1406,6 @@
 "Clear completed batch" = "清除已完成的批次";
 "Keeps original saves and completed results." = "保留原始存档和已完成的结果。";
 "Review before sharing. Redaction may miss personal details." = "分享前请检查。部分个人信息可能未被遮盖。";
+"Refresh PS5 metadata before transferring." = "传输前请刷新 PS5 元数据。";
+"Refresh PS5 Metadata" = "刷新 PS5 元数据";
+"Connect and browse the save list, then finish the session. No save download is required. Your selected saves are kept." = "连接并浏览存档列表，然后结束会话。无需下载存档。已选择的存档将保留。";

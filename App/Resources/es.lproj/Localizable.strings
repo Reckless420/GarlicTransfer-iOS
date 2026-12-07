@@ -1406,3 +1406,6 @@
 "Clear completed batch" = "Limpiar lote completado";
 "Keeps original saves and completed results." = "Conserva los archivos originales y los resultados completados.";
 "Review before sharing. Redaction may miss personal details." = "Revisa antes de compartir. Pueden quedar datos personales sin ocultar.";
+"Refresh PS5 metadata before transferring." = "Actualiza los metadatos de PS5 antes de transferir.";
+"Refresh PS5 Metadata" = "Actualizar metadatos de PS5";
+"Connect and browse the save list, then finish the session. No save download is required. Your selected saves are kept." = "Conéctate y consulta la lista de partidas. Después finaliza la sesión. No necesitas descargar partidas. Se conserva tu selección.";
