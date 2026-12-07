@@ -116,7 +116,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang-19 lld-19 llvm-19
       - name: Build name-only personal helper
         run: bash Scripts/BuildRenamedLocalHelper.sh "$RUNNER_TEMP/personal-helper"
-      - uses: actions/upload-artifact@b7c566a772e6b6b58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: renamed-personal-helper
           path: ${{ runner.temp }}/personal-helper/
