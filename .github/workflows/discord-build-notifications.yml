@@ -22,6 +22,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_USER_IDS: ${{ secrets.DISCORD_USER_IDS }}
+          DISCORD_TESTER_USER_IDS: ${{ secrets.DISCORD_TESTER_USER_IDS }}
           LEGACY_DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
         run: |
           python3 - <<'PY'
@@ -29,10 +30,13 @@ jobs:
           from datetime import datetime, timezone
 
           token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
+          def recipient_ids(value):
+              return list(dict.fromkeys(i for i in re.split(r"[\s,]+", value.strip()) if re.fullmatch(r"[0-9]{17,20}", i)))
+
           recipients = os.environ.get("DISCORD_USER_IDS", "").strip() or os.environ.get("LEGACY_DISCORD_USER_ID", "")
-          ids = list(dict.fromkeys(re.split(r"[\s,]+", recipients.strip())))
-          ids = [i for i in ids if re.fullmatch(r"[0-9]{17,20}", i)]
-          if not token or not ids:
+          ids = recipient_ids(recipients)
+          tester_ids = [i for i in recipient_ids(os.environ.get("DISCORD_TESTER_USER_IDS", "")) if i not in ids]
+          if not token or not (ids or tester_ids):
               print("::notice::Discord notifications are not configured.")
               raise SystemExit(0)
 
@@ -42,6 +46,10 @@ jobs:
           repo = os.environ["GITHUB_REPOSITORY"]
           if run.get("head_repository", {}).get("full_name", "").lower() != repo.lower():
               raise SystemExit("Ignoring workflow from another repository")
+          # Tester-only configurations do not poll for starts or fetch failed job logs.
+          if not ids and (event["action"] != "completed" or run.get("conclusion") != "success"):
+              print("::notice::No recipients for this notification phase.")
+              raise SystemExit(0)
           rid = run["id"]
           attempt = run.get("run_attempt", 1)
           url = run["html_url"]
@@ -436,6 +444,14 @@ jobs:
               fields = [{"name": "Branch", "value": branch[:100], "inline": True}]
               if distribution != "Pending":
                   fields.append({"name": "Distribution", "value": distribution, "inline": True})
+          # Testers receive the existing green Build completed embed only, and
+          # only after a successful device build and IPA packaging. Do not send
+          # starts, failures, cancellations, previews or publication notices.
+          if event["action"] == "completed" and status == "success" and title == "✅ Build completed" and build_ok and packaged:
+              ids.extend(tester_ids)
+          if not ids:
+              print("::notice::No recipients for this notification type.")
+              raise SystemExit(0)
           budget = 4800 - sum(len(f["name"]) + len(f["value"]) for f in fields)
           for field in details:
               if budget < 150:
