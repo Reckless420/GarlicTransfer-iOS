@@ -4256,7 +4256,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Text((privacyMode ? model.localized("Hidden in Privacy mode") : "Code: \(code.user_code)")).textSelection(.enabled)
                     Link("Open approval page",destination:code.verification_uri)
                 }
-                Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                if model.credentials == nil || (model.status != "Ready" && model.status != "Authorized") {
+                    Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                }
                 if model.authorization != nil && model.busy {Button("Pause",role:.cancel){model.cancel()}}
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
                 NavigationLink {VolunteerWorkerSettingsView(model:model)} label:{
