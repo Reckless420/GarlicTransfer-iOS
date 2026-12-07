@@ -1,5 +1,12 @@
 import Foundation
 
+/// Some console FTP implementations return 226 for RNTO. It is provisional:
+/// a fresh-session, byte-for-byte read-back is required before claiming success.
+public enum VolunteerFTPRenameReply {
+    public static func acceptsSource(_ code:Int)->Bool {code==350}
+    public static func acceptsDestination(_ code:Int)->Bool {code==250 || code==226}
+}
+
 /// Pinned official hosted worker; never send personal client credentials.
 public enum VolunteerWorkerRelease {
     public static let version = "v1.7.5"

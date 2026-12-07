@@ -145,7 +145,7 @@ import GarlicCore
             Section {
                 Button {UIPasteboard.general.string=report} label:{Label("Copy Logs",systemImage:"doc.on.doc")}
                     .disabled(model.volunteerLogs.isEmpty)
-                ShareLink(item:report){Label("Export Logs",systemImage:"square.and.arrow.up")}
+                ShareLink(item:DiagnosticTextExport(text:report,filename:"GarlicTransfer-volunteer-worker-log.txt")){Label("Export Logs",systemImage:"square.and.arrow.up")}
                     .disabled(model.volunteerLogs.isEmpty)
                 Button("Clear Logs",role:.destructive){confirmClear=true}
                     .disabled(model.volunteerLogs.isEmpty && !model.volunteerLogStorageError)

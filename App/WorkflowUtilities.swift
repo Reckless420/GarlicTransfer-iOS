@@ -2,6 +2,39 @@ import SwiftUI
 import UIKit
 import Foundation
 import GarlicCore
+import CoreTransferable
+import UniformTypeIdentifiers
+
+/// Share diagnostics as a real, protected UTF-8 text attachment rather than
+/// a String that messaging apps may paste into a character-limited composer.
+struct DiagnosticTextExport:Transferable {
+    let text:String
+    let filename:String
+    static var transferRepresentation:some TransferRepresentation {
+        FileRepresentation(exportedContentType:.plainText) { item in
+            let fm=FileManager.default
+            let root=fm.temporaryDirectory.appendingPathComponent("GarlicTransfer-DiagnosticShare",isDirectory:true)
+            try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.complete])
+            // Limit retention of temporary copies without touching active shares.
+            let cutoff=Date().addingTimeInterval(-24*60*60)
+            if let folders=try? fm.contentsOfDirectory(at:root,includingPropertiesForKeys:[.isDirectoryKey,.isSymbolicLinkKey,.contentModificationDateKey],options:[.skipsHiddenFiles]) {
+                for folder in folders {
+                    guard UUID(uuidString:folder.lastPathComponent) != nil,
+                          let v=try? folder.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey,.contentModificationDateKey]),
+                          v.isDirectory==true,v.isSymbolicLink != true,
+                          let date=v.contentModificationDate,date<cutoff else{continue}
+                    try? fm.removeItem(at:folder)
+                }
+            }
+            let folder=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
+            try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.complete])
+            let url=folder.appendingPathComponent(item.filename)
+            do {try Data(item.text.utf8).write(to:url,options:[.atomic,.completeFileProtection])}
+            catch {try? fm.removeItem(at:folder);throw error}
+            return SentTransferredFile(url)
+        }
+    }
+}
 
 enum AppearanceMode:String,CaseIterable {
     case system="Default",light="Light",dark="Dark"
@@ -92,7 +125,7 @@ struct ReportLine: Codable, Identifiable {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
-                ShareLink(item:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode)) {Image(systemName:"square.and.arrow.up")}
+                ShareLink(item:DiagnosticTextExport(text:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode),filename:uploadsOnly ? "GarlicTransfer-upload-history.txt" : "GarlicTransfer-activity-log.txt")) {Image(systemName:"square.and.arrow.up")}
                     .accessibilityLabel(Text(LocalizedStringKey(uploadsOnly ? "Share full upload log" : "Share activity log")))
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }

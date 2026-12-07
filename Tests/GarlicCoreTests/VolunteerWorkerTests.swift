@@ -3,6 +3,16 @@ import XCTest
 @testable import GarlicCore
 
 final class VolunteerWorkerTests:XCTestCase {
+    func testFTPRenameReplies() {
+        XCTAssertTrue(VolunteerFTPRenameReply.acceptsSource(350))
+        XCTAssertFalse(VolunteerFTPRenameReply.acceptsSource(226))
+        XCTAssertFalse(VolunteerFTPRenameReply.acceptsSource(250))
+        XCTAssertTrue(VolunteerFTPRenameReply.acceptsDestination(250))
+        XCTAssertTrue(VolunteerFTPRenameReply.acceptsDestination(226))
+        for code in [150,350,425,426,450,550] {
+            XCTAssertFalse(VolunteerFTPRenameReply.acceptsDestination(code))
+        }
+    }
     func testOfficialPayloadStatus()throws {
         func release(_ tag:String,_ digest:String?,size:Int=VolunteerWorkerRelease.size)throws->Data {
             var asset:[String:Any]=["name":"garlic-worker-ps5.elf","size":size]

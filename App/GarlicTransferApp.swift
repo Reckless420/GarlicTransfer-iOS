@@ -412,6 +412,7 @@ struct Item: Codable, QueueSubmissionEntry {
     var localConfig:LocalJBConfiguration? {LocalJBConfiguration.saved}
     var backendReady:Bool {useLocalWorker ? (localConfig != nil && !volunteerMayBeRunning) : remoteWorkAllowed}
     var transferBackendReady:Bool {!volunteerTransferConflict && TransferOraclePolicy.ready(local:useLocalTransferOracle,localConfigured:localConfig != nil && !volunteerMayBeRunning,remoteAuthorized:remoteWorkAllowed)}
+    var transferOracleVolunteerBlocked:Bool {volunteerTransferConflict || (useLocalTransferOracle && volunteerMayBeRunning)}
     var canSwitchTransferOracle:Bool {!busy && !searching && !pairing && !uploadReviewActive}
     private var transferKey:String? {useLocalTransferOracle ? (localConfig == nil ? nil : "") : (remoteWorkAllowed ? credentials?.worker_key : nil)}
     func selectTransferOracle(local:Bool)throws {
@@ -3519,10 +3520,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             .foregroundStyle(model.transferOracleStatusVerified ? Color.green : Color.orange)
                         VStack(alignment:.leading,spacing:3) {
                             Text("Transfer Oracle").garlicFont(.caption).foregroundStyle(.secondary)
-                            Text(model.localized(model.useLocalTransferOracle ? (model.transferBackendReady ? "Local JB Worker selected" : "Select a JB PS5") : model.garlicSavesHomeAuthorizationLabel)).garlicFont(.subheadline)
+                            if model.transferOracleVolunteerBlocked {
+                                Text("Stop the volunteer worker before transferring saves to or from that PS5.").garlicFont(.subheadline)
+                            } else {
+                                Text(model.localized(model.useLocalTransferOracle ? (model.transferBackendReady ? "Local JB Worker selected" : "Select a JB PS5") : model.garlicSavesHomeAuthorizationLabel)).garlicFont(.subheadline)
+                            }
                         }
                         Spacer()
-                        if !model.transferOracleStatusVerified { Button("Configure") { openSettings(.garlicSaves) } }
+                        if !model.transferOracleStatusVerified { Button("Configure") { openSettings(model.transferOracleVolunteerBlocked ? .localWorker : .garlicSaves) } }
                     }
                 }
                 if model.useLocalWorker || model.useLocalTransferOracle {

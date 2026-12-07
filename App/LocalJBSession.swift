@@ -518,11 +518,17 @@ final class LocalJBSession:@unchecked Sendable {
 }
 
 private final class VolunteerConfigFTP {
-    private let fd:Int32
+    private var fd:Int32
     private let connect:(UInt16)throws->Int32
+    private let port:UInt16
     init(connect:@escaping (UInt16)throws->Int32,port:UInt16)throws {
-        self.connect=connect
+        self.connect=connect;self.port=port
         fd=try connect(port)
+    }
+    private func reconnect()throws {
+        if fd>=0 {Darwin.close(fd);fd = -1}
+        fd=try connect(port)
+        try login()
     }
     func login()throws {
         try expect(reply().0,[220])
@@ -531,7 +537,7 @@ private final class VolunteerConfigFTP {
         else {try expect(user,[230])}
         try expect(command("TYPE I").0,[200])
     }
-    deinit {Darwin.close(fd)}
+    deinit {if fd>=0 {Darwin.close(fd)}}
     private func expect(_ code:Int,_ allowed:[Int])throws {
         guard allowed.contains(code) else{throw WorkerError.invalid("FTP request rejected (code \(code)).")}
     }
@@ -632,7 +638,15 @@ private final class VolunteerConfigFTP {
         try expect(reply().0,[226,250])
     }
     func replace(_ staged:String,with path:String)throws {
-        try expect(command("RNFR "+staged).0,[350])
-        try expect(command("RNTO "+path).0,[250])
+        // Isolate rename from any delayed completion reply on the data-transfer
+        // session. A nonstandard 226 is only tolerated for RNTO, never RNFR.
+        try reconnect()
+        let from=try command("RNFR "+staged).0
+        guard VolunteerFTPRenameReply.acceptsSource(from) else{throw WorkerError.invalid("FTP rename source rejected (code \(from)).")}
+        let to=try command("RNTO "+path).0
+        guard VolunteerFTPRenameReply.acceptsDestination(to) else{throw WorkerError.invalid("FTP rename destination rejected (code \(to)).")}
+        // Callers MUST verify the installed bytes. Use a fresh control session
+        // for that read, so a duplicate completion cannot be mistaken for it.
+        try reconnect()
     }
 }
