@@ -57,6 +57,11 @@ import GarlicCore
                         } else {
                             Label("Worker launch not confirmed",systemImage:"info.circle").foregroundStyle(.secondary)
                         }
+                        if let reachable=model.volunteerPortReachable {
+                            Label(reachable ? "Worker port reachable." : "Emergency stop port refused the connection.",systemImage:reachable ? "checkmark.circle" : "info.circle")
+                                .foregroundStyle(reachable ? Color.green : Color.secondary)
+                                .garlicFont(.caption)
+                        }
                         Button("Check worker port"){model.checkVolunteer()}.disabled(!model.canInspectLocalWorker)
                         Button("Emergency stop worker",role:.destructive){stopTarget=model.volunteerReceipt;askStop=true}.disabled(!model.canStopVolunteer)
                         Button("Confirm worker stopped"){clearTarget=model.volunteerReceipt;askClear=true}.disabled(!model.canInspectLocalWorker)
@@ -111,7 +116,7 @@ import GarlicCore
             Button("I verified it stopped"){if let clearTarget{model.confirmVolunteerStopped(confirmed:clearTarget)};clearTarget=nil}
             Button("Cancel",role:.cancel){clearTarget=nil}
         }message:{
-            Text("Confirm only after checking that the worker has stopped on your PS5 or after rebooting without restarting it. This clears the launch record and unlocks personal processing. It does not stop the worker.")
+            Text("Confirm on your PS5 that the worker has stopped. The app also checks that the emergency stop port refuses connections before clearing the session. This does not stop the worker.")
         }
     }
 }
@@ -285,6 +290,7 @@ private struct VolunteerConfigDocument:FileDocument {
                             }
                         }
                         Text("Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker.").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("Configuration backups are stored in /data/garlic/backups. They may contain your worker key. Keep them private. Changes take effect on the next worker launch.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section("Configuration export") {

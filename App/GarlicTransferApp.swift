@@ -219,6 +219,7 @@ struct Item: Codable, QueueSubmissionEntry {
         guard let data=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt") else{return nil}
         return try? JSONDecoder().decode(VolunteerWorkerReceipt.self,from:data)
     }()
+    @Published private(set) var volunteerPortReachable:Bool?=nil
     @Published private(set) var volunteerStatus=UserDefaults.standard.data(forKey:"volunteerWorkerReceipt")==nil ? "Not started from this app." : "Previous worker launch recorded. Check your PS5 to confirm its status."
     @Published private(set) var volunteerLogs:[ReportLine]=[]
     @Published private(set) var volunteerLogStorageError=false
@@ -265,6 +266,7 @@ struct Item: Codable, QueueSubmissionEntry {
             UserDefaults.standard.set(encoded,forKey:"volunteerWorkerReceipt")
         }else{UserDefaults.standard.removeObject(forKey:"volunteerWorkerReceipt")}
         volunteerReceipt=receipt
+        volunteerPortReachable=nil
     }
     @Published private(set) var volunteerFTPSettings:VolunteerWorkerConfig?
     @Published private(set) var volunteerFTPRevision=UUID()
@@ -329,10 +331,27 @@ struct Item: Codable, QueueSubmissionEntry {
                 volunteerStatus="Payload sent. Check your PS5 to confirm startup. Server registration is not verified."
                 recordLog("Volunteer worker success","Payload transmission completed.")
                 recordLog("Volunteer worker warning",volunteerStatus)
+                // A delivered ELF is not evidence of server registration.
+                // Probe briefly without sending another payload or a stop command.
+                for attempt in 0..<3 {
+                    if Task.isCancelled {break}
+                    do {
+                        try await Task.sleep(nanoseconds:1_000_000_000)
+                        let reachable=try await session.volunteerKillPortReachable()
+                        volunteerPortReachable=reachable
+                        if reachable {
+                            volunteerStatus="Emergency stop port reachable. Worker identity and server status are not verified."
+                            recordLog("Volunteer worker success","Worker port reachable.")
+                            break
+                        }
+                        if attempt==2 {recordLog("Volunteer worker warning","Payload sent. Check your PS5 to confirm startup. Server registration is not verified.")}
+                    } catch {break}
+                }
             }catch{
                 volunteerStatus=error.localizedDescription
                 recordLog("Volunteer worker error",volunteerStatus)
-                recordLog("Volunteer worker warning","Launch not confirmed. Check the PS5 before retrying.")
+                if volunteerReceipt != nil {recordLog("Volunteer worker warning","Launch not confirmed. Check the PS5 before retrying.")}
+                else {recordLog("Volunteer worker warning","Preflight blocked. No payload was sent.")}
                 throw error
             }
         }
@@ -344,10 +363,11 @@ struct Item: Codable, QueueSubmissionEntry {
             do {
                 recordLog("Volunteer worker","Checking worker port…")
                 let reachable=try await LocalJBSession(configuration:config).volunteerKillPortReachable()
+                volunteerPortReachable=reachable
                 volunteerStatus=reachable ? "Emergency stop port reachable. Worker identity and server status are not verified." : "Emergency stop port refused the connection. Check your PS5 to confirm the worker has stopped."
                 if reachable {recordLog("Volunteer worker success","Worker port reachable.")}
                 recordLog("Volunteer worker warning",volunteerStatus)
-            }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
+            }catch{volunteerPortReachable=nil;volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
         }
     }
     func stopVolunteer(confirmed:VolunteerWorkerReceipt) {
@@ -359,17 +379,40 @@ struct Item: Codable, QueueSubmissionEntry {
                 var receipt=confirmed
                 receipt.stopRequested=true
                 saveVolunteerReceipt(receipt)
-                try await LocalJBSession(configuration:config).emergencyStopVolunteer()
+                let session=LocalJBSession(configuration:config)
+                guard try await session.volunteerKillPortReachable() else {
+                    volunteerPortReachable=false
+                    volunteerStatus="Emergency stop port refused the connection. Check your PS5 to confirm the worker has stopped."
+                    recordLog("Volunteer worker warning",volunteerStatus)
+                    return
+                }
+                try await session.emergencyStopVolunteer()
                 volunteerStatus="Emergency stop sent. Confirm shutdown on the PS5 before clearing the session."
                 recordLog("Volunteer worker warning",volunteerStatus)
             }catch{volunteerStatus=error.localizedDescription;recordLog("Volunteer worker error",volunteerStatus);throw error}
         }
     }
     func confirmVolunteerStopped(confirmed:VolunteerWorkerReceipt) {
-        guard canInspectLocalWorker,volunteerReceipt==confirmed else{return}
-        saveVolunteerReceipt(nil)
-        volunteerStatus="Console shutdown confirmed by user."
-        recordLog("Volunteer worker success",volunteerStatus)
+        guard canInspectLocalWorker,volunteerReceipt==confirmed,let config=localConfig,
+              confirmed.ip==config.ip,confirmed.hostID==config.hostID.lowercased() else{return}
+        launch(localHelperControl:true){[self] in
+            do {
+                let reachable=try await LocalJBSession(configuration:config).volunteerKillPortReachable()
+                volunteerPortReachable=reachable
+                guard !reachable,volunteerReceipt==confirmed else {
+                    volunteerStatus="Worker port is still reachable. Session retained."
+                    recordLog("Volunteer worker warning",volunteerStatus)
+                    return
+                }
+                saveVolunteerReceipt(nil)
+                volunteerStatus="Console shutdown confirmed by user."
+                recordLog("Volunteer worker success",volunteerStatus)
+            } catch {
+                volunteerPortReachable=nil
+                volunteerStatus="Shutdown could not be verified. Session retained."
+                recordLog("Volunteer worker warning",volunteerStatus)
+            }
+        }
     }
     private var backendSwitchIdle:Bool {!busy && !searching && !pairing && queueAvailable}
     private func isRestartableLocalItem(_ item:Item)->Bool {

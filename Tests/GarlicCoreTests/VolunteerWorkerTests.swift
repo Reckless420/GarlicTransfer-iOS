@@ -13,6 +13,14 @@ final class VolunteerWorkerTests:XCTestCase {
             XCTAssertFalse(VolunteerFTPRenameReply.acceptsDestination(code))
         }
     }
+    func testVolunteerPreflightPortsAndConfigPaths() {
+        XCTAssertEqual(VolunteerWorkerRelease.requiredFreePorts(),[9022,9023,9024,8088])
+        XCTAssertEqual(VolunteerWorkerRelease.requiredFreePorts(allowRecordedVolunteer:true),[9022,9023,9024])
+        let id=UUID(uuidString:"12345678-1234-1234-1234-123456789abc")!
+        XCTAssertEqual(VolunteerFTPPaths.config,"/data/garlic/config.ini")
+        XCTAssertEqual(VolunteerFTPPaths.backup(id),"/data/garlic/backups/config.ini.backup-12345678-1234-1234-1234-123456789abc")
+        XCTAssertEqual(VolunteerFTPPaths.staged(id),"/data/garlic/backups/config.ini.pending-12345678-1234-1234-1234-123456789abc")
+    }
     func testOfficialPayloadStatus()throws {
         func release(_ tag:String,_ digest:String?,size:Int=VolunteerWorkerRelease.size)throws->Data {
             var asset:[String:Any]=["name":"garlic-worker-ps5.elf","size":size]

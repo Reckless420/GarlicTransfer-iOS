@@ -16,6 +16,9 @@ public enum VolunteerWorkerRelease {
     public static let loaderPort:UInt16 = 9021
     public static let killPort:UInt16 = 8088
     public static let personalPorts:[UInt16] = [9022,9023,9024]
+    public static func requiredFreePorts(allowRecordedVolunteer:Bool=false)->[UInt16] {
+        personalPorts+(allowRecordedVolunteer ? [] : [killPort])
+    }
     public enum Status:Equatable,Sendable {case unknown,current,different}
     public static func status(latestReleaseJSON data:Data)->Status {
         struct Release:Decodable {
@@ -32,6 +35,15 @@ public enum VolunteerWorkerRelease {
     public static func matchesPayload(size:Int,digest:String,hasELFMagic:Bool)->Bool {
         size==Self.size && digest==sha256 && hasELFMagic
     }
+}
+/// Fixed, private-console paths. Backups and interrupted staging files stay
+/// outside the live configuration directory listing; never delete old backups.
+public enum VolunteerFTPPaths {
+    public static let directory="/data/garlic"
+    public static let config=directory+"/config.ini"
+    public static let backups=directory+"/backups"
+    public static func backup(_ id:UUID)->String {backups+"/config.ini.backup-"+id.uuidString.lowercased()}
+    public static func staged(_ id:UUID)->String {backups+"/config.ini.pending-"+id.uuidString.lowercased()}
 }
 public struct VolunteerWorkerReceipt:Codable,Equatable,Sendable {
     public let ip:String

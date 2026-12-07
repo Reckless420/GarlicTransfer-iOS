@@ -140,6 +140,29 @@ final class LocalJBSession:@unchecked Sendable {
             }
         }
     }
+    /// Volunteer setup must show free conflict ports as passing, unlike
+    /// personal diagnostics where reachable helper services are expected.
+    static func volunteerDiagnostics(ip:String,loaderPort:UInt16)throws->[LocalJBPortResult] {
+        let (local,mask)=try LANDiscovery.wifi()
+        guard let peer=IPv4DiscoveryScope.parse(ip),IPv4DiscoveryScope.allowed(peer,local:local,mask:mask) else {
+            throw WorkerError.invalid("Enter a private PS5 IPv4 address on the same Wi-Fi subnet.")
+        }
+        let session=LocalJBSession(configuration:.init(ip:ip,hostID:"",manual:true,limit:JBFirmware.defaultLimit,loaderPort:loaderPort,autoDeploy:false))
+        let services:[(UInt16,String,Bool)]=[(loaderPort,"Payload listener",false)]+VolunteerWorkerRelease.requiredFreePorts().map {
+            ($0,$0==VolunteerWorkerRelease.killPort ? "Volunteer emergency stop" : "Personal helper port",true)
+        }
+        return services.map { port,service,mustBeFree in
+            do {
+                let fd=try session.connect(port,deadline:Date().addingTimeInterval(4))
+                Darwin.close(fd)
+                return .init(port:port,service:service,passed: !mustBeFree,detail:mustBeFree ? "Port occupied. Stop the existing worker before contributing." : "TCP reachable (service identity not verified)")
+            } catch LocalConnectError.refused(_) {
+                return .init(port:port,service:service,passed:mustBeFree,detail:mustBeFree ? "Port is free." : "Start the payload loader on your PS5 and check the connection again.")
+            } catch {
+                return .init(port:port,service:service,passed:false,detail:"Port availability not verified.")
+            }
+        }
+    }
     let configuration:LocalJBConfiguration
     private let lock=NSLock()
     private var ownedInstance:String?
@@ -226,7 +249,7 @@ final class LocalJBSession:@unchecked Sendable {
     }
     // Explicit volunteer operations; never used by auto-deployment or discovery.
     private func requireVolunteerPortsFree(allowRecordedVolunteer:Bool=false)throws {
-        let ports=VolunteerWorkerRelease.personalPorts+(allowRecordedVolunteer ? [] : [VolunteerWorkerRelease.killPort])
+        let ports=VolunteerWorkerRelease.requiredFreePorts(allowRecordedVolunteer:allowRecordedVolunteer)
         for port in ports {
             do {
                 let fd=try connect(port,deadline:Date().addingTimeInterval(4))
@@ -248,7 +271,7 @@ final class LocalJBSession:@unchecked Sendable {
             let ftp=try VolunteerConfigFTP(connect:{try self.connect($0,deadline:Date().addingTimeInterval(5))},port:port)
             stage="FTP login"
             try ftp.login()
-            let path="/data/garlic/config.ini"
+            let path=VolunteerFTPPaths.config
             // First-time setup is explicit and requires a separately generated volunteer key.
             if let workerKey,let settings {
                 guard VolunteerWorkerConfig.validWorkerKey(workerKey) else{throw VolunteerConfigError.invalid}
@@ -256,7 +279,9 @@ final class LocalJBSession:@unchecked Sendable {
                 try ftp.ensureGarlicDirectory()
                 if try ftp.configurationMissing() {
                     let replacement=try settings.newConfiguration(workerKey:workerKey)
-                    let staged=path+".pending-"+UUID().uuidString.lowercased()
+                    stage="Preparing configuration backup folder"
+                    try ftp.ensureBackupDirectory()
+                    let staged=VolunteerFTPPaths.staged(UUID())
                     stage="Uploading new configuration"
                     try ftp.upload(replacement,path:staged)
                     stage="Verifying staged configuration"
@@ -278,9 +303,11 @@ final class LocalJBSession:@unchecked Sendable {
             if workerKey==nil,try VolunteerWorkerConfig.existingSettings(original)==settings {return VolunteerFTPResult(settings:settings,outcome:.unchanged)}
             stage="Preparing configuration changes"
             let replacement=try settings.mergedExisting(original,workerKey:workerKey)
-            let suffix=UUID().uuidString.lowercased()
-            let backup=path+".backup-"+suffix
-            let staged=path+".pending-"+suffix
+            let suffix=UUID()
+            stage="Preparing configuration backup folder"
+            try ftp.ensureBackupDirectory()
+            let backup=VolunteerFTPPaths.backup(suffix)
+            let staged=VolunteerFTPPaths.staged(suffix)
             stage="Creating configuration backup"
             try ftp.upload(original,path:backup)
             stage="Verifying configuration backup"
@@ -591,10 +618,22 @@ private final class VolunteerConfigFTP {
     }
     func ensureGarlicDirectory()throws {
         let directories=try names("/data")
+        try reconnect()
         if !directories.contains("garlic") {
             try expect(command("MKD /data/garlic").0,[257,250])
         }
         try expect(command("CWD /data/garlic").0,[250])
+    }
+    func ensureBackupDirectory()throws {
+        try reconnect()
+        let directories=try names(VolunteerFTPPaths.directory)
+        if !directories.contains("backups") {
+            try reconnect()
+            try expect(command("MKD "+VolunteerFTPPaths.backups).0,[257,250])
+        }
+        try reconnect()
+        try expect(command("CWD "+VolunteerFTPPaths.backups).0,[250])
+        // Continue using absolute paths. CWD also verifies this is a directory.
     }
     func configurationMissing()throws->Bool {
         try !names("/data/garlic").contains("config.ini")
@@ -603,6 +642,8 @@ private final class VolunteerConfigFTP {
         try receiveData("RETR "+path,limit:4095)
     }
     private func receiveData(_ request:String,limit:Int)throws->Data {
+        // Avoid delayed completion replies leaking into the next operation.
+        try reconnect()
         let dataFD=try dataSocket()
         defer{Darwin.close(dataFD)}
         try expect(command(request).0,[125,150])
@@ -625,6 +666,7 @@ private final class VolunteerConfigFTP {
         return result
     }
     func upload(_ bytes:Data,path:String)throws {
+        try reconnect()
         let dataFD=try dataSocket()
         do {
             try expect(command("STOR "+path).0,[125,150])
