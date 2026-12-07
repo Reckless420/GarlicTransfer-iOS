@@ -91,7 +91,8 @@ struct Item: Codable, QueueSubmissionEntry {
         accountStatusLoading=false;accountStatusUnavailable=false
         if !preserveRejection {accountStatusRejected=false}
     }
-    func refreshAccountStatus(force:Bool=false)async {
+    func refreshAccountStatus(force:Bool=false,duringAuthorization:Bool=false)async {
+        guard !authorizationInProgress || duringAuthorization else{return}
         guard let credential=credentials else{invalidateAccountStatus();return}
         if let existing=accountRefreshTask {await existing.value;return}
         if !force,let checked=accountStatusChecked,Date().timeIntervalSince(checked)<60{return}
@@ -1729,14 +1730,20 @@ struct Item: Codable, QueueSubmissionEntry {
                 item.phase != "done" && (item.job != nil || item.remoteBatchID != nil || item.remoteEncryptImage != nil || item.phase=="submitting" || item.phase=="known" || item.phase=="failed")
             }
             authorizationInProgress=true;authorizationFeedback=nil
+            invalidateAccountStatus(preserveRejection:true)
             defer{authorization=nil;authorizationInProgress=false}
             do {
+            // Device-code requests must be independent of the revoked client's
+            // active requests, connection state and installation credentials.
+            let authorizationClient=WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy)
             status="Requesting authorization"
-            let code=try await api.authorize()
+            let code=try await authorizationClient.authorize()
             authorization=code
             status="Approve the displayed code in Safari"
-            let replacement=try await api.waitForAuthorization(code)
-            let missing=try await api.verifyReplacement(replacement,previous:previous,jobs:bound.compactMap(\.job),
+            let replacement=try await authorizationClient.waitForAuthorization(code)
+            authorization=nil
+            status="Checking account…"
+            let missing=try await authorizationClient.verifyReplacement(replacement,previous:previous,jobs:bound.compactMap(\.job),
                                             hasBoundWork:!bound.isEmpty,hasUnidentifiedWork:bound.contains(where:{$0.job==nil}),allowMissingJobs:true)
             try Task.checkCancellation()
             // Retain every job ID and token. Persist review flags before changing
@@ -1752,7 +1759,7 @@ struct Item: Codable, QueueSubmissionEntry {
             try Keychain.save(replacement,origin:workerOrigin)
             invalidateAccountStatus();credentials=replacement;authorization=nil;status="Authorized"
             api=WorkerClient(origin:workerOrigin,proxy:OnlineNetworkSettings.savedProxy,credentials:replacement)
-            await refreshAccountStatus(force:true)
+            await refreshAccountStatus(force:true,duringAuthorization:true)
             if accountStatusRejected {status=GarlicSavesAuthorizationState.reauthorizeMessage}
             else if garlicSavesAuthorizationState == .verified {status="Authorized"}
             else {status="Not verified"}
@@ -4242,12 +4249,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     if model.status != "Ready" && model.status != "Authorized" {
                         Text(model.displayStatus(model.status,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
                     }
-                } else if model.accountStatusRejected {
-                    Text(model.localized(GarlicSavesAuthorizationState.reauthorizeMessage)).garlicFont(.caption).foregroundStyle(.secondary)
                 } else if model.garlicSavesAuthorizationState != .verified,let feedback=model.authorizationFeedback {
                     Text(model.displayStatus(feedback,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                } else if model.accountStatusRejected {
+                    Text(model.localized(GarlicSavesAuthorizationState.reauthorizeMessage)).garlicFont(.caption).foregroundStyle(.secondary)
                 }
-                if model.authorization != nil && model.busy {Button("Pause",role:.cancel){model.cancel()}}
+                if model.authorizationInProgress {Button("Cancel",role:.cancel){model.cancel()}}
                 Link("GarlicSaves dashboard",destination:model.workerDashboard)
                 Button {showGarlicSavesStats=true} label:{
                     settingsRow("GarlicSaves Stats",symbol:"chart.bar.xaxis")
@@ -4262,7 +4269,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                 })).disabled(!model.canSwitchBackend)
                 Text("Decrypt, encrypt and resign locally. Turn off to process saves through GarlicSaves.").garlicFont(.caption).foregroundStyle(.secondary)
-                if let reason=model.backendSwitchBlockReason {
+                if !model.authorizationInProgress,let reason=model.backendSwitchBlockReason {
                     Text(model.localized(reason)).garlicFont(.caption).foregroundStyle(.orange)
                 }
                 NavigationLink(value:SettingsPage.localWorker) {

@@ -74,6 +74,27 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(worker.request("api/v1/jobs/job",key:"new",replacement:rotated).value(forHTTPHeaderField:"X-Installation-Id"),"installation-2")
     }
 
+    func testDeviceCodeRequestHasDeadlineAndNoCredentialHeaders()async {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            requests.add()
+            XCTAssertEqual(request.url?.path,"/api/v1/device/code")
+            XCTAssertEqual(request.httpMethod,"POST")
+            XCTAssertNil(request.value(forHTTPHeaderField:"X-Worker-Key"))
+            XCTAssertNil(request.value(forHTTPHeaderField:"X-Installation-Id"))
+            XCTAssertLessThanOrEqual(request.timeoutInterval,1)
+            return (-1,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let start=ContinuousClock.now
+        do {
+            _=try await worker.authorize(deadline:start.advanced(by:.seconds(1)))
+            XCTFail("Expected bounded device-code request")
+        } catch {XCTAssertTrue(error.localizedDescription.contains("timed out"))}
+        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertEqual(requests.value,1)
+    }
+
     func testAuthorizationCancelledBeforePolling()async throws {
         let code=try JSONDecoder().decode(DeviceCode.self,from:Data(#"{"device_code":"x","user_code":"y","verification_uri":"https://example.test","interval":3}"#.utf8))
         let client=WorkerClient()
@@ -143,6 +164,29 @@ final class WorkerAPIContractTests:XCTestCase {
         } catch {
             guard case WorkerError.http(404,_)=error else{return XCTFail(error.localizedDescription)}
         }
+    }
+
+    func testReplacementCanPreserveForbiddenOldInstallationJob()async throws {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            requests.add()
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"replacement")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Installation-Id"),"new-installation")
+            switch request.url?.path {
+            case "/api/v1/jobs/old-job":
+                return (403,[:],Data(#"{"error":"Forbidden"}"#.utf8))
+            case "/api/v1/account":
+                return (200,[:],Data(#"{"username":"owner","supporter":false}"#.utf8))
+            default:return nil
+            }
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let old=Credentials(worker_key:"old",installation_id:"old-installation",username:"owner")
+        let replacement=Credentials(worker_key:"replacement",installation_id:"new-installation",username:"owner")
+        let job=Job(job_id:"old-job",job_token:"original-token")
+        let inaccessible=try await worker.verifyReplacement(replacement,previous:old,jobs:[job],hasBoundWork:true,hasUnidentifiedWork:false,allowMissingJobs:true)
+        XCTAssertEqual(inaccessible,Set([job]))
+        XCTAssertEqual(requests.value,2)
     }
 
     func testSameInstallationReplacementDeniedOnSecondOutstandingJob()async {

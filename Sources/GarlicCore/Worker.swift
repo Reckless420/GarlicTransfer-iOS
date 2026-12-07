@@ -374,10 +374,22 @@ public final class WorkerClient: @unchecked Sendable {
         return result
     }
     public func authorize() async throws -> DeviceCode {
+        try await authorize(deadline:ContinuousClock.now.advanced(by:.seconds(15)))
+    }
+
+    func authorize(deadline:ContinuousClock.Instant) async throws -> DeviceCode {
         try Task.checkCancellation()
         try await WorkerAPILimits.shared.reserveDeviceCode(origin:origin)
         let requested=Date()
-        let (data,http)=try await raw(jsonPost("api/v1/device/code",fields:["name":"GarlicTransfer iOS"]))
+        let request=try jsonPost("api/v1/device/code",fields:["name":"GarlicTransfer iOS"])
+        let data:Data,http:HTTPURLResponse
+        do {
+            (data,http)=try await beforeDeadline(request,deadline:deadline) { [self] in try await raw($0) }
+        } catch WorkerError.expired {
+            throw WorkerError.invalid("Authorization request timed out. Check your connection and request a new code.")
+        } catch let error as URLError where error.code == .timedOut {
+            throw WorkerError.invalid("Authorization request timed out. Check your connection and request a new code.")
+        }
         if http.statusCode==429 {
             await WorkerAPILimits.shared.throttleDeviceCode(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))
             throw DeviceAuthorizationError.requestLimit
@@ -443,7 +455,11 @@ public final class WorkerClient: @unchecked Sendable {
         var verified=Set<Job>(),missing=Set<Job>()
         for job in jobs where verified.insert(job).inserted {
             do {try await verifyAccess(to:job,key:replacement.worker_key,replacement:replacement)}
-            catch WorkerError.http(404,_) where allowMissingJobs && !hasUnidentifiedWork {
+            catch WorkerError.http(let status,let reason) where allowMissingJobs && !hasUnidentifiedWork &&
+                (status==404 || (status==403 && previous?.installation_id != replacement.installation_id &&
+                    reason != GarlicSavesAuthorizationState.installationMismatchMessage)) {
+                // A revoked installation's job may be hidden or forbidden
+                // under a newly approved installation. Keep its ID for review.
                 missing.insert(job)
             }
         }
