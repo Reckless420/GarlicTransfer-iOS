@@ -80,7 +80,7 @@ Open **Settings → Oracle** to select save processing and the transfer Oracle i
 
 ### Local JB Worker setup (experimental)
 
-The [GarlicSaves server worker](https://github.com/earthonion/garlic-worker) (`garlic-worker-ps5.elf`) is not the local helper. GarlicTransfer iOS bundles the separate [GarlicTransfer local helper](https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker) (`garlic-local-worker.elf`). Loading the server worker alone will not make the local backend discoverable.
+The [GarlicSaves server worker](https://github.com/earthonion/garlic-worker) (`garlic-worker-ps5.elf`) is not the local helper. GarlicTransfer iOS bundles the separate [GarlicTransfer local helper](https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker) (`garlic-local-worker.elf`). Loading the server worker alone will not make the local backend discoverable. Release-candidate builds recompile the pinned personal helper with the runtime process name `GarlicLocal.elf` for easier identification. The payload resource remains `garlic-local-worker.elf`. The official volunteer worker is unchanged. The renamed build requires PS5 hardware validation.
 
 1. On your own compatible jailbroken PS5, start an ELF loader.
 2. In Configure JB Worker, locate the console or enter its IP and firmware and choose **Connect directly by IP**.
@@ -155,7 +155,7 @@ xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
 ```
 
-The [CI workflow](.github/workflows/ios.yml) also fetches the pinned GPL local worker, verifies its SHA-256 and bundles the application and helper licenses and source notices. Use the same helper-fetch steps for equivalent local builds. No private signing credentials are needed for the ad-hoc signing stage. The local build command above compiles without signing, while CI signs nested code and the app with `codesign --sign -`, verifies the result and packages it. Public releases include the ad-hoc signed IPA and its SHA-256 checksum.
+The [CI workflow](.github/workflows/ios.yml) also bundles the GPL local worker and verifies its SHA-256. The release candidate builds the name-only variant from pinned source using `Scripts/BuildRenamedLocalHelper.sh`, verifies the generated manifest and retains corresponding source in the CI helper artifact. Other builds use the original checksum-pinned binary. Application and helper licenses and source notices are bundled. Use the same helper steps for equivalent local builds. No private signing credentials are needed for the ad-hoc signing stage. The local build command above compiles without signing, while CI signs nested code and the app with `codesign --sign -`, verifies the result and packages it. Public releases include the ad-hoc signed IPA and its SHA-256 checksum.
 
 ## Upstream Integration
 

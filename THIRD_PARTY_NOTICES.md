@@ -13,7 +13,7 @@ The bundled icon is byte-identical to the icon at the pinned GPL-3.0 upstream re
 
 ## Local PS5 helper
 
-The bundled helper is pinned to upstream revision [dad7aa1d01efaa408ffa85910e44985a1c5a0b11](https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker). The build verifies its ELF SHA-256 and includes the upstream license and source notice.
+The bundled helper is pinned to upstream revision [dad7aa1d01efaa408ffa85910e44985a1c5a0b11](https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker). The build verifies its ELF SHA-256 and includes the upstream license and source notice. Release-candidate builds use a name-only source rebuild (`GarlicLocal.elf`) from the same revision via `Scripts/BuildRenamedLocalHelper.sh`. The CI helper artifact includes the complete corresponding modified source and generated SHA-256 manifest. The official volunteer worker is not modified by this rebuild.
 
 Complete corresponding source and build instructions must remain available with public binary distribution.
 

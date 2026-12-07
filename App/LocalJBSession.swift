@@ -76,11 +76,24 @@ final class LocalJBSession:@unchecked Sendable {
             return (true,experimental ? "Experimental helper manifest and SHA-256 match" : "Bundled helper size and SHA-256 match")
         } catch {return (false,error.localizedDescription)}
     }
+    private struct PersonalHelperManifest:Decodable {
+        let upstream_revision:String,process_name:String,bytes:Int,sha256:String
+    }
     private static func bundledHelperBytes() throws -> Data {
         guard let url=Bundle.main.url(forResource:"garlic-local-worker",withExtension:"elf") else{throw WorkerError.invalid("Local helper is missing from this build.")}
         let bytes=try Data(contentsOf:url)
         let hash=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
-        guard bytes.count==230672,hash=="69d553d2c24a9152bfed9e7dcdb843c85ff63748043f7f60aaf5b41e08740f4d" else{throw WorkerError.invalid("Local helper checksum mismatch.")}
+        if let manifestURL=Bundle.main.url(forResource:"garlic-local-worker",withExtension:"json") {
+            let manifest=try JSONDecoder().decode(PersonalHelperManifest.self,from:Data(contentsOf:manifestURL))
+            guard manifest.upstream_revision=="dad7aa1d01efaa408ffa85910e44985a1c5a0b11",
+                  manifest.process_name=="GarlicLocal.elf",
+                  (4096...2*1024*1024).contains(bytes.count),bytes.count==manifest.bytes,
+                  bytes.starts(with:[0x7f,0x45,0x4c,0x46]),hash==manifest.sha256,
+                  bytes.range(of:Data("GarlicLocal.elf".utf8)) != nil else{throw WorkerError.invalid("Local helper checksum mismatch.")}
+        } else {
+            // The unmodified upstream binary remains accepted for builds without the renamed helper.
+            guard bytes.count==230672,hash=="69d553d2c24a9152bfed9e7dcdb843c85ff63748043f7f60aaf5b41e08740f4d" else{throw WorkerError.invalid("Local helper checksum mismatch.")}
+        }
         return bytes
     }
     // Discovery never sends jobs, keys, save data or payloads.

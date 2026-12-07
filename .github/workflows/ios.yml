@@ -104,9 +104,26 @@ jobs:
           name: experimental-local-helper
           path: ${{ runner.temp }}/local-helper/
           if-no-files-found: error
+  personal-helper:
+    if: github.ref == 'refs/heads/release/public-candidate' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install cross-build dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang-19 lld-19 llvm-19
+      - name: Build name-only personal helper
+        run: bash Scripts/BuildRenamedLocalHelper.sh "$RUNNER_TEMP/personal-helper"
+      - uses: actions/upload-artifact@b7c566a772e6b6b58ed0dc250532a479d7789f # v6
+        with:
+          name: renamed-personal-helper
+          path: ${{ runner.temp }}/personal-helper/
+          if-no-files-found: error
   build:
-    needs: native-helper
-    if: ${{ always() && !cancelled() && inputs.promotion_check_run == '' && !inputs.preview_only && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') }}
+    needs: [native-helper, personal-helper]
+    if: ${{ always() && !cancelled() && inputs.promotion_check_run == '' && !inputs.preview_only && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') && (needs.personal-helper.result == 'success' || needs.personal-helper.result == 'skipped') }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
@@ -176,7 +193,33 @@ jobs:
           key: swift-core-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift-toolchain.outputs.fingerprint }}-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**') }}
       - name: Swift core tests
         run: swift test
+      - name: Retrieve renamed personal helper
+        if: needs.personal-helper.result == 'success'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: renamed-personal-helper
+          path: ${{ runner.temp }}/personal-helper
+      - name: Bundle renamed personal helper
+        if: needs.personal-helper.result == 'success'
+        run: |
+          set -euo pipefail
+          mkdir -p App/Resources
+          for name in garlic-local-worker.elf garlic-local-worker.json garlic-local-worker-LICENSE.txt garlic-local-worker-source.txt; do
+            cp "$RUNNER_TEMP/personal-helper/$name" App/Resources/
+          done
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("App/Resources")
+          data = (root / "garlic-local-worker.elf").read_bytes()
+          manifest = json.loads((root / "garlic-local-worker.json").read_text())
+          assert manifest["upstream_revision"] == "dad7aa1d01efaa408ffa85910e44985a1c5a0b11"
+          assert manifest["process_name"] == "GarlicLocal.elf"
+          assert data[:4] == b"\x7fELF" and 4096 <= len(data) <= 2 * 1024 * 1024
+          assert len(data) == manifest["bytes"] and hashlib.sha256(data).hexdigest() == manifest["sha256"]
+          PY
+          printf '\nCorresponding build script: https://github.com/%s/blob/%s/Scripts/BuildRenamedLocalHelper.sh\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> App/Resources/garlic-local-worker-source.txt
       - name: Bundle pinned local PS5 helper
+        if: needs.personal-helper.result == 'skipped'
         run: |
           set -euo pipefail
           root="https://raw.githubusercontent.com/earthonion/GarlicTransfer/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker"
