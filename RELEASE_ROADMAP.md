@@ -45,8 +45,8 @@ Candidate branch `release/public-candidate` starts at `3f67731` (`0.4.151`). The
 
 Use [PUBLIC_RELEASE_CHECKLIST.md](PUBLIC_RELEASE_CHECKLIST.md) for the full release gate.
 
-- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 363.
-- [x] Candidate 0.4.23 build 363 compiles with Xcode 26.3.
+- [x] Targeted regressions and macOS CI checks pass for 0.4.23 build 446.
+- [x] Candidate 0.4.23 build 446 compiles with Xcode 26.3.
 - [ ] Physical PS5 and iOS checks cover disposable saves, checksum failures, wrong accounts, cancellation, interrupted and slow transfers, and in-game verification.
 - [ ] Install and verify the exact candidate IPA, including the public update path.
 - [ ] Obtain explicit approval before merging or publishing.
@@ -192,3 +192,5 @@ Schema-2 preparation manifests bind the exact IPA, checksum, source files, relea
 ## Final security and privacy audit
 
 See [SECURITY_AUDIT.md](SECURITY_AUDIT.md) for the December 7 review of RC build 442 and the remediation candidate. The patch hardens private staging, sensitive diagnostic values and separation of volunteer key entry. Current hosted batching and archive limits are 20 saves and 200 MiB. Exact-IPA hardware and live service checks, independent update signing decisions, repository protections and maintainer approval remain open. Volunteer Worker and FTP remain experimental and are tracked in [their technical documentation](NativeHelper/VOLUNTEER_WORKER.md).
+
+[Native iOS CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394) passed for `6268da7`. Xcode 26.3 built [0.4.23 build 446](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394/artifacts/16036716619). The audit records 225 macOS Swift tests, 222 Linux Swift tests, 23 Python checks, 19 native-helper host checks, the near-limit ZIP check and the fresh redacted history scan. The IPA was downloaded again and checked against its CI digest and expected resource inventory. The candidate run skipped promotion, preparation and experimental helper steps. No public release was published.

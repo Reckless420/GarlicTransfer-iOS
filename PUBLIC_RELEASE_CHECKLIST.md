@@ -16,11 +16,11 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
 - [x] Run a dedicated secret scanner against the full reachable history. See the December 7 [security audit](SECURITY_AUDIT.md) for the fresh redacted reachable-history scan.
 - [ ] Confirm remaining branding permissions with the upstream maintainer.
-- [ ] Review repository settings, private vulnerability reporting, branch protection and repository secrets. Do not expose the private development archive.
+- [ ] Confirm and configure branch protection before promotion. The public API reported no active rules for main or the RC. Verify private vulnerability reporting, environment approvals and repository secrets. Keep the private development archive separate.
 
 ## Binary release gate
 
-- [x] Successful Swift core tests and native iOS build on clean candidate source `2222f36`. See [CI run 47686871363](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47686871363) and [the validated 0.4.23 build 363 IPA](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47686871363/artifacts/16003352384).
+- [x] Successful Swift core tests and native iOS build on clean candidate source `6268da7`. See [native CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394) and [validated 0.4.23 build 446](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394/artifacts/16036716619).
 - [x] Physical testing confirmed an Ethernet-connected PS5 with an iPhone on Wi-Fi.
 - [ ] USB-C Ethernet on iPhone and iPad remains untested. Validate device-side Ethernet separately before claiming support.
 - [ ] On the exact candidate IPA, verify the “Locating PS5…” heading and the Upload Saves waiting label and spinner.
@@ -47,7 +47,8 @@ Source publication and a verified binary release are separate milestones. The ca
 - [x] Explain optional external payments, refund/provider responsibility and local versus server deletion; do not guarantee queue speed or unlimited service.
 - [ ] Maintainer review and approval of policy text, intended audience, contact/private reporting route, actual jurisdictions and consumer/privacy obligations. Obtain legal review where needed. Do not claim compliance certification.
 - [ ] Verify current GarlicSaves checkout pricing, renewal, cancellation and refund policy against displayed copy; verify all service links.
-- [ ] Map every external data flow, credential and retention path against the policy; confirm removal/revocation behavior and external deletion-request route, including interrupted jobs. Do not silently purge active save recovery data.
+- [x] Compare the client data flows, credential stores and retention paths with the bundled privacy policy. See [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+- [ ] Confirm live removal and revocation behavior, interrupted jobs and the private deletion-request route before public distribution.
 - [ ] Verify native screens and external web views for cookies/tracking and consent requirements; no blanket native cookie banner assumed necessary. Review issue-draft consent and optional cover requests.
 - [ ] Assess children's privacy applicability, including actual audience and third-party collection; implement required protections if applicable. No unnecessary birth-date collection added. See FTC COPPA guidance: https://www.ftc.gov/business-guidance/resources/complying-coppa-frequently-asked-questions.
 - [ ] Audit all SDKs, native helper dependencies, generated IPA resources and privacy-sensitive APIs. Review Apple privacy manifest requirements for any intended distribution channel; do not invent required-reason declarations.
