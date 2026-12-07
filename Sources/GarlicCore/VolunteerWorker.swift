@@ -49,8 +49,14 @@ public enum VolunteerConfigError:LocalizedError {
 }
 public extension VolunteerWorkerConfig {
     static func existingSettings(_ data:Data)throws->VolunteerWorkerConfig {
-        let values=try parseExisting(data).values
-        let poll=Int(values["pollInterval"] ?? "60"), workers=Int(values["httpConcurrentWorkers"] ?? values["concurrentWorkers"] ?? "1")
+        let parsed=try parseExisting(data),values=parsed.values
+        // Both upstream options set HTTP concurrency. The last one wins.
+        let concurrencyKey=parsed.lines.reversed().compactMap{line->String? in
+            let key=String(line.prefix(while:{$0 != "="}))
+            return ["httpConcurrentWorkers","concurrentWorkers"].contains(key) ? key : nil
+        }.first
+        let poll=Int(values["pollInterval"] ?? "60")
+        let workers=Int(concurrencyKey.flatMap{values[$0]} ?? "1")
         guard let poll,let workers,(60...600).contains(poll),(1...8).contains(workers) else{throw VolunteerConfigError.invalid}
         return VolunteerWorkerConfig(pollInterval:poll,httpWorkers:workers)
     }

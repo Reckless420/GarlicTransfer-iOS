@@ -242,6 +242,7 @@ final class LocalJBSession:@unchecked Sendable {
             try verifyConsole()
             try requireVolunteerPortsFree()
             let ftp=try VolunteerConfigFTP(connect:{try self.connect($0,deadline:Date().addingTimeInterval(5))},port:port)
+            try ftp.login()
             let path="/data/garlic/config.ini"
             let original=try ftp.download(path)
             let current=try VolunteerWorkerConfig.existingSettings(original)
@@ -464,13 +465,13 @@ private final class VolunteerConfigFTP {
     init(connect:@escaping (UInt16)throws->Int32,port:UInt16)throws {
         self.connect=connect
         fd=try connect(port)
-        do {
-            try expect(reply().0,[220])
-            let user=try command("USER anonymous").0
-            if user==331 {try expect(command("PASS anonymous").0,[230])}
-            else {try expect(user,[230])}
-            try expect(command("TYPE I").0,[200])
-        } catch {Darwin.close(fd);throw error}
+    }
+    func login()throws {
+        try expect(reply().0,[220])
+        let user=try command("USER anonymous").0
+        if user==331 {try expect(command("PASS anonymous").0,[230])}
+        else {try expect(user,[230])}
+        try expect(command("TYPE I").0,[200])
     }
     deinit {Darwin.close(fd)}
     private func expect(_ code:Int,_ allowed:[Int])throws {

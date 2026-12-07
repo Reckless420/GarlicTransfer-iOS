@@ -25,6 +25,8 @@ final class VolunteerWorkerTests:XCTestCase {
     func testExistingConfigurationMergePreservesWorkerKeyAndOtherSettings()throws {
         let original=Data("workerKey=example-test-key\n# keep\nconcurrentWorkers=3\nhttpConcurrentWorkers=1\npollInterval=60\nworkDir=/data/garlic/work\n".utf8)
         XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(original),VolunteerWorkerConfig())
+        let reversed=Data("workerKey=example-test-key\nhttpConcurrentWorkers=1\nconcurrentWorkers=3\n".utf8)
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(reversed).httpWorkers,3)
         let updated=VolunteerWorkerConfig(pollInterval:120,httpWorkers:2)
         let merged=try updated.mergedExisting(original)
         XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(merged),updated)
