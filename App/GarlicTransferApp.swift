@@ -177,18 +177,30 @@ struct Item: Codable, QueueSubmissionEntry {
     func configureVolunteerFTP(confirmed:LocalJBConfiguration,port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil) {
         guard canConfigureVolunteerFTP,localConfig==confirmed,port>0,
               ![9021,9022,9023,9024,8088].contains(Int(port)),
-              workerKey==nil || canStartVolunteer else{return}
+              workerKey==nil || canStartVolunteer else{
+            volunteerFTPStatus="FTP request blocked. Check the selected PS5 and worker state."
+            recordLog("Volunteer worker warning",volunteerFTPStatus)
+            return
+        }
         let existingSession=volunteerMayBeRunning
         volunteerFTPSettings=nil
         volunteerFTPStatus=settings==nil ? "Reading worker configuration…" : "Applying worker configuration…"
         launch(localHelperControl:true){[self] in
             do {
                 recordLog("Volunteer worker",volunteerFTPStatus)
+                if let settings {
+                    recordLog("Volunteer worker","Requested config.ini settings: pollInterval=\(settings.pollInterval), httpConcurrentWorkers=\(settings.httpWorkers).")
+                }
                 let result=try await LocalJBSession(configuration:confirmed).volunteerFTP(port:port,settings:settings,workerKey:workerKey,allowRecordedVolunteer:existingSession)
-                volunteerFTPSettings=result
-                volunteerFTPStatus=settings==nil ? "Worker configuration loaded." : (existingSession ? "Configuration saved and verified. Changes take effect on the next worker launch." : "Worker configuration verified on PS5.")
+                volunteerFTPSettings=result.settings
+                switch result.outcome {
+                case .read: volunteerFTPStatus="Worker configuration loaded."
+                case .unchanged: volunteerFTPStatus="No changes needed. The PS5 already has these settings."
+                case .created,.updated: volunteerFTPStatus=existingSession ? "Configuration saved and verified. Changes take effect on the next worker launch." : "Worker configuration verified on PS5."
+                }
                 volunteerFTPRevision=UUID()
                 recordLog("Volunteer worker success",volunteerFTPStatus)
+                recordLog("Volunteer worker success","Verified config.ini settings: pollInterval=\(result.settings.pollInterval), httpConcurrentWorkers=\(result.settings.httpWorkers).")
             }catch{
                 volunteerFTPStatus=error.localizedDescription
                 recordLog("Volunteer worker error",volunteerFTPStatus)

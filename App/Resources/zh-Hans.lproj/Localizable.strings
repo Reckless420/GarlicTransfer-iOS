@@ -1346,3 +1346,9 @@
 "For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch." = "手动设置时，请备份现有配置并合并设置。保留 workerKey 和其他设置。更改将在下次启动时生效。";
 "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker." = "确认这是您的 PS5。FTP 将通过私有网络读取配置，不会停止工作节点。";
 "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted." = "确认这是您的 PS5。FTP 将备份、保存并验证配置。更改将在下次启动时生效。不会停止或重启工作节点。";
+
+"FTP request blocked. Check the selected PS5 and worker state." = "FTP 请求已阻止。请检查所选 PS5 和节点状态。";
+"No changes needed. The PS5 already has these settings." = "无需更改。PS5 已有这些设置。";
+"Last verified polling interval" = "上次验证的轮询间隔";
+"Last verified HTTP workers" = "上次验证的 HTTP 并发数";
+"Your draft differs from the last verified PS5 settings. Tap Apply to PS5 to save it." = "草稿与上次验证的 PS5 设置不同。点击应用到 PS5 保存。";

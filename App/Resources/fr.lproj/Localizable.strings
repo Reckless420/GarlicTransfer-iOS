@@ -1346,3 +1346,9 @@
 "For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch." = "Pour la configuration manuelle, sauvegardez la configuration existante et fusionnez les réglages. Conservez workerKey et les autres réglages. Les changements prennent effet au prochain démarrage.";
 "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker." = "Confirmez qu’il s’agit de votre PS5. Le FTP lira la configuration sur votre réseau privé sans arrêter le worker.";
 "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted." = "Confirmez qu’il s’agit de votre PS5. Le FTP sauvegardera, enregistrera et vérifiera la configuration. Les changements prennent effet au prochain démarrage. Le worker ne sera ni arrêté ni redémarré.";
+
+"FTP request blocked. Check the selected PS5 and worker state." = "Requête FTP bloquée. Vérifiez la PS5 et l’état du worker.";
+"No changes needed. The PS5 already has these settings." = "Aucun changement nécessaire. La PS5 utilise déjà ces réglages.";
+"Last verified polling interval" = "Dernier intervalle vérifié";
+"Last verified HTTP workers" = "Derniers workers HTTP vérifiés";
+"Your draft differs from the last verified PS5 settings. Tap Apply to PS5 to save it." = "Le brouillon diffère des derniers réglages vérifiés. Touchez Appliquer à la PS5 pour l’enregistrer.";

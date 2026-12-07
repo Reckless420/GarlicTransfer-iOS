@@ -56,6 +56,16 @@ public struct VolunteerWorkerConfig:Equatable,Sendable {
     }
 }
 
+public struct VolunteerFTPResult:Sendable {
+    public enum Outcome:Sendable {case read,unchanged,created,updated}
+    public let settings:VolunteerWorkerConfig
+    public let outcome:Outcome
+    public init(settings:VolunteerWorkerConfig,outcome:Outcome) {
+        self.settings=settings
+        self.outcome=outcome
+    }
+}
+
 public enum VolunteerConfigError:LocalizedError {
     case invalid
     public var errorDescription:String? {"Unsupported or invalid existing worker configuration. No settings were applied."}

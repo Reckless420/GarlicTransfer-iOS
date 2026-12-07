@@ -270,6 +270,13 @@ private struct VolunteerConfigDocument:FileDocument {
                         if !model.volunteerFTPStatus.isEmpty {
                             Text(model.localized(model.volunteerFTPStatus)).garlicFont(.caption).foregroundStyle(.secondary)
                         }
+                        if let verified=model.volunteerFTPSettings {
+                            LabeledContent("Last verified polling interval",value:String(verified.pollInterval))
+                            LabeledContent("Last verified HTTP workers",value:String(verified.httpWorkers))
+                            if config != verified {
+                                Text("Your draft differs from the last verified PS5 settings. Tap Apply to PS5 to save it.").garlicFont(.caption).foregroundStyle(.orange)
+                            }
+                        }
                         Text("Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }

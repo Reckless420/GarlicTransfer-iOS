@@ -237,47 +237,65 @@ final class LocalJBSession:@unchecked Sendable {
     }
     // Experimental FTP uses only the already selected private-subnet PS5.
     // It never accepts arbitrary paths or a server-supplied data connection host.
-    func volunteerFTP(port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil,allowRecordedVolunteer:Bool=false)async throws->VolunteerWorkerConfig {
+    func volunteerFTP(port:UInt16,settings:VolunteerWorkerConfig?,workerKey:String?=nil,allowRecordedVolunteer:Bool=false)async throws->VolunteerFTPResult {
         try await background{[self] in try synchronized{
+            var stage="Checking selected PS5 and worker ports"
+            do {
             guard !allowRecordedVolunteer || workerKey==nil else{throw VolunteerConfigError.invalid}
             try verifyConsole()
             try requireVolunteerPortsFree(allowRecordedVolunteer:allowRecordedVolunteer)
+            stage="Connecting to FTP server"
             let ftp=try VolunteerConfigFTP(connect:{try self.connect($0,deadline:Date().addingTimeInterval(5))},port:port)
+            stage="FTP login"
             try ftp.login()
             let path="/data/garlic/config.ini"
             // First-time setup is explicit and requires a separately generated volunteer key.
             if let workerKey,let settings {
                 guard VolunteerWorkerConfig.validWorkerKey(workerKey) else{throw VolunteerConfigError.invalid}
+                stage="Checking configuration directory"
                 try ftp.ensureGarlicDirectory()
                 if try ftp.configurationMissing() {
                     let replacement=try settings.newConfiguration(workerKey:workerKey)
                     let staged=path+".pending-"+UUID().uuidString.lowercased()
+                    stage="Uploading new configuration"
                     try ftp.upload(replacement,path:staged)
+                    stage="Verifying staged configuration"
                     guard try ftp.download(staged)==replacement else{throw WorkerError.invalid("FTP staging verification failed. Configuration was not installed.")}
+                    stage="Checking for conflicting workers or configuration"
                     try requireVolunteerPortsFree()
                     guard try ftp.configurationMissing() else{throw WorkerError.invalid("Configuration appeared during setup. Nothing was replaced.")}
+                    stage="Installing new configuration"
                     try ftp.replace(staged,with:path)
+                    stage="Reading installed configuration back"
                     guard try ftp.download(path)==replacement else{throw WorkerError.invalid("FTP read-back failed. Check the PS5 before starting the worker.")}
-                    return settings
+                    return VolunteerFTPResult(settings:settings,outcome:.created)
                 }
             }
+            stage="Downloading existing config.ini"
             let original=try ftp.download(path)
-            guard let settings else{return try VolunteerWorkerConfig.existingSettings(original)}
-            if workerKey==nil,try VolunteerWorkerConfig.existingSettings(original)==settings {return settings}
+            stage="Validating existing configuration"
+            guard let settings else{return VolunteerFTPResult(settings:try VolunteerWorkerConfig.existingSettings(original),outcome:.read)}
+            if workerKey==nil,try VolunteerWorkerConfig.existingSettings(original)==settings {return VolunteerFTPResult(settings:settings,outcome:.unchanged)}
+            stage="Preparing configuration changes"
             let replacement=try settings.mergedExisting(original,workerKey:workerKey)
             let suffix=UUID().uuidString.lowercased()
             let backup=path+".backup-"+suffix
             let staged=path+".pending-"+suffix
+            stage="Creating configuration backup"
             try ftp.upload(original,path:backup)
+            stage="Verifying configuration backup"
             guard try ftp.download(backup)==original else{throw WorkerError.invalid("FTP backup verification failed. Original configuration was not replaced.")}
             try ftp.upload(replacement,path:staged)
             guard try ftp.download(staged)==replacement else{throw WorkerError.invalid("FTP staging verification failed. Original configuration was not replaced.")}
+            stage="Rechecking worker ports and original configuration"
             try requireVolunteerPortsFree(allowRecordedVolunteer:allowRecordedVolunteer)
             guard try ftp.download(path)==original else{throw WorkerError.invalid("Configuration changed during FTP setup. Original configuration was not replaced.")}
             // Never delete the live config to accommodate a server that rejects replacement.
             try ftp.replace(staged,with:path)
             guard try ftp.download(path)==replacement else{throw WorkerError.invalid("FTP read-back failed. Check the PS5 configuration and its backup before starting the worker.")}
-            return settings
+            return VolunteerFTPResult(settings:settings,outcome:.updated)
+            } catch is CancellationError {throw CancellationError()}
+            catch {throw WorkerError.invalid("\(stage). \(error.localizedDescription)")}
         }}
     }
     func prepareVolunteerPayload(report:@Sendable (String) async -> Void = {_ in})async throws->Data {
@@ -598,10 +616,15 @@ private final class VolunteerConfigFTP {
     }
     func upload(_ bytes:Data,path:String)throws {
         let dataFD=try dataSocket()
-        defer{Darwin.close(dataFD)}
-        try expect(command("STOR "+path).0,[125,150])
-        try NativePairing.send(dataFD,data:bytes,deadline:Date().addingTimeInterval(10))
-        guard Darwin.shutdown(dataFD,SHUT_WR)==0 else{throw NativePairing.error("FTP upload")}
+        do {
+            try expect(command("STOR "+path).0,[125,150])
+            try NativePairing.send(dataFD,data:bytes,deadline:Date().addingTimeInterval(10))
+            guard Darwin.shutdown(dataFD,SHUT_WR)==0 else{throw NativePairing.error("FTP upload")}
+        } catch {
+            Darwin.close(dataFD)
+            throw error
+        }
+        Darwin.close(dataFD)
         try expect(reply().0,[226,250])
     }
     func replace(_ staged:String,with path:String)throws {

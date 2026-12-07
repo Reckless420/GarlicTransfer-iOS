@@ -1346,3 +1346,9 @@
 "For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch." = "For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch.";
 "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker." = "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker.";
 "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted." = "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted.";
+
+"FTP request blocked. Check the selected PS5 and worker state." = "FTP request blocked. Check the selected PS5 and worker state.";
+"No changes needed. The PS5 already has these settings." = "No changes needed. The PS5 already has these settings.";
+"Last verified polling interval" = "Last verified polling interval";
+"Last verified HTTP workers" = "Last verified HTTP workers";
+"Your draft differs from the last verified PS5 settings. Tap Apply to PS5 to save it." = "Your draft differs from the last verified PS5 settings. Tap Apply to PS5 to save it.";
