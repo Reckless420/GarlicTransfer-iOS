@@ -1438,3 +1438,13 @@
 "Logs exported." = "Registros exportados.";
 "Save to Files (.txt)" = "Guardar en Archivos (.txt)";
 "Share as text" = "Compartir como texto";
+
+"Device Information" = "Información del dispositivo";
+"Issue Description" = "Descripción del problema";
+"Preview logs" = "Vista previa de registros";
+"I reviewed the logs for private information" = "He revisado los registros para detectar información privada";
+"Continue to GitHub" = "Continuar a GitHub";
+"Continuing copies the full report. Paste it into the GitHub issue body, replacing the prefilled text." = "Al continuar se copia el informe completo. Pégalo en el cuerpo del issue de GitHub y sustituye el texto prellenado.";
+"Nothing is submitted automatically. GitHub issues are public." = "No se envía nada automáticamente. Los issues de GitHub son públicos.";
+"Report copied." = "Informe copiado.";
+"Could not open GitHub." = "No se pudo abrir GitHub.";

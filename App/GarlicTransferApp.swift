@@ -3372,6 +3372,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .sheet(isPresented:$showDownload) { DownloadView(model:model,onSaves:{showDownload=false;model.operation = .decrypt;tab = .saves}) }
         .sheet(isPresented:$showRegion) {RegionView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
         .sheet(isPresented:$showUpload) {UploadReviewView(model:model)}
+        .sheet(isPresented:$showBugReport) {BugReportView(model:model)}
         .sheet(item:$filePickRequest) {request in
             SaveDocumentPicker(folders:false,onPick:{urls in
                 model.reportImportEvent("File picker returned \(urls.count) item(s). Preparing…")
@@ -4527,6 +4528,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }.frame(maxWidth:.infinity).padding(.vertical,9)
     }
     @State private var showFeedbackOptions=false
+    @State private var showBugReport=false
     private func openFeedback(bug:Bool) {
         let backend = model.useLocalWorker ? "Local JB Worker (Experimental)" : "GarlicSaves"
         let url = FeedbackReport.issueURL(bug:bug,backend:backend,proxyEnabled:!model.proxyAddress.isEmpty)
@@ -4598,7 +4600,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground))
         .navigationTitle(model.localized("Settings"))
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
-            Button("Bug Report") {openFeedback(bug:true)}
+            Button("Bug Report") {showBugReport=true}
             Button("Local JB Bug Report") {
                 if let url=FeedbackReport.localJBIssueURL(){openURL(url)}
             }

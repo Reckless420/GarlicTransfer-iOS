@@ -1438,3 +1438,13 @@
 "Logs exported." = "日志已导出。";
 "Save to Files (.txt)" = "存储到文件 (.txt)";
 "Share as text" = "以文本形式共享";
+
+"Device Information" = "设备信息";
+"Issue Description" = "问题描述";
+"Preview logs" = "预览日志";
+"I reviewed the logs for private information" = "我已检查日志中的私人信息";
+"Continue to GitHub" = "继续前往 GitHub";
+"Continuing copies the full report. Paste it into the GitHub issue body, replacing the prefilled text." = "继续将复制完整报告。请将其粘贴到 GitHub 议题正文中，替换预填文本。";
+"Nothing is submitted automatically. GitHub issues are public." = "不会自动提交任何内容。GitHub 议题是公开的。";
+"Report copied." = "报告已复制。";
+"Could not open GitHub." = "无法打开 GitHub。";

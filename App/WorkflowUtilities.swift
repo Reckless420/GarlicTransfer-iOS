@@ -228,6 +228,142 @@ struct ReportLogView:View {
         }
     }
 }
+
+@MainActor struct BugReportView:View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @ObservedObject var model:Model
+    @State private var metadata:String
+    @State private var logSnapshot:String
+    @State private var description=""
+    @State private var includeLogs=false
+    @State private var reviewed=false
+    @State private var exporting=false
+    @State private var document=ActivityLogTextDocument(text:"")
+    @State private var notice=""
+    @State private var showNotice=false
+
+    init(model:Model) {
+        self.model=model
+        _metadata=State(initialValue:FeedbackReport.bugMetadata(
+            backend:model.useLocalWorker ? "Local JB Worker (Experimental)" : "GarlicSaves",
+            transferBackend:model.useLocalTransferOracle ? "Local JB Worker (Experimental)" : "GarlicSaves",
+            proxyEnabled:!model.proxyAddress.isEmpty))
+        _logSnapshot=State(initialValue:model.privateReport(model.reportText,enabled:true))
+    }
+
+    private var draft:BugReportDraft {
+        BugReportDraft(metadata:metadata,
+                       description:model.privateReport(description,enabled:true),
+                       logs:includeLogs ? logSnapshot : nil)
+    }
+    private var canShare:Bool {!includeLogs || reviewed}
+
+    private func notify(_ text:String) {notice=text;showNotice=true}
+    private func copy(_ text:String) {
+        UIPasteboard.general.setItems([[UTType.plainText.identifier:text]],options:[.localOnly:true])
+    }
+    private func continueToGitHub() {
+        guard canShare,let handoff=draft.handoff() else{return}
+        if handoff.copyRequired {copy(draft.clipboardBody)}
+        openURL(handoff.url) {accepted in
+            if !accepted {notify("Could not open GitHub.")}
+        }
+    }
+
+    var body:some View {
+        NavigationStack {
+            Form {
+                Section("Device Information") {
+                    Text(verbatim:metadata)
+                        .font(.system(.caption,design:.monospaced))
+                        .textSelection(.enabled)
+                }
+                Section("Issue Description") {
+                    TextField("Describe what happened (optional)",text:$description,axis:.vertical)
+                        .lineLimit(4...12)
+                    Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Section {
+                    Toggle("Include recent activity log",isOn:$includeLogs)
+                    if includeLogs {
+                        NavigationLink {
+                            ScrollView {
+                                Text(verbatim:logSnapshot)
+                                    .font(.system(.caption2,design:.monospaced))
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth:.infinity,alignment:.leading)
+                                    .padding()
+                            }.navigationTitle("Activity log")
+                        } label: {
+                            Label("Preview logs",systemImage:"doc.text.magnifyingglass")
+                        }
+                        Text("GarlicTransfer-activity-log.txt")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Toggle("I reviewed the logs for private information",isOn:$reviewed)
+                        Button {
+                            copy(logSnapshot)
+                            notify("Logs copied.")
+                        } label: {Label("Copy logs",systemImage:"doc.on.doc")}
+                        .disabled(!reviewed)
+                        Button {
+                            document=ActivityLogTextDocument(text:logSnapshot)
+                            exporting=true
+                        } label: {Label("Save to Files (.txt)",systemImage:"folder")}
+                        .disabled(!reviewed)
+                    }
+                } footer: {
+                    Text("Review before sharing. Redaction may miss personal details.")
+                }
+                Section {
+                    NavigationLink("Preview report") {
+                        ScrollView {
+                            Text(verbatim:draft.clipboardBody)
+                                .font(.system(.caption,design:.monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth:.infinity,alignment:.leading)
+                                .padding()
+                        }.navigationTitle("Report preview")
+                    }
+                    Button {
+                        copy(draft.clipboardBody)
+                        notify("Report copied.")
+                    } label: {Label("Copy bug report",systemImage:"doc.on.doc")}
+                    .disabled(!canShare)
+                    Button(action:continueToGitHub) {
+                        Label("Continue to GitHub",systemImage:"arrow.up.right.square")
+                    }.disabled(!canShare || draft.handoff()==nil)
+                    if draft.handoff()?.copyRequired==true {
+                        Text("Continuing copies the full report. Paste it into the GitHub issue body, replacing the prefilled text.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Nothing is submitted automatically. GitHub issues are public.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Bug Report")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) {
+                    Button("Cancel"){dismiss()}
+                }
+            }
+            .onChange(of:includeLogs) {_,_ in reviewed=false}
+            .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"GarlicTransfer-activity-log") {result in
+                document=ActivityLogTextDocument(text:"")
+                switch result {
+                case .success:notify("Logs exported.")
+                case .failure:notify("Export failed")
+                }
+            }
+            .alert(Text(LocalizedStringKey(notice)),isPresented:$showNotice) {
+                Button("OK",role:.cancel){}
+            }
+        }
+    }
+}
+
 @MainActor struct ExperimentalView:View {
     @Environment(\.garlicScreenPalette) private var palette
     @Environment(\.scenePhase) private var scenePhase

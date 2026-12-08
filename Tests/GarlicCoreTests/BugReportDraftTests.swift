@@ -1,0 +1,40 @@
+import Foundation
+import XCTest
+@testable import GarlicCore
+
+final class BugReportDraftTests:XCTestCase {
+    func testShortDescriptionPrefillsWithoutClipboard()throws {
+        let draft=BugReportDraft(metadata:"Device: iPhone",description:"Error & retry")
+        let handoff=try XCTUnwrap(draft.handoff())
+        XCTAssertFalse(handoff.copyRequired)
+        let components=try XCTUnwrap(URLComponents(url:handoff.url,resolvingAgainstBaseURL:false))
+        XCTAssertEqual(components.host,"github.com")
+        XCTAssertEqual(components.path,"/jxz4y/GarlicTransfer-iOS/issues/new")
+        XCTAssertEqual(components.queryItems?.first{$0.name=="body"}?.value,draft.issueBody)
+    }
+    func testLogsNeverEnterURLAndClipboardKeepsAllLines()throws {
+        let log="line one\n```\nline two"
+        let draft=BugReportDraft(metadata:"Device: iPhone",description:"Problem",logs:log)
+        let handoff=try XCTUnwrap(draft.handoff())
+        XCTAssertTrue(handoff.copyRequired)
+        let body=URLComponents(url:handoff.url,resolvingAgainstBaseURL:false)?.queryItems?.first{$0.name=="body"}?.value
+        XCTAssertEqual(body,draft.issueBody)
+        XCTAssertFalse(body?.contains("line one") ?? true)
+        XCTAssertTrue(draft.clipboardBody.contains("    line one\n    ```\n    line two"))
+    }
+    func testLongUnicodeDescriptionUsesClipboardWithoutTruncation()throws {
+        let description=String(repeating:"故障 & ",count:3000)
+        let draft=BugReportDraft(metadata:"Device: iPad",description:description)
+        let handoff=try XCTUnwrap(draft.handoff())
+        XCTAssertTrue(handoff.copyRequired)
+        XCTAssertLessThanOrEqual(handoff.url.absoluteString.utf8.count,6000)
+        XCTAssertTrue(draft.clipboardBody.contains(description.trimmingCharacters(in:.whitespacesAndNewlines)))
+        XCTAssertFalse(handoff.url.absoluteString.contains("%E6%95%85"))
+    }
+    func testOversizeMetadataFallsBackToBlankTemplate()throws {
+        let draft=BugReportDraft(metadata:String(repeating:"a",count:7000),description:"Problem")
+        let handoff=try XCTUnwrap(draft.handoff())
+        XCTAssertTrue(handoff.copyRequired)
+        XCTAssertNil(URLComponents(url:handoff.url,resolvingAgainstBaseURL:false)?.queryItems?.first{$0.name=="body"})
+    }
+}
