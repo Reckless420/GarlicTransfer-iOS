@@ -429,8 +429,10 @@ extension SaveOwner {
         let (patched,source)=try patchRegionSFO(original,target:target)
         guard source != target else{throw WorkerError.invalid("Choose a different regional title ID.")}
         let omitted=Set(["PS5IMAGE","PS5PARAM","PS5KEY","PS5PARAM_SIZE"].map{root+$0})
+        // Match normal decrypted ZIP import: only ignore verified sidecars.
+        let sourceFiles=try decryptedFiles(entries.filter{!$0.directory}){try entryBytes(b,$0,offset:offset,limit:1024*1024)}
         var files:[HandoffEntry]=[],total=0
-        for e in entries {
+        for e in sourceFiles {
             try BlockingIO.checkCancellation()
             if omitted.contains(e.name) || e.directory {continue}
             guard e.name.hasPrefix(root) else{throw WorkerError.invalid("Unexpected files outside decrypted save root")}

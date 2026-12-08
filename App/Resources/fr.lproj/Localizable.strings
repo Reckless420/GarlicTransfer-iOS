@@ -1456,3 +1456,11 @@
 "Search all PS5s" = "Rechercher toutes les PS5";
 "Local Jailbreak & Compatibility Testing" = "Tests de jailbreak local et de compatibilité";
 "Encrypted saves must be decrypted before ReRegion." = "Les sauvegardes chiffrées doivent être déchiffrées avant ReRegion.";
+
+"Decrypt encrypted saves" = "Déchiffrer les sauvegardes chiffrées";
+
+"Select completed encrypted results to decrypt." = "Sélectionnez les résultats chiffrés terminés à déchiffrer.";
+
+"Decryption creates separate results. Existing files stay unchanged." = "Le déchiffrement crée des résultats distincts. Les fichiers existants restent inchangés.";
+
+"Processed saves" = "Sauvegardes traitées";

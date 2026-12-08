@@ -2261,8 +2261,9 @@ struct Item: Codable, QueueSubmissionEntry {
     func queueHandoff(_ ids:[UUID], operation next:GarlicCore.Operation, target:String, region:String? = nil, keystone:Data? = nil,regionConfirmed:Bool=false) {
         guard !busy,queueAvailable else { return }
         launch { [self] in
-            guard AccountID.valid(target), !ids.isEmpty else { throw WorkerError.invalid("Choose a valid target account and at least one result.") }
-            guard next == .encrypt || next == .resign else { throw WorkerError.invalid("Unsupported result operation.") }
+            guard !ids.isEmpty, (next == .decrypt ? target.isEmpty : AccountID.valid(target)) else { throw WorkerError.invalid("Choose a valid target account and at least one result.") }
+            guard next == .encrypt || next == .resign || next == .decrypt else { throw WorkerError.invalid("Unsupported result operation.") }
+            guard next != .decrypt || (region == nil && keystone == nil) else {throw WorkerError.invalid("Unsupported result operation.")}
             var added = 0
             for id in Array(Set(ids)).sorted(by:{$0.uuidString < $1.uuidString}) {
                 try Task.checkCancellation()
@@ -2312,7 +2313,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 }
                 try Task.checkCancellation()
                 if items.contains(where:{
-                    $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==(region ?? (next == .resign ? source?.targetTitleID : nil)) && QueueRecovery.blocksExplicitResultHandoff(phase:$0.phase) &&
+                    $0.sourceResultID==id && $0.operation==next && $0.account==target && $0.targetTitleID==(region ?? (next != .encrypt ? source?.targetTitleID : nil)) && QueueRecovery.blocksExplicitResultHandoff(phase:$0.phase) &&
                     FileManager.default.contentsEqual(atPath:directory.appendingPathComponent($0.localPath).path,andPath:prepared.url.path)
                 }) {continue}
                 let newID=UUID(), folder=directory.appendingPathComponent(newID.uuidString,isDirectory:true)
@@ -2330,7 +2331,7 @@ struct Item: Codable, QueueSubmissionEntry {
                     try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
                     var item=Item(id:newID,filename:filename,localPath:"\(newID.uuidString)/\(prepared.name)",operation:next,account:target)
                     item.sourceResultID=id
-                    item.targetTitleID=region ?? (next == .resign ? source?.targetTitleID : nil)
+                    item.targetTitleID=region ?? (next != .encrypt ? source?.targetTitleID : nil)
                     appendToQueue(item)
                     do { try persist() } catch { items.removeLast(); throw error }
                     added += 1
@@ -2623,7 +2624,7 @@ struct Item: Codable, QueueSubmissionEntry {
         try await commitSingleQueueResult(item,staged:staged,validationFolder:folder,op:op,total:total)
     }
     private func commitSingleQueueResult(_ item:Item,staged:URL,validationFolder:URL,op:GarlicCore.Operation,total:Int)async throws {
-        let expectedTitle=downloadedFiles.first(where:{$0.id==item.sourceResultID})?.title
+        let expectedTitle=downloadedFiles.first(where:{$0.id==item.sourceResultID})?.title ?? (item.operation == .decrypt ? item.targetTitleID : nil)
         let operation=item.operation
         let work=Task.detached(priority:.utility){
             try SaveOwner.validateSingleResult(at:staged,operation:operation,staging:validationFolder,expectedTitle:expectedTitle)
@@ -4183,6 +4184,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section("Import") {
                 Button {openImport(.files)} label: { Label("Import files",systemImage:"folder.badge.plus") }.disabled(model.busy)
+                if model.operation != .decrypt && model.items.contains(where:{$0.phase=="done" && ($0.operation == .encrypt || $0.operation == .resign) && model.resultURL($0) != nil}) {
+                    Button {handoff=HandoffDraft(operation:.decrypt)} label:{Label("Decrypt encrypted saves",systemImage:"lock.open")}
+                        .disabled(!model.canManageSaves)
+                }
                 if model.operation == .encrypt && model.folderImportEnabled {
                     Button {openImport(.workspace)} label:{Label("Import save folder",systemImage:"folder")}
                         .disabled(model.busy)
@@ -5327,7 +5332,7 @@ private struct HandoffDraft: Identifiable {
             file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
         }
         var choices=model.items.filter{item in
-            item.phase=="done" && included(item.id) && (draft.operation == .encrypt ? item.operation == .decrypt : (item.operation == .encrypt || item.operation == .resign))
+            item.phase=="done" && included(item.id) && (draft.operation == .encrypt ? item.operation == .decrypt : (item.operation == .encrypt || item.operation == .resign)) && (draft.operation != .decrypt || model.resultURL(item) != nil)
         }.map{item -> Choice in
             let source=original(item)
             let account=item.operation == .decrypt ? item.ownerID : (item.account.isEmpty ? nil : item.account)
@@ -5528,7 +5533,10 @@ private struct HandoffDraft: Identifiable {
             else {Text("Date unavailable")}
         } icon:{Image(systemName:"calendar")}
     }
-    private var target:String { model.psnAccounts.accounts.first{$0.id==accountID}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }
+    private var target:String {
+        if draft.operation == .decrypt {return ""}
+        return model.psnAccounts.accounts.first{$0.id==accountID}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+    }
     var body:some View {
         let choices=candidates
         let ids=Set(choices.map(\.id))
@@ -5537,9 +5545,11 @@ private struct HandoffDraft: Identifiable {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:18) {
-                    heading("Target account",subtitle:"Choose the destination account",symbol:"person.crop.circle")
-                    accountCard()
-                    heading("Choose results",subtitle:draft.operation == .encrypt ? "Select decrypted saves to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign.",symbol:"square.stack.3d.up")
+                    if draft.operation != .decrypt {
+                        heading("Target account",subtitle:"Choose the destination account",symbol:"person.crop.circle")
+                        accountCard()
+                    }
+                    heading("Choose results",subtitle:draft.operation == .decrypt ? "Select completed encrypted results to decrypt." : (draft.operation == .encrypt ? "Select decrypted saves to encrypt for the target account." : "Select encrypted originals or completed encrypted results to resign."),symbol:"square.stack.3d.up")
                     HStack {
                         Text("\(selectedCount) of \(ids.count) selected").garlicFont(.subheadline).foregroundStyle(.secondary)
                         Spacer()
@@ -5556,14 +5566,14 @@ private struct HandoffDraft: Identifiable {
                     panel {
                         HStack(alignment:.top,spacing:10) {
                             Image(systemName:"info.circle").garlicFont(.title3).foregroundStyle(accent).accessibilityHidden(true)
-                            Text(LocalizedStringKey(draft.operation == .encrypt ? "Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged."))
+                            Text(LocalizedStringKey(draft.operation == .decrypt ? "Decryption creates separate results. Existing files stay unchanged." : (draft.operation == .encrypt ? "Each selected save is rebuilt from its current folder in Files. Keep it in its original location. Existing private backups stay unchanged." : "Encrypted saves are resigned without rebuilding them. Batch resigning may combine compatible saves. Existing files stay unchanged.")))
                                 .garlicFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                         }
                     }
                 }.frame(maxWidth:680).padding(18).frame(maxWidth:.infinity)
             }
             .background(background.ignoresSafeArea())
-            .navigationTitle(LocalizedStringKey(draft.operation == .encrypt ? "Encrypt saves" : "Resign encrypted saves"))
+            .navigationTitle(LocalizedStringKey(draft.operation == .decrypt ? "Decrypt encrypted saves" : (draft.operation == .encrypt ? "Encrypt saves" : "Resign encrypted saves")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement:.cancellationAction) {Button("Cancel"){dismiss()}}
@@ -5572,7 +5582,7 @@ private struct HandoffDraft: Identifiable {
                         submit(choices.filter{selected.contains($0.id)}.map(\.id),target)
                         dismiss()
                     }.buttonStyle(.borderedProminent).tint(buttonColor).controlSize(.small).fontWeight(.semibold)
-                        .disabled(selectedCount==0 || !AccountID.valid(target) || model.busy)
+                        .disabled(selectedCount==0 || (draft.operation != .decrypt && !AccountID.valid(target)) || !model.canManageSaves)
                 }
             }
             .tint(accent)

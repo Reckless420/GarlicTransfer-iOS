@@ -1456,3 +1456,11 @@
 "Search all PS5s" = "搜索所有 PS5";
 "Local Jailbreak & Compatibility Testing" = "本地越狱与兼容性测试";
 "Encrypted saves must be decrypted before ReRegion." = "加密存档必须先解密，再进行 ReRegion。";
+
+"Decrypt encrypted saves" = "解密已加密的存档";
+
+"Select completed encrypted results to decrypt." = "选择已完成的加密结果进行解密。";
+
+"Decryption creates separate results. Existing files stay unchanged." = "解密会生成独立结果，现有文件保持不变。";
+
+"Processed saves" = "已处理的存档";
