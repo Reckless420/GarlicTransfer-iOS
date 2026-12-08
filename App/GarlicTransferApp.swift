@@ -4721,11 +4721,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var themeExportError:String?
     private var appearanceSettings:some View {
         List {
-            Section {
-                NavigationLink(value:SettingsPage.appIcon) {
-                    settingsRow("App Icon",symbol:"app")
-                }
-            }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)
                 Text(LocalizedStringKey(DeviceCopy.text("Downloads artwork from PlayStation's image CDN and caches it on this device."))).garlicFont(.caption).foregroundStyle(.secondary)
@@ -4734,6 +4729,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Picker("Appearance",selection:Binding(get:{model.appearanceMode},set:{model.setAppearanceMode($0)})) {
                     ForEach(AppearanceMode.allCases,id:\.self){mode in Text(LocalizedStringKey(mode.rawValue)).tag(mode)}
                 }.pickerStyle(.segmented).accessibilityLabel("Color appearance")
+            }.listRowBackground(usesCustomSurfaces ? surface : nil)
+            Section {
+                NavigationLink(value:SettingsPage.appIcon) {
+                    settingsRow("App Icon",symbol:"app")
+                }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
                 NavigationLink(value:SettingsPage.fonts) {
