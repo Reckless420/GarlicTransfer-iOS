@@ -713,9 +713,12 @@ private enum UpdateTokenStore {
                         .contentShape(Rectangle())
                         .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 }
-                if monitor.developerUpdatesEnabled && monitor.developerAccessGranted {
+                // When the developer menu is hidden, authorized users can
+                // still select an update source here. The open developer
+                // menu already contains this picker; do not duplicate it.
+                if !monitor.developerUpdatesEnabled && monitor.developerAccessGranted {
                     updateSourcePicker
-                } else if monitor.hasLegacyToken {
+                } else if !monitor.developerUpdatesEnabled && monitor.hasLegacyToken {
                     LabeledContent("Source") {
                         Text(LocalizedStringKey(monitor.selectedSource.label))
                     }
