@@ -358,6 +358,7 @@ import GarlicCore
     private var importedCandidates:[Item] {candidates.filter{$0.directUploadImport == true}}
     private var processedCandidates:[Item] {candidates.filter{$0.directUploadImport != true}}
     @State private var showEncryptedImport=false
+    @State private var deleteSaveID:UUID?
     @State private var selected:Set<UUID>=[]
     @State private var initializedSelection=false
     @AppStorage("downloadGameCovers") private var showCovers=false
@@ -597,6 +598,13 @@ import GarlicCore
             }.frame(minHeight:44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(model.busy)
             .accessibilityAddTraits(selected.contains(id) ? .isSelected : [])
+            .contextMenu {
+                Button(role:.destructive){
+                    guard model.canDeleteSave(id) else{return}
+                    deleteSaveID=id
+                } label:{Label("Delete local save",systemImage:"trash")}
+                    .disabled(!model.canDeleteSave(id))
+            }
     }
 
     private func userExpansion(_ key:String)->Binding<Bool> {
@@ -781,6 +789,15 @@ import GarlicCore
                 Button("Cancel",role:.cancel){}
             } message:{
                 Text("Original saves are restored unchanged. For a different account or region, resign or convert first.") + Text("\n\n") + Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.")
+            }
+            .alert("Delete local save?",isPresented:Binding(get:{deleteSaveID != nil},set:{if !$0 {deleteSaveID=nil}}),presenting:deleteSaveID) { id in
+                Button("Delete save and linked results",role:.destructive){
+                    deleteSaveID=nil
+                    Task{await model.deleteLocalSaves([id])}
+                }.disabled(!model.canDeleteSave(id))
+                Button("Cancel",role:.cancel){deleteSaveID=nil}
+            } message:{ id in
+                Text(model.deletionDescription([id]))
             }
             .navigationTitle("Upload Saves")
             .toolbar{ToolbarItem(placement:.cancellationAction){Button("Close"){dismiss()}.disabled(model.uploading)}}

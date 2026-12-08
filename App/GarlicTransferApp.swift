@@ -3529,6 +3529,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         AnyView(tabRoot)
         .tint(accent)
         .onChange(of:tab){_,value in
+            saveDeletion=nil
             if value == .settings {Task{await model.refreshAccountStatus()}}
             if value == .home || value == .saves || value == .activity {
                 Task{await model.refreshFreeQueue()}
@@ -4066,6 +4067,13 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         guard model.canManageSaves,!ids.isEmpty,ids.isSubset(of:model.deletableSaveIDs) else{return}
         saveDeletion=SaveDeletionRequest(ids:ids,groupTitle:title,scope:scope)
     }
+    @ViewBuilder private func individualDeleteAction(_ id:UUID)->some View {
+        Button(role:.destructive){
+            guard model.canDeleteSave(id) else{return}
+            saveDeletion=SaveDeletionRequest(ids:[id],groupTitle:nil,scope:nil)
+        } label:{Label("Delete local save",systemImage:"trash")}
+            .disabled(!model.canDeleteSave(id))
+    }
     private func originalSaveRow(_ file:DownloadedFile,eligible:Bool)->some View {
     VStack(alignment:.leading,spacing:5) {
         Text(file.gameName).garlicFont(.headline)
@@ -4082,6 +4090,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         let linked=model.linkedSaveIDs(file.id).count
         if linked>0 {Text("Includes \(linked) linked result(s) if deleted.").garlicFont(.caption).foregroundStyle(.secondary)}
     }
+    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+    .contextMenu {individualDeleteAction(file.id)}
     }
     private func resultGameGroups(search:String)->[SaveGameGroup<Item>] {
         let originals=Dictionary(model.downloadedFiles.map{($0.id,$0.title)},uniquingKeysWith:{first,_ in first})
@@ -4273,6 +4283,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
+    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+    .contextMenu {individualDeleteAction(item.id)}
     }
     private var saves: some View {
         List {
@@ -4400,6 +4412,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             Button("Queue saved input"){model.queueSavedInput(item.id)}.buttonStyle(.borderless).disabled(model.busy || !model.backendReady)
                             Button(role:.destructive){saveDeletion=SaveDeletionRequest(ids:[item.id],groupTitle:nil,scope:nil)} label:{Label("Delete local save",systemImage:"trash")}.buttonStyle(.borderless).disabled(!model.canDeleteSave(item.id))
                         }
+                        .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                        .contextMenu {individualDeleteAction(item.id)}
                     }
                 }
             }
@@ -4420,16 +4434,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Saves")
         .searchable(text:$saveGameSearch,placement:.navigationBarDrawer(displayMode:.always),prompt:Text("Search saved games or files"))
-        .confirmationDialog(saveDeletion?.groupTitle.map{"Delete all saves in \($0)?"} ?? "Delete local save?",
-            isPresented:Binding(get:{saveDeletion != nil},set:{if !$0 {saveDeletion=nil}}),titleVisibility:.visible,presenting:saveDeletion) { request in
-            Button(request.groupTitle == nil ? "Delete save and linked results" : "Delete all \(request.ids.count) saves and linked results",role:.destructive){
-                saveDeletion=nil
-                Task{await model.deleteLocalSaves(request.ids)}
-            }.disabled(!model.canManageSaves || !request.ids.isSubset(of:model.deletableSaveIDs))
-            Button("Cancel",role:.cancel){saveDeletion=nil}
-        } message: { request in
-            Text((request.scope.map{"\($0) · all \(request.ids.count) saves in this group, including any hidden by search. "} ?? "")+model.deletionDescription(request.ids))
-        }
+        .modifier(saveDeletionConfirmation(for:.saves))
     }
     @ViewBuilder private var queueClearButton:some View {
         let ids=model.removableQueueIDs(model.operation)
@@ -4516,6 +4521,26 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
         }
     }
+    private func saveDeletionConfirmation(for page:MobileTab)->SaveDeletionConfirmationModifier {
+        SaveDeletionConfirmationModifier(model:model,request:$saveDeletion,active:tab==page)
+    }
+    private struct SaveDeletionConfirmationModifier:ViewModifier {
+        @ObservedObject var model:Model
+        @Binding var request:SaveDeletionRequest?
+        let active:Bool
+        func body(content:Content)->some View {
+            content.confirmationDialog(request?.groupTitle.map{"Delete all saves in \($0)?"} ?? "Delete local save?",
+                isPresented:Binding(get:{active && request != nil},set:{if active && !$0 {request=nil}}),titleVisibility:.visible,presenting:request) { chosen in
+                Button(chosen.groupTitle == nil ? "Delete save and linked results" : "Delete all \(chosen.ids.count) saves and linked results",role:.destructive){
+                    request=nil
+                    Task{await model.deleteLocalSaves(chosen.ids)}
+                }.disabled(!model.canManageSaves || !chosen.ids.isSubset(of:model.deletableSaveIDs))
+                Button("Cancel",role:.cancel){request=nil}
+            } message:{ chosen in
+                Text((chosen.scope.map{"\($0) · all \(chosen.ids.count) saves in this group, including any hidden by search. "} ?? "")+model.deletionDescription(chosen.ids))
+            }
+        }
+    }
     private var activity: some View {
         List {
             Group {
@@ -4546,6 +4571,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             activityBatchSection
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Activity")
+        .modifier(saveDeletionConfirmation(for:.activity))
     }
     @ViewBuilder private var activityBatchSection:some View {
         let batch=model.activityBatch(model.operation)
@@ -4626,7 +4652,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                     }
                     .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-                    .contextMenu {if item.phase != "done" {queueBatchMenu(item)}}
+                    .contextMenu {
+                        if item.phase == "done" {individualDeleteAction(item.id)}
+                        else {queueBatchMenu(item)}
+                    }
     }
     @ViewBuilder private func ownerDetails(_ item: Item) -> some View {
         if let id = item.ownerID {
