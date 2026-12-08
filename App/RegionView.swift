@@ -423,7 +423,7 @@ import GarlicCore
         }
         return reasons
     }
-    private var readyDestination:Bool {selectionInspected && readinessReasons.isEmpty && (!restoringOriginals || !overrideMismatch)}
+    private var readyDestination:Bool {selectionInspected && readinessReasons.isEmpty && (!restoringOriginals || !overrideMismatch) && !model.transferFreeQueueBlocked}
     private var editableDestination:Binding<String> {
         Binding(get:{effectiveDestination},set:{value in
             manualDestination=true;confirmedOverride=false;destinationTitle=value
@@ -649,7 +649,7 @@ import GarlicCore
                         .foregroundStyle(model.uploadConsolePaired ? Color.green : Color.secondary)
                         .garlicFont(.subheadline)
                 }
-                if !model.useLocalTransferOracle && model.officialHostedQueue && !model.hasVerifiedPriority {
+                if model.showTransferFreeQueueNotice && !model.uploading {
                     Section {FreeQueueNotice(model:model)}
                 }
                 Section("Imported encrypted saves") {
@@ -719,6 +719,9 @@ import GarlicCore
                             if !selectionInspected && !selected.isEmpty {
                                 ProgressView()
                             }
+                            if model.transferFreeQueueBlocked {
+                                Label("Free queue is full",systemImage:"exclamationmark.triangle.fill").garlicFont(.caption).foregroundStyle(.orange)
+                            }
                             ForEach(readinessReasons,id:\.self){reason in
                                 Label(model.displayStatus(reason,privateMode:privacyMode),systemImage:"exclamationmark.circle").garlicFont(.caption).foregroundStyle(.secondary)
                             }
@@ -729,7 +732,7 @@ import GarlicCore
                             showMetadataBrowse=true
                         } label:{
                             Label("Refresh PS5 Metadata",systemImage:"arrow.clockwise")
-                        }.disabled(!model.canDownload)
+                        }.disabled(!model.canDownload || model.transferFreeQueueBlocked)
                         if !model.uploadMetadataAvailable {
                             Text("Connect and browse the save list, then finish the session. No save download is required. Your selected saves are kept.")
                                 .garlicFont(.caption).foregroundStyle(.secondary)
@@ -758,7 +761,7 @@ import GarlicCore
                 LocalizedStringKey(model.existingUploadTitles(selected,destinationTitle:normalizedDestination).isEmpty ? "Confirm transfer to PS5" : "Existing saves detected"),
                 isPresented:$confirmProcessedTransfer,titleVisibility:.visible
             ) {
-                Button("Send anyway"){sendSelected()}
+                Button("Send anyway"){sendSelected()}.disabled(model.transferFreeQueueBlocked)
                 Button("Cancel",role:.cancel){}
             } message:{
                 if importedCandidates.contains(where:{selected.contains($0.id)}) {
@@ -774,7 +777,7 @@ import GarlicCore
                 }
             }
             .confirmationDialog("Confirm original PS5 account and console",isPresented:$confirmOriginalRestore,titleVisibility:.visible) {
-                Button("Send anyway"){sendSelected(confirmOriginalAccount:true)}
+                Button("Send anyway"){sendSelected(confirmOriginalAccount:true)}.disabled(model.transferFreeQueueBlocked)
                 Button("Cancel",role:.cancel){}
             } message:{
                 Text("Original saves are restored unchanged. For a different account or region, resign or convert first.") + Text("\n\n") + Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.")

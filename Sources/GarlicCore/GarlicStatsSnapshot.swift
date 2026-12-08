@@ -88,6 +88,11 @@ public enum FreeQueuePolicy {
     public static func blocksNew(freeQueued:Int?,timestamp:Date,now:Date,priority:Bool)->Bool {
         !priority && (freshCount(freeQueued,timestamp:timestamp,now:now).map{$0>=limit} ?? false)
     }
+    /// Only a new official hosted transfer is gated by free queue capacity.
+    /// Do not use this to cancel or gate completion of an existing session.
+    public static func blocksNewTransfer(official:Bool,local:Bool,freeCount:Int?,priority:Bool)->Bool {
+        official && !local && !priority && (freeCount.map{$0>=limit} ?? false)
+    }
 }
 
 /// Aggregate load is a conservative signal, not a PPR-specific ETA.

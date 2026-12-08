@@ -484,6 +484,10 @@ struct Item: Codable, QueueSubmissionEntry {
     var lastFreeQueueCount:Int? {recentTransferQueue?.freeQueued}
     var freeQueueUpdatedAt:Date? {recentTransferQueue?.updatedAt}
     var freeQueueFull:Bool {officialHostedQueue && !hasVerifiedPriority && (freeQueueCount.map{$0>=FreeQueuePolicy.limit} ?? false)}
+    var showTransferFreeQueueNotice:Bool {officialHostedQueue && !useLocalTransferOracle && !hasVerifiedPriority}
+    var transferFreeQueueBlocked:Bool {
+        FreeQueuePolicy.blocksNewTransfer(official:officialHostedQueue,local:useLocalTransferOracle,freeCount:freeQueueCount,priority:hasVerifiedPriority)
+    }
     private func rememberFreeQueue(_ snapshot:TransferOracleQueueSnapshot) {
         guard officialHostedQueue else{return}
         if let previous=recentTransferQueue, snapshot.timestamp<previous.timestamp {return}
@@ -830,6 +834,7 @@ struct Item: Codable, QueueSubmissionEntry {
         return false
     }
     func startDownload() {
+        if transferFreeQueueBlocked {downloadStatus=FreeQueuePolicy.fullMessage;return}
         guard canDownload,let selected=selectedConsole,let approval=ConsoleApprovalStore.load(selected.info.hostID),let key=transferKey else {return}
         launch(usesLocalHelper:useLocalTransferOracle) { [self] in
             downloading=true;downloadPhase="connecting";downloadEntries=[];downloadProfiles=[];chosenEntries=nil;finishDownload=nil
@@ -1020,6 +1025,7 @@ struct Item: Codable, QueueSubmissionEntry {
         })).sorted()
     }
     func startUpload(_ ids:Set<UUID>,destinationTitle:String="",allowTitleOverride:Bool=false,confirmOriginalAccount:Bool=false) {
+        if transferFreeQueueBlocked {uploadStatus=FreeQueuePolicy.fullMessage;return}
         guard canStartUpload(ids),let console=selectedConsole,let approval=ConsoleApprovalStore.load(console.info.hostID),let key=transferKey else{return}
         lastUploadSelection=ids
         resetUploadDisplay()
@@ -5822,6 +5828,9 @@ private struct HandoffDraft: Identifiable {
                 .onChange(of: entryIDs) { _, ids in updateSelection(ids) }
         }
         .interactiveDismissDisabled(model.downloading)
+        .task {
+            if model.showTransferFreeQueueNotice {await model.refreshFreeQueue()}
+        }
         .sheet(item:$accountEditor) { draft in
             AccountEditorView(draft:draft,model:model,allowDownloadSession:true)
         }
@@ -5833,6 +5842,9 @@ private struct HandoffDraft: Identifiable {
     private var downloadList: some View {
         List {
             Group {
+            if model.showTransferFreeQueueNotice && !model.downloading {
+                Section {FreeQueueNotice(model:model)}
+            }
             connectionSection
             if model.downloadPhase == "select" || model.downloadPhase == "finish" {
                 profileSection
@@ -5861,7 +5873,7 @@ private struct HandoffDraft: Identifiable {
                     Text("1").tag(UInt32(1))
                     Text("2").tag(UInt32(2))
                 }
-                Button("Connect and browse saves", action: start).tint(palette.button ?? Color.accentColor).disabled(!model.canDownload)
+                Button("Connect and browse saves", action: start).tint(palette.button ?? Color.accentColor).disabled(!model.canDownload || model.transferFreeQueueBlocked)
                 Text("Keep your device unlocked. The PS5 may ask you to briefly press its power button. Downloading does not overwrite console saves.").garlicFont(.caption)
             }
             if model.downloading && model.downloadPhase != "closing" {
