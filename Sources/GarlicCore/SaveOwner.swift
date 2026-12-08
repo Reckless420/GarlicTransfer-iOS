@@ -582,7 +582,13 @@ extension SaveOwner {
         let header=try DiskSaveIO.prefix(source,count:4)
         let zip=source.pathExtension.lowercased()=="zip" || header==Data([80,75,3,4])
         if !zip {
-            guard operation != .encrypt,size<=limit else{throw WorkerError.invalid("Save exceeds the selected worker input limit or is not a decrypted ZIP.")}
+            if operation == .encrypt {
+                if try isPS5EncryptedImageHeader(DiskSaveIO.prefix(source,count:ps5EncryptedImageHeaderSize)) {
+                    throw WorkerError.invalid("This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt.")
+                }
+                throw WorkerError.invalid("Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves.")
+            }
+            guard size<=limit else{throw WorkerError.invalid("Save exceeds the selected worker input limit or is not a decrypted ZIP.")}
             guard try isPS5EncryptedImageHeader(DiskSaveIO.prefix(source,count:ps5EncryptedImageHeaderSize)) else {
                 throw WorkerError.invalid("Expected a raw encrypted PS5 save image.")
             }

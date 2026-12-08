@@ -1486,3 +1486,7 @@
 "Invalid or oversized encrypted save image." = "Invalid or oversized encrypted save image.";
 
 "Invalid returned PS5 image." = "Invalid returned PS5 image.";
+
+"Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves.";
+
+"Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt.";

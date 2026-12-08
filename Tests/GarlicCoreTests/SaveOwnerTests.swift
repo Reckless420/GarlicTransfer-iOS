@@ -223,6 +223,29 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertEqual(Set(try SaveWorkspace.roots(largeResult).map(\.lastPathComponent)),Set(twenty.values.map(\.name)))
     }
 
+    func testEncryptImportExplainsStandaloneModdedPayload()throws {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:false)
+        defer{try? fm.removeItem(at:root)}
+        let input=root.appendingPathComponent("SARC0000")
+        let payload=Data("JSAV example modified payload".utf8)
+        try payload.write(to:input)
+        XCTAssertThrowsError(try SaveOwner.importToDisk(input,operation:.encrypt,limit:65536,staging:root)) {error in
+            XCTAssertEqual(error.localizedDescription,"Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves.")
+        }
+        XCTAssertEqual(try Data(contentsOf:input),payload)
+        XCTAssertThrowsError(try SaveOwner.importToDisk(input,operation:.decrypt,limit:65536,staging:root))
+        var image=Data(repeating:0,count:8192)
+        image[0]=2
+        image.replaceSubrange(0x800..<0x808,with:"pfsSKKey".utf8)
+        try image.write(to:input)
+        XCTAssertThrowsError(try SaveOwner.importToDisk(input,operation:.encrypt,limit:65536,staging:root)) {error in
+            XCTAssertEqual(error.localizedDescription,"This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt.")
+        }
+        XCTAssertEqual(try SaveOwner.importToDisk(input,operation:.decrypt,limit:65536,staging:root).first?.url,input)
+        XCTAssertEqual(try Data(contentsOf:input),image)
+    }
     func testDirectUploadImportPreservesImagesAndRejectsInvalidInputs()throws {
         let fm=FileManager.default
         let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)

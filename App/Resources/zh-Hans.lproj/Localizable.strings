@@ -1486,3 +1486,7 @@
 "Invalid or oversized encrypted save image." = "加密存档镜像无效或过大。";
 
 "Invalid returned PS5 image." = "返回的 PS5 镜像无效。";
+
+"Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "加密需要完整的已解密存档 ZIP。若要使用修改后的文件，请在“文件”App 中的已解密存档文件夹内替换对应文件，然后选择“加密已解密存档”。";
+
+"Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "这是已加密的 PS5 存档。请选择解密或重新签名，而不是加密。";

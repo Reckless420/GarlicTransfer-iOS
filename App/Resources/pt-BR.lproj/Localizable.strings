@@ -1486,3 +1486,7 @@
 "Invalid or oversized encrypted save image." = "Imagem de save criptografado inválida ou muito grande.";
 
 "Invalid returned PS5 image." = "Imagem de PS5 retornada inválida.";
+
+"Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "Criptografar requer um ZIP completo do save descriptografado. Para usar um arquivo modificado, substitua o arquivo correspondente na pasta do save descriptografado em Arquivos e escolha Criptografar saves descriptografados.";
+
+"Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "Este save de PS5 está criptografado. Escolha Descriptografar ou Reassinar em vez de Criptografar.";
