@@ -36,7 +36,7 @@
 
 ## Features
 
-| | |
+| Feature | Description |
 | --- | --- |
 | **PS5 transfers** | Discover and pair your console, download original saves and upload compatible saves over your local network. |
 | **Save processing** | Decrypt, encrypt and resign through authorized GarlicSaves workers, with automatic compatible batching and recoverable queues. |
