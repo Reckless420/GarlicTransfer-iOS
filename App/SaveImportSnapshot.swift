@@ -18,7 +18,7 @@ enum SaveImportSnapshot {
             let fresh=URL(fileURLWithPath:current.path)
             let values=try fresh.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
             guard values.isRegularFile==true,values.isSymbolicLink != true,let size=values.fileSize,size>0,size<=WorkerClient.maxRemoteInput else {
-                throw WorkerError.invalid("Choose a nonempty file or ZIP up to 200 MiB.")
+                throw WorkerError.invalid("Choose a nonempty file or ZIP up to 1 GiB.")
             }
             try fm.copyItem(at:fresh,to:target)
             try fm.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:target.path)

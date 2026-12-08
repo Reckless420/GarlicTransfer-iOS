@@ -52,6 +52,35 @@ final class DiskSaveIOTests:XCTestCase {
             XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath:outside.path).isEmpty)
         }
     }
+    func testDiskArchiveAbovePrevious200MiBLimit()throws {
+        try withFolder {root in
+            let size=201*1024*1024
+            let source=root.appendingPathComponent("source.bin")
+            try Data([0xAB]).write(to:source)
+            let handle=try FileHandle(forWritingTo:source)
+            try handle.truncate(atOffset:UInt64(size))
+            try handle.seek(toOffset:UInt64(size-1))
+            try handle.write(contentsOf:Data([0xCD]))
+            try handle.close()
+            let zip=root.appendingPathComponent("large.zip")
+            try DiskSaveIO.storedZIP([(name:"save.bin",url:source)],to:zip,limit:WorkerClient.maxRemoteInput)
+            let archiveSize=try XCTUnwrap(zip.resourceValues(forKeys:[.fileSizeKey]).fileSize)
+            XCTAssertGreaterThan(archiveSize,200*1024*1024)
+            let output=root.appendingPathComponent("output")
+            try FileManager.default.createDirectory(at:output,withIntermediateDirectories:false)
+            try SaveOwner.extractArchive(at:zip,to:output)
+            let restored=output.appendingPathComponent("save.bin")
+            XCTAssertEqual(try restored.resourceValues(forKeys:[.fileSizeKey]).fileSize,size)
+            XCTAssertEqual(try DiskSaveIO.prefix(restored,count:1),Data([0xAB]))
+            let reader=try FileHandle(forReadingFrom:restored)
+            defer{try? reader.close()}
+            try reader.seek(toOffset:UInt64(size-1))
+            XCTAssertEqual(try reader.read(upToCount:1),Data([0xCD]))
+            let rejected=root.appendingPathComponent("rejected.zip")
+            XCTAssertThrowsError(try DiskSaveIO.storedZIP([(name:"save.bin",url:source)],to:rejected,limit:200*1024*1024))
+            XCTAssertFalse(FileManager.default.fileExists(atPath:rejected.path))
+        }
+    }
     func testStoredArchiveRoundTripAndLimit()throws {
         try withFolder {root in
             let input=root.appendingPathComponent("input")

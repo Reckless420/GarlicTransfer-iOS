@@ -272,8 +272,10 @@ public final class WorkerClient: @unchecked Sendable {
     private let localDeriver:(@Sendable (Data,Data,Date) async throws -> DerivedKeys)?
     // The original single-request and local-worker safety ceiling.
     public static let maxInput = 80 * 1024 * 1024
-    // Bound archive processing to the existing validated ZIP parser ceiling.
-    public static let maxRemoteInput = 200 * 1024 * 1024
+    // File-backed hosted imports, exports and results share this client-side
+    // ceiling. The server may reject a smaller input. Keep chunk sizes and
+    // local worker / native transfer ceilings independent.
+    public static let maxRemoteInput = 1024 * 1024 * 1024
     static let jobStatusLimit=1024*1024
     public static let chunkSize = 10 * 1024 * 1024
     static func resultFitsLimit(written:Int64,expected:Int64)->Bool {

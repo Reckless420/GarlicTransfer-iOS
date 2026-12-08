@@ -416,7 +416,7 @@
 "%lld day" = "%lld jour";
 "%lld days" = "%lld jours";
 "Select GarlicTransfer-iOS and grant Actions read access for downloads, or read and write access for publishing. Public release downloads do not require a token." = "Sélectionnez GarlicTransfer-iOS et accordez l’accès en lecture à Actions pour télécharger, ou en lecture et écriture pour publier.\nLes téléchargements publics ne nécessitent pas de jeton.";
-"Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB." = "Exporte tous les emplacements déchiffrés vers Fichiers → GarlicTransfer → Exports.\nImportez ce ZIP dans Chiffrer, pas dans Déchiffrer.\nLimite · 200 Mio.";
+"Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB." = "Exporte tous les emplacements déchiffrés vers Fichiers → GarlicTransfer → Exports.\nImportez ce ZIP dans Chiffrer, pas dans Déchiffrer.\nLimite · 1 Gio.";
 "Choose folder in Files" = "Choisir un dossier dans Fichiers";
 "Share Workspace ZIP" = "Partager le ZIP de l’espace de travail";
 "Delete local save" = "Supprimer la sauvegarde locale";
@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "Supprime les sauvegardes locales, les résultats liés et les copies GarlicTransfer correspondantes dans Fichiers.\nLes sauvegardes PS5 et les exports séparés sont conservés.";
 "Batch decryption" = "Déchiffrement par lot";
 "Batch decryption (Experimental)" = "Déchiffrement par lot (expérimental)";
-"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 200 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "Regroupe jusqu’à 20 sauvegardes du même lot de téléchargement en une tâche GarlicSaves, dans la limite de 200 Mio au total.\nLes tâches acceptées, le chiffrement et le traitement local restent séparés.";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 1 GiB total. Existing accepted jobs, encryption and local processing stay separate." = "Regroupe jusqu’à 20 sauvegardes du même lot de téléchargement en une tâche GarlicSaves, dans la limite de 1 Gio au total.\nLes tâches acceptées, le chiffrement et le traitement local restent séparés.";
 
 "Queue all for this game (%lld)" = "Mettre tout ce jeu en file d’attente (%lld)";
 "Queue this download (%lld)" = "Mettre ce téléchargement en file d’attente (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "Échecs · %@";
 "Batch resigning" = "Resignature par lots";
 "Batch resigning (Experimental)" = "Resignature par lots (expérimental)";
-"Combine up to 20 compatible PS5 images for the same target account, up to 200 MiB per job. Incomplete results retain the accepted job." = "Combine jusqu’à 20 images PS5 compatibles pour le même compte cible, jusqu’à 200 Mio par tâche.\nLes résultats incomplets conservent la tâche acceptée.";
+"Combine up to 20 compatible PS5 images for the same target account, up to 1 GiB per job. Incomplete results retain the accepted job." = "Combine jusqu’à 20 images PS5 compatibles pour le même compte cible, jusqu’à 1 Gio par tâche.\nLes résultats incomplets conservent la tâche acceptée.";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "Placez un ZIP dans Fichiers → GarlicTransfer → Imports ou Exports.";
 "Import (%lld)" = "Importer (%lld)";
 "Title ID (PPSA12345)" = "ID de titre (PPSA12345)";
@@ -1052,7 +1052,7 @@
 "Local helper setup" = "Configuration du helper local";
 "No experimental decrypted saves found" = "Aucune sauvegarde déchiffrée expérimentale trouvée";
 "No local console configured" = "Aucune console locale configurée";
-"One ZIP containing the original encrypted image filenames (up to 200 MiB). Individual exports remain available." = "Un ZIP contenant les images chiffrées avec leurs noms d’origine (jusqu’à 200 MiB).\nLes exports individuels restent disponibles.";
+"One ZIP containing the original encrypted image filenames (up to 1 GiB). Individual exports remain available." = "Un ZIP contenant les images chiffrées avec leurs noms d’origine (jusqu’à 1 GiB).\nLes exports individuels restent disponibles.";
 "Only private local addresses are checked. No payloads are sent." = "Seules les adresses locales privées sont vérifiées. Aucun payload n’est envoyé.";
 "Payload listener reachable — local worker not verified" = "Récepteur de payload joignable — worker local non vérifié";
 "Read-only port checks. Running diagnostics does not deploy the helper, even with automatic deployment enabled." = "Vérifications de ports en lecture seule.\nLe diagnostic ne déploie pas le helper, même si le déploiement automatique est activé.";
@@ -1087,8 +1087,8 @@
 "Original downloads are preserved on your iPad. PS5 uploads are experimental and may overwrite saves." = "Les originaux sont conservés sur votre iPad.\nLes envois vers la PS5 sont expérimentaux et peuvent écraser des sauvegardes.";
 "Downloads artwork from PlayStation's image CDN and caches it on your iPhone." = "Télécharge les illustrations depuis le CDN de PlayStation et les met en cache sur votre iPhone.";
 "Downloads artwork from PlayStation's image CDN and caches it on your iPad." = "Télécharge les illustrations depuis le CDN de PlayStation et les met en cache sur votre iPad.";
-"Exports all decrypted slots to Files → On My iPhone → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB." = "Exporte tous les emplacements déchiffrés vers Fichiers → Sur mon iPhone → GarlicTransfer → Exports.\nImportez ce ZIP dans Chiffrer, pas dans Déchiffrer.\nLimite · 200 Mio.";
-"Exports all decrypted slots to Files → On My iPad → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB." = "Exporte tous les emplacements déchiffrés vers Fichiers → Sur mon iPad → GarlicTransfer → Exports.\nImportez ce ZIP dans Chiffrer, pas dans Déchiffrer.\nLimite · 200 Mio.";
+"Exports all decrypted slots to Files → On My iPhone → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB." = "Exporte tous les emplacements déchiffrés vers Fichiers → Sur mon iPhone → GarlicTransfer → Exports.\nImportez ce ZIP dans Chiffrer, pas dans Déchiffrer.\nLimite · 1 Gio.";
+"Exports all decrypted slots to Files → On My iPad → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB." = "Exporte tous les emplacements déchiffrés vers Fichiers → Sur mon iPad → GarlicTransfer → Exports.\nImportez ce ZIP dans Chiffrer, pas dans Déchiffrer.\nLimite · 1 Gio.";
 "Adjust the app's text size relative to your iPhone's system setting." = "Ajustez la taille du texte de l’app par rapport au réglage système de votre iPhone.";
 "Adjust the app's text size relative to your iPad's system setting." = "Ajustez la taille du texte de l’app par rapport au réglage système de votre iPad.";
 "Use Share IPA or import the downloaded file directly inside your signing app from Files → On My iPhone → GarlicTransfer → Updates." = "Utilisez Partager l’IPA ou importez le fichier depuis Fichiers → Sur mon iPhone → GarlicTransfer → Updates dans votre application de signature.";

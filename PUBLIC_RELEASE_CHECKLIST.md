@@ -57,3 +57,6 @@ Source publication and a verified binary release are separate milestones. The ca
 - [ ] Finish game-cover URL/artwork and upstream branding review. Confirm font notices and exact corresponding source for each distributed IPA and helper, including build scripts and source SHA for same-tag replacement (GPL-3.0 section 6).
 - [ ] Confirm a private security/privacy contact route and maintainer-approved public contact details. Test links on exact release IPA.
 - [ ] Keep live promotion disabled until the legal/privacy/accessibility review and other release gates are approved. Candidate documentation is not legal clearance.
+
+### Large save archive follow-up
+- [ ] Verify the 1 GiB client-side hosted archive ceiling with a disposable large save batch, live server acceptance, result verification, low disk space and cancellation on supported hardware. Preserve the separate native image and local worker limits.

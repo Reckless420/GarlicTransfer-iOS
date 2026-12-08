@@ -140,7 +140,7 @@ public enum DiskSaveIO {
             let item=try SaveOwner.extractEncryptedResult(at:source,to:folder,limit:limit-total)
             guard names.insert(item.name.lowercased()).inserted else{throw WorkerError.invalid("Two results have the same save filename. Select one per filename or export them separately.")}
             let size=try item.url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
-            guard size>0,size<=limit-total else{throw WorkerError.invalid("Combined export exceeds 200 MiB. Select fewer saves.")}
+            guard size>0,size<=limit-total else{throw WorkerError.invalid("Combined export exceeds 1 GiB. Select fewer saves.")}
             total+=size;entries.append(item)
         }
         try storedZIP(entries,to:destination,limit:limit)

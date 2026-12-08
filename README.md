@@ -102,7 +102,7 @@ Open **Download Saves**, select your saves and follow the console instructions. 
 
 Choose **Decrypt**, **Encrypt** or **Resign** in Saves. Import supported files or select existing saves, choose the target PSN account where required and start the queue in Activity. Decrypted workspaces can be accessed through Files.
 
-Compatible GarlicSaves jobs batch automatically. The release candidate supports up to 20 saves per job and a 200 MiB combined archive limit, subject to device resources, compatibility and server restrictions. Local worker jobs remain individual, with an 80 MiB input ceiling. Remote inputs above 80 MiB use chunked uploads.
+Compatible GarlicSaves jobs batch automatically. The release candidate supports up to 20 saves per job and a 1 GiB client-side combined archive limit, subject to device resources, compatibility and server restrictions. Larger inputs have not yet been verified against the live service or on the lowest-memory supported iOS device. Local worker jobs remain individual, with an 80 MiB input ceiling. Remote inputs above 80 MiB use chunked uploads.
 
 **Hosted free queue:** GarlicSaves limits the shared free queue to 250 queued jobs. When fresh free-queue statistics reach that limit, new free hosted submissions wait for space. Already accepted jobs remain recoverable, local saves stay intact, and verified Priority accounts are not subject to this free-tier limit. The server makes the final admission decision. Queue availability refreshes while the app is active (normally every 15 seconds, every 10 seconds near capacity, with backoff on errors). This is a read-only check, not automatic job submission. Interrupted jobs require a manual Start / resume queue action. Accepted job IDs and recovery checkpoints remain saved.
 

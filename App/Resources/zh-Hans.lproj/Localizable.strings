@@ -416,7 +416,7 @@
 "%lld day" = "%lld 天";
 "%lld days" = "%lld 天";
 "Select GarlicTransfer-iOS and grant Actions read access for downloads, or read and write access for publishing. Public release downloads do not require a token." = "选择 GarlicTransfer-iOS，下载需要 Actions 读取权限，发布需要读取和写入权限。\n下载公开版本无需令牌。";
-"Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB." = "将所有已解密存档槽位导出到“文件”→ GarlicTransfer → Exports。\n请在“加密”中导入此 ZIP，而不是在“解密”中导入。\n上限为 200 MiB。";
+"Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB." = "将所有已解密存档槽位导出到“文件”→ GarlicTransfer → Exports。\n请在“加密”中导入此 ZIP，而不是在“解密”中导入。\n上限为 1 GiB。";
 "Choose folder in Files" = "在“文件”中选择文件夹";
 "Share Workspace ZIP" = "分享工作区 ZIP";
 "Delete local save" = "删除本地存档";
@@ -689,7 +689,7 @@
 "Delete local saves, linked results and matching GarlicTransfer Files copies. PS5 saves and separate exports are kept." = "删除本地存档、关联结果以及 GarlicTransfer 在“文件”中的对应副本。\nPS5 存档和单独导出的文件将保留。";
 "Batch decryption" = "批量解密";
 "Batch decryption (Experimental)" = "批量解密（实验性）";
-"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 200 MiB total. Existing accepted jobs, encryption and local processing stay separate." = "将同一下载批次中的最多 20 个存档合并为一个 GarlicSaves 任务，总计不超过 200 MiB。\n已接受的任务、加密和本地处理保持独立。";
+"Combine up to 20 saves from the same download batch into one GarlicSaves job, up to 1 GiB total. Existing accepted jobs, encryption and local processing stay separate." = "将同一下载批次中的最多 20 个存档合并为一个 GarlicSaves 任务，总计不超过 1 GiB。\n已接受的任务、加密和本地处理保持独立。";
 
 "Queue all for this game (%lld)" = "将此游戏的全部存档加入队列 (%lld)";
 "Queue this download (%lld)" = "将此次下载加入队列 (%lld)";
@@ -856,7 +856,7 @@
 "Failed: %@" = "失败 %@";
 "Batch resigning" = "批量重签名";
 "Batch resigning (Experimental)" = "批量重签名（实验性）";
-"Combine up to 20 compatible PS5 images for the same target account, up to 200 MiB per job. Incomplete results retain the accepted job." = "最多将 20 个兼容的 PS5 镜像合并为同一目标账户的任务，每个任务最多 200 MiB。\n结果不完整时保留已接受的任务。";
+"Combine up to 20 compatible PS5 images for the same target account, up to 1 GiB per job. Incomplete results retain the accepted job." = "最多将 20 个兼容的 PS5 镜像合并为同一目标账户的任务，每个任务最多 1 GiB。\n结果不完整时保留已接受的任务。";
 "Place a ZIP in Files → GarlicTransfer → Imports or Exports." = "将 ZIP 放入“文件 → GarlicTransfer → Imports 或 Exports”。";
 "Import (%lld)" = "导入（%lld）";
 "Title ID (PPSA12345)" = "游戏 ID（PPSA12345）";
@@ -1052,7 +1052,7 @@
 "Local helper setup" = "本地助手设置";
 "No experimental decrypted saves found" = "未找到实验性解密存档";
 "No local console configured" = "未配置本地主机";
-"One ZIP containing the original encrypted image filenames (up to 200 MiB). Individual exports remain available." = "一个 ZIP 包含使用原始文件名的加密镜像（最多 200 MiB）。\n仍可单独导出。";
+"One ZIP containing the original encrypted image filenames (up to 1 GiB). Individual exports remain available." = "一个 ZIP 包含使用原始文件名的加密镜像（最多 1 GiB）。\n仍可单独导出。";
 "Only private local addresses are checked. No payloads are sent." = "仅检查私有本地地址，不发送载荷。";
 "Payload listener reachable — local worker not verified" = "载荷监听器可达 — 本地 worker 未验证";
 "Read-only port checks. Running diagnostics does not deploy the helper, even with automatic deployment enabled." = "只读端口检查。\n即使启用自动部署，运行诊断也不会部署助手。";
@@ -1087,8 +1087,8 @@
 "Original downloads are preserved on your iPad. PS5 uploads are experimental and may overwrite saves." = "原始下载文件保存在你的 iPad上。\nPS5 上传为实验性功能，可能覆盖存档。";
 "Downloads artwork from PlayStation's image CDN and caches it on your iPhone." = "从 PlayStation 图片 CDN 下载游戏图片并缓存在你的 iPhone上。";
 "Downloads artwork from PlayStation's image CDN and caches it on your iPad." = "从 PlayStation 图片 CDN 下载游戏图片并缓存在你的 iPad上。";
-"Exports all decrypted slots to Files → On My iPhone → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB." = "将所有已解密存档槽位导出到“文件”→ 我的 iPhone → GarlicTransfer → Exports。\n请在“加密”中导入此 ZIP，而不是在“解密”中导入。\n上限为 200 MiB。";
-"Exports all decrypted slots to Files → On My iPad → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB." = "将所有已解密存档槽位导出到“文件”→ 我的 iPad → GarlicTransfer → Exports。\n请在“加密”中导入此 ZIP，而不是在“解密”中导入。\n上限为 200 MiB。";
+"Exports all decrypted slots to Files → On My iPhone → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB." = "将所有已解密存档槽位导出到“文件”→ 我的 iPhone → GarlicTransfer → Exports。\n请在“加密”中导入此 ZIP，而不是在“解密”中导入。\n上限为 1 GiB。";
+"Exports all decrypted slots to Files → On My iPad → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB." = "将所有已解密存档槽位导出到“文件”→ 我的 iPad → GarlicTransfer → Exports。\n请在“加密”中导入此 ZIP，而不是在“解密”中导入。\n上限为 1 GiB。";
 "Adjust the app's text size relative to your iPhone's system setting." = "相对于你的 iPhone 系统设置调整应用的文字大小。";
 "Adjust the app's text size relative to your iPad's system setting." = "相对于你的 iPad 系统设置调整应用的文字大小。";
 "Use Share IPA or import the downloaded file directly inside your signing app from Files → On My iPhone → GarlicTransfer → Updates." = "使用分享 IPA，或在签名应用中从“文件 → 我的 iPhone → GarlicTransfer → Updates”导入下载的文件。";

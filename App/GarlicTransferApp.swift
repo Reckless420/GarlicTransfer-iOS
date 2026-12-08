@@ -4311,7 +4311,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Button("Choose folder in Files"){openImport(.export)}
                     } label: {Label("Export Decrypted Game ZIP",systemImage:"archivebox")}
                     .disabled(model.busy || model.publishingFiles)
-                    Text(LocalizedStringKey(DeviceCopy.text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 200 MiB."))).garlicFont(.caption).foregroundStyle(.secondary)
+                    Text(LocalizedStringKey(DeviceCopy.text("Exports all decrypted slots to Files → GarlicTransfer → Exports. Import this ZIP under Encrypt, not Decrypt. Limit 1 GiB."))).garlicFont(.caption).foregroundStyle(.secondary)
                     if model.exportingWorkspace {ProgressView("Creating ZIP…")}
                     if !model.workspaceStatus.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.workspaceStatus)).garlicFont(.caption).textSelection(.enabled)}
                     if let url=model.workspaceExport {ShareLink(item:url){Label("Share Save ZIP",systemImage:"square.and.arrow.up")}}
@@ -4592,7 +4592,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             .disabled(model.busy || selected.isEmpty)
                     }
                 }
-                Text("One ZIP containing the original encrypted image filenames (up to 200 MiB). Individual exports remain available.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("One ZIP containing the original encrypted image filenames (up to 1 GiB). Individual exports remain available.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             if !model.completedBatchExportStatus.isEmpty {
                 Text(model.displayStatus(model.completedBatchExportStatus,privateMode:privacyMode)).garlicFont(.caption)
