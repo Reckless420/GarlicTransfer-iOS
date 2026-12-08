@@ -10,9 +10,9 @@ import GarlicCore
     @ObservedObject var model:Model
     let onQueued:()->Void
     @Environment(\.dismiss) private var dismiss
-    @State private var source:UUID?
+    @State private var sourceChoice:SampleChoice?
     @State private var sourceInfo:SaveOwner.RegionSample?
-    @State private var loadedSource:UUID?
+    @State private var loadedSource:SampleChoice?
     @State private var sourceError=""
     @State private var sourceLoading=false
     @State private var account:UUID?
@@ -28,6 +28,7 @@ import GarlicCore
     @State private var manualKeyTitle=""
     @State private var importing=false
     @State private var importingZIP=false
+    @State private var importingSource=false
     @State private var advanced=false
     @State private var useDestinationSample=false
     @State private var confirmSimple=false
@@ -36,6 +37,15 @@ import GarlicCore
     private var target:String {model.psnAccounts.accounts.first{$0.id==account}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()}
     private var normalized:String {title.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()}
     private var candidates:[Item] {model.items.filter{$0.operation == .decrypt && $0.phase=="done" && model.resultURL($0) != nil}}
+    private var source:UUID? {
+        if case .local(let id)?=sourceChoice{return id}
+        return nil
+    }
+    private var localSource:Binding<UUID?> {
+        Binding(get:{source},set:{id in
+            sourceChoice=id.map{.local($0)}
+        })
+    }
     private var localSample:Binding<UUID?> {
         Binding(get:{
             if case .local(let id)?=sampleChoice{return id}
@@ -58,8 +68,8 @@ import GarlicCore
         destinationMatch.allowsConversion(confirmed:confirmedDestination)
     }
     private var ready:Bool {
-        guard let source,loadedSource==source,let sourceInfo,sourceInfo.titleID != normalized,
-              candidates.contains(where:{$0.id==source}) else{return false}
+        guard let sourceChoice,loadedSource==sourceChoice,let sourceInfo,sourceInfo.titleID != normalized else{return false}
+        if case .local(let id)=sourceChoice,!candidates.contains(where:{$0.id==id}) {return false}
         if useDestinationSample {
             if case .local(let id)?=sampleChoice {
                 guard id != source,candidates.contains(where:{$0.id==id}) else{return false}
@@ -96,11 +106,16 @@ import GarlicCore
         }
     }
     private func queueConversion() {
-        guard ready,let source else{return}
+        guard ready,let sourceChoice,let sourceInfo else{return}
         let key=useDestinationSample ? selectedKey : nil
         guard !useDestinationSample || key != nil else{return}
         model.operation = .encrypt
-        model.queueHandoff([source],operation:.encrypt,target:target,region:normalized,keystone:key,regionConfirmed:confirmedDestination)
+        switch sourceChoice {
+        case .local(let id):
+            model.queueHandoff([id],operation:.encrypt,target:target,region:normalized,keystone:key,regionConfirmed:confirmedDestination)
+        case .file(let url):
+            model.queueImportedRegion(url,sourceTitle:sourceInfo.titleID,target:target,region:normalized,keystone:key,regionConfirmed:confirmedDestination)
+        }
         onQueued()
     }
     var body:some View {
@@ -108,11 +123,17 @@ import GarlicCore
             Form {
                 Group {
                 Section("Original save") {
-                    Picker("Save",selection:$source) {
+                    Picker("Save",selection:localSource) {
                         Text("Choose a decrypted result").tag(nil as UUID?)
                         ForEach(candidates) {item in Text(privacyMode ? "Save "+String(item.id.uuidString.prefix(8)) : saveLabel(item)).tag(Optional(item.id))}
                     }
-                    if candidates.isEmpty {Text("Decrypt a save first.")}
+                    Button("Import decrypted ZIP") {importingSource=true;importingZIP=true;importing=true}
+                        .disabled(!model.canManageSaves)
+                    if case .file(let url)?=sourceChoice {
+                        Text(privacyMode ? "Hidden in Privacy mode" : url.lastPathComponent)
+                            .garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                    Text("Encrypted saves must be decrypted before ReRegion.").garlicFont(.caption).foregroundStyle(.secondary)
                     if sourceLoading {ProgressView()}
                     if let sourceInfo {
                         Text(GameTitles.name(sourceInfo.titleID)+" ("+sourceInfo.titleID+")").font(.caption).foregroundStyle(.secondary)
@@ -126,7 +147,7 @@ import GarlicCore
                     if !sourceError.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : sourceError)).garlicFont(.caption).foregroundStyle(.orange)}
                 }
                 Section("Destination region") {
-                    if let info=sourceInfo,loadedSource==source,!sourceLoading {
+                    if let info=sourceInfo,loadedSource==sourceChoice,!sourceLoading {
                         let variants=GameTitles.regions.alternatives(for:info.titleID)
                         if variants.isEmpty {
                             Text("No regional variants found.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -184,7 +205,7 @@ import GarlicCore
                             Text(privacyMode ? "Save "+String(item.id.uuidString.prefix(8)) : saveLabel(item)).tag(Optional(item.id))
                         }
                     }
-                    Button("Import decrypted sample ZIP") {importingZIP=true;importing=true}
+                    Button("Import decrypted sample ZIP") {importingSource=false;importingZIP=true;importing=true}
                     if sampleLoading {ProgressView()}
                     if let sampleInfo {
                         Label(GameTitles.name(sampleInfo.titleID)+" ("+sampleInfo.titleID+")",systemImage:sampleInfo.titleID==normalized ? "checkmark.circle.fill" : "exclamationmark.circle")
@@ -199,7 +220,7 @@ import GarlicCore
                     if !sampleError.isEmpty {Text(model.localized(privacyMode ? "Hidden in Privacy mode" : sampleError)).garlicFont(.caption).foregroundStyle(.orange)}
                     Text("Create a save in the destination game, download and decrypt it, then choose it here. The original save is not replaced.").garlicFont(.caption).foregroundStyle(.secondary)
                     DisclosureGroup("Advanced",isExpanded:$advanced) {
-                        Button("Choose destination keystone") {importingZIP=false;importing=true}
+                        Button("Choose destination keystone") {importingSource=false;importingZIP=false;importing=true}
                             .disabled(destinationMatch == .invalid)
                         if manualKey != nil && manualKeyTitle==normalized {Label("Manual keystone selected",systemImage:"checkmark.circle.fill").foregroundStyle(.green)}
                         Text("Use the destination region's own 96- or 1024-byte PS5 keystone. Compatibility is game-dependent.").garlicFont(.caption)
@@ -236,6 +257,10 @@ import GarlicCore
             .fileImporter(isPresented:$importing,allowedContentTypes:importingZIP ? [.zip] : [.item],allowsMultipleSelection:false){result in
                 do {
                     guard let url=try result.get().first else{return}
+                    if importingSource {
+                        sourceChoice = .file(url)
+                        return
+                    }
                     if importingZIP {
                         sampleInfo=nil;sampleError="";manualKey=nil;error=""
                         sampleChoice = .file(url)
@@ -248,7 +273,11 @@ import GarlicCore
                     guard bytes.count==size else{throw WorkerError.invalid("Keystone changed")}
                     sampleChoice=nil;sampleInfo=nil;sampleError=""
                     manualKey=bytes;manualKeyTitle=normalized;error=""
-                } catch {if importingZIP {sampleError=error.localizedDescription} else {manualKey=nil;self.error=error.localizedDescription}}
+                } catch {
+                    if importingSource {sourceError=error.localizedDescription}
+                    else if importingZIP {sampleError=error.localizedDescription}
+                    else {manualKey=nil;self.error=error.localizedDescription}
+                }
             }
         }
         .onAppear {
@@ -257,22 +286,37 @@ import GarlicCore
                 initializedAccount=true
             }
         }
-        .onChange(of:source) {_,_ in
+        .onChange(of:sourceChoice) {_,_ in
             title="";sampleChoice=nil;sampleInfo=nil;manualKey=nil;manualKeyTitle="";confirmedDestination=false
         }
         .onChange(of:normalized) {_,_ in manualKey=nil;manualKeyTitle="";confirmedDestination=false}
         .onChange(of:sampleChoice) {_,_ in confirmedDestination=false}
         .onChange(of:useDestinationSample) {_,_ in confirmedDestination=false}
-        .task(id:source) {
+        .task(id:sourceChoice) {
             sourceInfo=nil;loadedSource=nil;sourceError="";sourceLoading=false
-            guard let id=source,let item=candidates.first(where:{$0.id==id}),let url=model.resultURL(item) else{return}
+            guard let choice=sourceChoice else{return}
+            let url:URL
+            switch choice {
+            case .local(let id):
+                guard let item=candidates.first(where:{$0.id==id}),let local=model.resultURL(item) else{return}
+                url=local
+            case .file(let file):url=file
+            }
             sourceLoading=true
+            let limit=model.saveInputLimit
             do {
-                let info=try await Task.detached(priority:.utility){try SaveOwner.regionSample(at:url)}.value
-                guard !Task.isCancelled,source==id else{return}
-                sourceInfo=info;loadedSource=id
-            } catch {guard !Task.isCancelled,source==id else{return};sourceError=error.localizedDescription}
-            if !Task.isCancelled,source==id {sourceLoading=false}
+                let work=Task.detached(priority:.utility){
+                    let access=url.startAccessingSecurityScopedResource()
+                    defer{if access{url.stopAccessingSecurityScopedResource()}}
+                    let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                    guard size>0,SaveInputBudget.canBuffer(size,ceiling:limit) else{throw WorkerError.invalid("Not enough available device memory for ReRegion.")}
+                    return try SaveOwner.regionSample(at:url)
+                }
+                let info=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                guard !Task.isCancelled,sourceChoice==choice else{return}
+                sourceInfo=info;loadedSource=choice
+            } catch {guard !Task.isCancelled,sourceChoice==choice else{return};sourceError=error.localizedDescription}
+            if !Task.isCancelled,sourceChoice==choice {sourceLoading=false}
         }
         .task(id:sampleChoice) {
             sampleInfo=nil;loadedSample=nil;sampleError="";sampleLoading=false

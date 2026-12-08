@@ -1455,3 +1455,4 @@
 "Save log and continue to GitHub" = "Salvar log e continuar para o GitHub";
 "Search all PS5s" = "Buscar todos os PS5";
 "Local Jailbreak & Compatibility Testing" = "Testes de jailbreak local e compatibilidade";
+"Encrypted saves must be decrypted before ReRegion." = "Saves criptografados precisam ser descriptografados antes do ReRegion.";

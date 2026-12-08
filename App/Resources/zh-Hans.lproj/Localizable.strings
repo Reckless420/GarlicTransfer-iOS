@@ -1455,3 +1455,4 @@
 "Save log and continue to GitHub" = "保存日志并继续前往 GitHub";
 "Search all PS5s" = "搜索所有 PS5";
 "Local Jailbreak & Compatibility Testing" = "本地越狱与兼容性测试";
+"Encrypted saves must be decrypted before ReRegion." = "加密存档必须先解密，再进行 ReRegion。";

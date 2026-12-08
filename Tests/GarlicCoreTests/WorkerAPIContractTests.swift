@@ -255,6 +255,25 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(calls.value,1)
     }
 
+    func testFastTransferQueueProbeHonorsShortDeadline()async {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.url?.path,"/api/v1/stats")
+            XCTAssertLessThanOrEqual(request.timeoutInterval,1)
+            return (-1,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let start=ContinuousClock.now
+        do {
+            _=try await worker.transferQueueSnapshot(timeout:1)
+            XCTFail("Expected queue probe timeout")
+        } catch {}
+        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertEqual(calls.value,1)
+    }
+
     func testTransferJobProbeIsReadOnlyAndRejectsUnavailableEndpoint()async {
         let calls=RequestCounter()
         let (worker,host)=client {request in

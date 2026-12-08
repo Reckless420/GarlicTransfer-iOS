@@ -2217,6 +2217,47 @@ struct Item: Codable, QueueSubmissionEntry {
         try FileManager.default.createDirectory(at:url,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
         return url
     }
+    /// Imported decrypted workspaces take the same validated region rewrite
+    /// as a completed decrypt result. Never modify the user's selected ZIP.
+    func queueImportedRegion(_ url:URL,sourceTitle:String,target:String,region:String,keystone:Data?,regionConfirmed:Bool) {
+        guard canManageSaves,AccountID.valid(target),SaveOwner.validTitle(region) else{return}
+        let access=url.startAccessingSecurityScopedResource()
+        launch(localImport:true) { [self] in
+            defer{if access{url.stopAccessingSecurityScopedResource()}}
+            let staging=try makeSaveIOStaging()
+            defer{try? FileManager.default.removeItem(at:staging)}
+            let limit=saveInputLimit
+            let converted=staging.appendingPathComponent("converted.zip")
+            let work=Task.detached(priority:.utility){
+                let snapshot=try SaveImportSnapshot.copy(url,into:staging)
+                let size=try snapshot.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+                guard size>0,SaveInputBudget.canBuffer(size,ceiling:limit) else{throw WorkerError.invalid("Not enough available device memory for ReRegion.")}
+                let original=try Data(contentsOf:snapshot,options:.mappedIfSafe)
+                let info=try SaveOwner.regionSample(original)
+                guard info.titleID==sourceTitle,GameTitles.regionMatch(region,source:info.titleID).allowsConversion(confirmed:regionConfirmed) else {
+                    throw WorkerError.invalid("Choose a different regional title ID and verify any catalogue warning.")
+                }
+                let bytes=try SaveOwner.prepareRegion(original,target:region,keystone:keystone,limit:limit)
+                try bytes.write(to:converted,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            }
+            try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+            try Task.checkCancellation()
+            let id=UUID(),folder=directory.appendingPathComponent(id.uuidString,isDirectory:true)
+            try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+            let old=items
+            do {
+                let local=folder.appendingPathComponent("workspace.zip")
+                try FileManager.default.copyItem(at:converted,to:local)
+                try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
+                var item=Item(id:id,filename:url.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target)
+                item.targetTitleID=region
+                item.importSessionID=UUID();item.importedAt=Date()
+                appendToQueue(item)
+                try persist()
+                status="Queued 1 encrypt job(s). Tap Start / resume queue."
+            } catch {items=old;try? FileManager.default.removeItem(at:folder);throw error}
+        }
+    }
     func queueHandoff(_ ids:[UUID], operation next:GarlicCore.Operation, target:String, region:String? = nil, keystone:Data? = nil,regionConfirmed:Bool=false) {
         guard !busy,queueAvailable else { return }
         launch { [self] in
