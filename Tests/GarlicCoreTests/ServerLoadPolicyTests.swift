@@ -20,6 +20,13 @@ final class ServerLoadPolicyTests:XCTestCase {
         XCTAssertEqual(decision(-1),.unknown)
         XCTAssertEqual(decision(10,-1),.unknown)
     }
+    func testPriorityTransferStillRequiresWorkers() {
+        let now=Date(timeIntervalSince1970:10000)
+        XCTAssertEqual(TransferOraclePreflight.decision(queued:1000,workers:5,timestamp:now,now:now,priority:true),.ready)
+        XCTAssertEqual(TransferOraclePreflight.decision(queued:1000,workers:0,timestamp:now,now:now,priority:true),.deferTransfer)
+        XCTAssertEqual(TransferOraclePreflight.decision(queued:1000,workers:5,timestamp:now.addingTimeInterval(-61),now:now,priority:true),.unknown)
+        XCTAssertEqual(TransferOraclePreflight.decision(queued:1000,workers:5,timestamp:now,now:now),.deferTransfer)
+    }
     func testFreeQueueMonitorCadence() {
         XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:nil,failed:false),15)
         XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:199,failed:false),15)

@@ -568,7 +568,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 if FreeQueuePolicy.blocksNew(freeQueued:snapshot.freeQueued,timestamp:snapshot.updatedAt,now:Date(),priority:hasVerifiedPriority) {
                     throw WorkerError.invalid(FreeQueuePolicy.fullMessage)
                 }
-                switch TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date()) {
+                switch TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date(),priority:hasVerifiedPriority) {
                 case .unknown:break
                 case .ready:report("GarlicSaves queue checked: \(snapshot.queued) queued.")
                 case .warn:report("GarlicSaves is busy: \(snapshot.queued) queued. PS5 session keys may arrive too late.")

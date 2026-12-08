@@ -1,4 +1,33 @@
 import Foundation
+import CoreFoundation
+
+private enum StatsWire {
+    static func object(_ data:Data)throws->[String:Any] {
+        guard data.count<=2*1024*1024,let value=try JSONSerialization.jsonObject(with:data) as? [String:Any] else {
+            throw WorkerError.invalid("Invalid statistics response")
+        }
+        return value
+    }
+    static func integer(_ value:Any?)->Int? {
+        if let s=value as? String {return Int(s)}
+        guard let n=value as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID() else{return nil}
+        return Int(n.stringValue) ?? Int(exactly:n.doubleValue)
+    }
+    static func number(_ value:Any?)->Double? {
+        if let s=value as? String {return Double(s).flatMap{$0.isFinite ? $0 : nil}}
+        guard let n=value as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),n.doubleValue.isFinite else{return nil}
+        return n.doubleValue
+    }
+    static func normalize(_ row:inout [String:Any],integers:[String],numbers:[String]) {
+        for key in integers {if let n=integer(row[key]) {row[key]=n}}
+        for key in numbers {if let n=number(row[key]) {row[key]=n}}
+    }
+    static func queue(_ data:Data)throws->[String:Any] {
+        var row=try object(data)
+        normalize(&row,integers:["queued","free_queued","workers_online","priority_queued","free_running","priority_running"],numbers:["timestamp"])
+        return row
+    }
+}
 
 /// Public aggregate response from GET /api/v1/stats (no authentication).
 public struct GarlicStatsSnapshot:Codable,Sendable {
@@ -28,6 +57,9 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     }
     public let queued:Int
     public let freeQueued:Int?
+    public let priorityQueued:Int?
+    public let freeRunning:Int?
+    public let priorityRunning:Int?
     public let workersOnline:Int
     public let onlineNow:Int
     public let totalUsers:Int
@@ -42,17 +74,34 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     enum CodingKeys:String,CodingKey {
         case queued,freeQueued="free_queued",workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
+        case priorityQueued="priority_queued",freeRunning="free_running",priorityRunning="priority_running"
         case usersPerDay="users_per_day",wau,weeklyJobs="weekly_jobs",stats,opStats="op_stats",timestamp
     }
     public static func parse(_ data:Data)throws->Self {
-        let result=try JSONDecoder().decode(Self.self,from:data)
+        var row=try StatsWire.queue(data)
+        StatsWire.normalize(&row,integers:["online_now","total_users","wau","weekly_jobs"],numbers:["users_per_day"])
+        if var totals=row["stats"] as? [String:Any] {
+            for key in ["save_submissions_per_min","ppr_submissions_per_min"] where totals[key]==nil || totals[key] is NSNull {
+                if let value=row[key] {totals[key]=value}
+            }
+            StatsWire.normalize(&totals,integers:["done","failed","total"],numbers:["spm","save_submissions_per_min","ppr_submissions_per_min"])
+            row["stats"]=totals
+        }
+        if let operations=row["op_stats"] as? [[String:Any]] {
+            row["op_stats"]=operations.map { original in
+                var op=original
+                for key in ["done","failed","total"] {if let n=StatsWire.integer(op[key]) {op[key]=String(n)}}
+                return op
+            }
+        }
+        let result=try JSONDecoder().decode(Self.self,from:JSONSerialization.data(withJSONObject:row))
         func validRate(_ rate:String)->Bool {
             guard rate.hasSuffix("%"),let n=Double(rate.dropLast()),n.isFinite else{return false}
             return (0...100).contains(n)
         }
         guard [result.queued,result.workersOnline,result.onlineNow,result.totalUsers,result.wau,result.weeklyJobs,
                result.stats.done,result.stats.failed,result.stats.total].allSatisfy({$0>=0}),
-              result.freeQueued.map({$0>=0}) ?? true,
+              [result.freeQueued,result.priorityQueued,result.freeRunning,result.priorityRunning].compactMap({$0}).allSatisfy({$0>=0}),
               result.stats.done<=result.stats.total,result.stats.failed<=result.stats.total,
               result.usersPerDay.isFinite,result.usersPerDay>=0,result.stats.spm.isFinite,result.stats.spm>=0,
               [result.saveSubmissionsPerMin,result.pprSubmissionsPerMin].compactMap({$0}).allSatisfy({$0.isFinite && $0>=0}),
@@ -99,10 +148,12 @@ public enum FreeQueuePolicy {
 /// Never use stale or future-dated snapshots to block a transfer.
 public enum TransferOraclePreflight {
     public enum Decision:Equatable,Sendable {case unknown,ready,warn,deferTransfer}
-    public static func decision(queued:Int,workers:Int,timestamp:Date,now:Date)->Decision {
+    public static func decision(queued:Int,workers:Int,timestamp:Date,now:Date,priority:Bool=false)->Decision {
         let age=now.timeIntervalSince(timestamp)
         guard age.isFinite,age>=(-5),age<=60,queued>=0,workers>=0 else{return .unknown}
-        if workers==0 || queued>=300 {return .deferTransfer}
+        if workers==0 {return .deferTransfer}
+        if priority {return .ready}
+        if queued>=300 {return .deferTransfer}
         if queued>=100 {return .warn}
         return .ready
     }
@@ -120,7 +171,8 @@ public struct TransferOracleQueueSnapshot:Decodable,Sendable {
     }
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     public static func parse(_ data:Data)throws->Self {
-        let result=try JSONDecoder().decode(Self.self,from:data)
+        let row=try StatsWire.queue(data)
+        let result=try JSONDecoder().decode(Self.self,from:JSONSerialization.data(withJSONObject:row))
         guard result.queued>=0,result.workersOnline>=0,result.freeQueued.map({$0>=0}) ?? true,result.timestamp.isFinite,result.timestamp>0 else {
             throw WorkerError.invalid("Invalid GarlicSaves queue statistics.")
         }

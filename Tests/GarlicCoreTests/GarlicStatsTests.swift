@@ -46,6 +46,28 @@ final class GarlicStatsTests:XCTestCase {
         let missing=updated.replacingOccurrences(of:"52.5",with:"null")
         XCTAssertNil(try GarlicStatsSnapshot.parse(Data(missing.utf8)).saveSubmissionsPerMin)
     }
+    func testCompatibleNumericFormatsAndTopLevelRates()throws {
+        var row=try XCTUnwrap(JSONSerialization.jsonObject(with:Data(response.utf8)) as? [String:Any])
+        row["queued"]="250";row["free_queued"]="250";row["priority_queued"]=2
+        row["timestamp"]="1796435133"
+        row["save_submissions_per_min"]="12.5"
+        var ops=try XCTUnwrap(row["op_stats"] as? [[String:Any]])
+        ops[0]["done"]=441582
+        row["op_stats"]=ops
+        let bytes=try JSONSerialization.data(withJSONObject:row)
+        let parsed=try GarlicStatsSnapshot.parse(bytes)
+        XCTAssertEqual(parsed.freeQueued,250)
+        XCTAssertEqual(parsed.priorityQueued,2)
+        XCTAssertEqual(parsed.saveSubmissionsPerMin,12.5)
+        XCTAssertEqual(parsed.opStats[0].doneCount,441582)
+        XCTAssertEqual(try TransferOracleQueueSnapshot.parse(bytes).queued,250)
+        row.removeValue(forKey:"stats")
+        let partial=try JSONSerialization.data(withJSONObject:row)
+        XCTAssertThrowsError(try GarlicStatsSnapshot.parse(partial))
+        XCTAssertEqual(try TransferOracleQueueSnapshot.parse(partial).freeQueued,250)
+        row["queued"]=true
+        XCTAssertThrowsError(try TransferOracleQueueSnapshot.parse(JSONSerialization.data(withJSONObject:row)))
+    }
     func testRejectInvalidResponse()throws {
         XCTAssertThrowsError(try GarlicStatsSnapshot.parse(Data("<html>Login</html>".utf8)))
         XCTAssertThrowsError(try GarlicStatsSnapshot.parse(Data(response.replacingOccurrences(of:"\"queued\":11",with:"\"queued\":-1").utf8)))
