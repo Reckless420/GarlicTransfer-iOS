@@ -359,6 +359,7 @@ import GarlicCore
     @State private var initializedSelection=false
     @AppStorage("downloadGameCovers") private var showCovers=false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var expandedUsers:Set<String>=[]
     @State private var expandedDates:Set<String>=[]
     private var originals:[DownloadedFile] {model.downloadedFiles.filter{SaveOwner.validTitle($0.title)}.sorted{
         ($0.downloadedAt ?? .distantPast) > ($1.downloadedAt ?? .distantPast)
@@ -439,16 +440,17 @@ import GarlicCore
         let date:Date?
         let entries:[Entry]
     }
+    private struct UploadGameGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
+        let id:String
+        let dates:[UploadDateGroup<Entry>]
+        var title:String {id == "imported" ? "Imported saves" : GameTitles.name(id)}
+        var ids:Set<UUID> {Set(dates.flatMap{$0.entries.map(\.id)})}
+    }
     private struct UploadUserGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
         let id:String
         let name:String
-        let dates:[UploadDateGroup<Entry>]
-        var ids:Set<UUID> {Set(dates.flatMap{$0.entries.map(\.id)})}
-    }
-    private struct UploadGameGroup<Entry:Identifiable>:Identifiable where Entry.ID == UUID {
-        let id:String
-        let users:[UploadUserGroup<Entry>]
-        var title:String {id == "imported" ? "Imported saves" : GameTitles.name(id)}
+        let games:[UploadGameGroup<Entry>]
+        var ids:Set<UUID> {games.reduce(into:Set<UUID>()){$0.formUnion($1.ids)}}
     }
     private func fileDate(_ url:URL?)->Date? {
         guard let url else{return nil}
@@ -457,9 +459,9 @@ import GarlicCore
     private func downloadSession(_ file:DownloadedFile)->String {
         file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
     }
-    private func groups<Entry>(_ choices:[UploadChoice<Entry>])->[UploadGameGroup<Entry>] where Entry:Identifiable,Entry.ID == UUID {
-        Dictionary(grouping:choices,by:\.game).map { game,values in
-            let users=Dictionary(grouping:values,by:\.ownerKey).map { owner,rows in
+    private func groups<Entry>(_ choices:[UploadChoice<Entry>])->[UploadUserGroup<Entry>] where Entry:Identifiable,Entry.ID == UUID {
+        Dictionary(grouping:choices,by:\.ownerKey).map { owner,values in
+            let games=Dictionary(grouping:values,by:\.game).map { game,rows in
                 let dates=Dictionary(grouping:rows,by:\.session).map { session,entries in
                     let sorted=entries.sorted {
                         let order=$0.name.localizedStandardCompare($1.name)
@@ -470,19 +472,19 @@ import GarlicCore
                     let a=$0.date ?? .distantPast,b=$1.date ?? .distantPast
                     return a==b ? $0.id<$1.id : a>b
                 }
-                let name=rows.map(\.ownerName).sorted().first ?? model.localized("Unknown user")
-                return UploadUserGroup(id:owner,name:name,dates:dates)
+                return UploadGameGroup(id:game,dates:dates)
             }.sorted {
-                let order=$0.name.localizedStandardCompare($1.name)
+                let order=$0.title.localizedStandardCompare($1.title)
                 return order == .orderedSame ? $0.id<$1.id : order == .orderedAscending
             }
-            return UploadGameGroup(id:game,users:users)
+            let name=values.map(\.ownerName).sorted().first ?? model.localized("Unknown user")
+            return UploadUserGroup(id:owner,name:name,games:games)
         }.sorted {
-            let order=$0.title.localizedStandardCompare($1.title)
+            let order=$0.name.localizedStandardCompare($1.name)
             return order == .orderedSame ? $0.id<$1.id : order == .orderedAscending
         }
     }
-    private var processedGroups:[UploadGameGroup<Item>] {
+    private var processedGroups:[UploadUserGroup<Item>] {
         let files=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let items=Dictionary(model.items.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         return groups(candidates.map { item in
@@ -504,7 +506,7 @@ import GarlicCore
             return UploadChoice(entry:item,game:title,ownerKey:ownerKey,ownerName:ownerName,session:session+":"+account+":"+kind,date:item.importedAt ?? item.completedAt ?? fileDate(model.resultURL(item)),name:item.filename)
         })
     }
-    private var originalGroups:[UploadGameGroup<DownloadedFile>] {
+    private var originalGroups:[UploadUserGroup<DownloadedFile>] {
         groups(originals.map { file in
             let url=model.downloadedURL(file)
             let folderDate=(try? url.deletingLastPathComponent().resourceValues(forKeys:[.creationDateKey]))?.creationDate
@@ -594,12 +596,17 @@ import GarlicCore
             .accessibilityAddTraits(selected.contains(id) ? .isSelected : [])
     }
 
-    private func groupedUsers<Entry,Row:View>(_ game:UploadGameGroup<Entry>,original:Bool,numbers:[String:Int],@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
-        ForEach(game.users) {user in
-            let userKey=(original ? "original:" : "processed:")+game.id+"|"+user.id
-            userHeader(user,number:numbers[user.id] ?? 1)
-            ForEach(user.dates) {batch in
-                let dateKey=userKey+"|"+batch.id
+    private func userExpansion(_ key:String)->Binding<Bool> {
+        Binding(get:{expandedUsers.contains(key)},set:{expanded in
+            if expanded {expandedUsers.insert(key)} else {expandedUsers.remove(key)}
+        })
+    }
+
+    private func groupedGames<Entry,Row:View>(_ user:UploadUserGroup<Entry>,original:Bool,userKey:String,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
+        ForEach(user.games) {game in
+            gameHeader(game.id,title:game.title)
+            ForEach(game.dates) {batch in
+                let dateKey=userKey+"|"+game.id+"|"+batch.id
                 dateHeader(batch.date,ids:Set(batch.entries.map(\.id)),original:original,key:dateKey)
                 if expandedDates.contains(dateKey) {
                     ForEach(batch.entries) {entry in
@@ -610,12 +617,18 @@ import GarlicCore
         }
     }
 
-    private func groupedSaves<Entry,Row:View>(_ games:[UploadGameGroup<Entry>],original:Bool,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
-        let ownerKeys=Set(games.flatMap{$0.users.map(\.id)}).sorted()
+    private func groupedSaves<Entry,Row:View>(_ users:[UploadUserGroup<Entry>],original:Bool,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
+        let ownerKeys=users.map(\.id).sorted()
         let numbers=Dictionary(uniqueKeysWithValues:ownerKeys.enumerated().map{($0.element,$0.offset+1)})
-        return ForEach(games) {game in
-            gameHeader(game.id,title:game.title)
-            groupedUsers(game,original:original,numbers:numbers,row:row)
+        return ForEach(users) {user in
+            let userKey=(original ? "original:" : "processed:")+user.id
+            DisclosureGroup(isExpanded:userExpansion(userKey)) {
+                groupedGames(user,original:original,userKey:userKey,row:row)
+            } label:{
+                userHeader(user,number:numbers[user.id] ?? 1)
+                    .frame(minHeight:44)
+                    .contentShape(Rectangle())
+            }
         }
     }
 
