@@ -23,6 +23,16 @@ final class SaveGameGroupingTests:XCTestCase {
         XCTAssertEqual(SaveGameGrouping.sessionKey(id:id,importSession:nil,batch:batch,originalSelection:nil),batch.uuidString+":imported")
         XCTAssertNotEqual(SaveGameGrouping.sessionKey(id:id,importSession:nil,batch:batch,originalSelection:"a"),SaveGameGrouping.sessionKey(id:id,importSession:nil,batch:batch,originalSelection:"b"))
     }
+    func testRegionNamesUseDestinationAndKeepSlotLabel() {
+        XCTAssertEqual(SaveGameGrouping.regionLabel("Game_ppsa12345_slot01.zip",source:"PPSA12345",target:"PPSA54321"),"Game_PPSA54321_slot01.zip")
+        XCTAssertEqual(SaveGameGrouping.regionLabel("slot01.zip",source:"PPSA12345",target:"PPSA54321"),"PPSA54321 - slot01.zip")
+        XCTAssertEqual(SaveGameGrouping.regionLabel("PPSA12345.zip",source:"PPSA12345",target:"PPSA54321"),"PPSA54321.zip")
+        XCTAssertEqual(SaveGameGrouping.regionResultFilename(label:"PPSA54321 - slot01.zip",target:"PPSA54321",operation:.encrypt),"PPSA54321-slot01-encrypt.zip")
+        XCTAssertNil(SaveGameGrouping.regionResultFilename(label:"slot",target:"../bad",operation:.encrypt))
+        XCTAssertNil(SaveGameGrouping.regionResultFilename(label:"slot",target:"PPSA54321",operation:.decrypt))
+        let long=SaveGameGrouping.regionResultFilename(label:String(repeating:"🎮",count:100),target:"PPSA54321",operation:.resign)!
+        XCTAssertLessThan(long.utf8.count,255)
+    }
     func testTitleLineage() {
         let parent=[3:2,2:1,4:3,5:6,6:5]
         let original=[1:"ppsa00001"]

@@ -286,7 +286,7 @@ actor PublicSaveLibrary {
     }
     // Return a warning if extraction fails; the original result ZIP is
     // still made available. Never publish a partially extracted directory.
-    func publishResult(id:UUID,source:URL,operation:String,label:String,gameGroup:String? = nil)throws->String? {
+    func publishResult(id:UUID,source:URL,operation:String,label:String,gameGroup:String? = nil,regionTitle:String?=nil)throws->String? {
         try initialize()
         let category:String
         switch operation {
@@ -307,7 +307,10 @@ actor PublicSaveLibrary {
         let temp=staging.appendingPathComponent(UUID().uuidString,isDirectory:true)
         try mkdir(temp)
         defer{try? fm.removeItem(at:temp)}
-        let zip=temp.appendingPathComponent("result-"+operation+".zip")
+        let filename=regionTitle.flatMap{title in
+            GarlicCore.Operation(rawValue:operation).flatMap{SaveGameGrouping.regionResultFilename(label:label,target:title,operation:$0)}
+        } ?? ("result-"+operation+".zip")
+        let zip=temp.appendingPathComponent(filename)
         try copyProtected(source,to:zip)
         let extracted=temp.appendingPathComponent("Extracted",isDirectory:true)
         var warning:String?

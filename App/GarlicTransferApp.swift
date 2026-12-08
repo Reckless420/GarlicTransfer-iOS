@@ -1881,7 +1881,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 try await publicLibrary.publishWorkspace(id:item.id,source:url,label:item.filename,gameGroup:group,slot:slot)
                 return true
             }
-            if let warning=try await publicLibrary.publishResult(id:item.id,source:url,operation:item.operation.rawValue,label:item.filename,gameGroup:decryptedGroup(item)) {
+            if let warning=try await publicLibrary.publishResult(id:item.id,source:url,operation:item.operation.rawValue,label:item.filename,gameGroup:decryptedGroup(item),regionTitle:item.targetTitleID) {
                 recordLog("Files",warning);filesStatus=warning;return false
             }
             return true
@@ -2306,7 +2306,8 @@ struct Item: Codable, QueueSubmissionEntry {
                 let local=folder.appendingPathComponent("workspace.zip")
                 try FileManager.default.copyItem(at:converted,to:local)
                 try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
-                var item=Item(id:id,filename:url.lastPathComponent,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target)
+                let label=SaveGameGrouping.regionLabel(url.lastPathComponent,source:sourceTitle,target:region)
+                var item=Item(id:id,filename:label,localPath:"\(id.uuidString)/workspace.zip",operation:.encrypt,account:target)
                 item.targetTitleID=region
                 item.importSessionID=UUID();item.importedAt=Date()
                 appendToQueue(item)
@@ -2327,7 +2328,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 let source=items.first(where:{$0.id==id && $0.phase=="done" && (next == .encrypt ? $0.operation == .decrypt : ($0.operation == .encrypt || $0.operation == .resign))})
                 let original=next == .resign ? downloadedFiles.first(where:{$0.id==id}) : nil
                 guard let url=original.map({downloadedURL($0)}) ?? source.flatMap({resultURL($0)}) else{throw WorkerError.invalid("Selected result is unavailable or incompatible.")}
-                let filename=original.map{"\($0.gameName) / \($0.name)"} ?? source?.filename ?? ""
+                var filename=original.map{"\($0.gameName) / \($0.name)"} ?? source?.filename ?? ""
                 status = "Preparing \(filename) for \(next.rawValue)"
                 // Read the live editable copy, not the private original ZIP.
                 let inputLimit=saveInputLimit
@@ -2354,8 +2355,10 @@ struct Item: Codable, QueueSubmissionEntry {
                             }
                             let bytes=try SaveOwner.prepareRegion(original,target:region,keystone:keystone,limit:inputLimit)
                             try bytes.write(to:converted,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+                            return sourceTitle
                         }
-                        try await withTaskCancellationHandler(operation:{try await rewrite.value},onCancel:{rewrite.cancel()})
+                        let sourceTitle=try await withTaskCancellationHandler(operation:{try await rewrite.value},onCancel:{rewrite.cancel()})
+                        filename=SaveGameGrouping.regionLabel(filename,source:sourceTitle,target:region)
                         prepared=("workspace.zip",converted)
                     } else {prepared=("workspace.zip",staged)}
                 } else if let original {
@@ -2781,7 +2784,12 @@ struct Item: Codable, QueueSubmissionEntry {
         recordLog("Queue","Verified and separated \(members.count) results from one decrypt job.")
     }
     private func commitQueueResults(_ files:[QueueResultCommit.ResultFile],owners:[UUID:String])throws {
-        try QueueResultCommit.commit(files,in:directory){paths in
+        let byID=Dictionary(items.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
+        let namedFiles=files.map{file in
+            QueueResultCommit.ResultFile(id:file.id,source:file.source,operation:file.operation,
+                                         regionTitle:byID[file.id]?.targetTitleID,label:byID[file.id]?.filename ?? "")
+        }
+        try QueueResultCommit.commit(namedFiles,in:directory){paths in
             var next=items
             let completed=Date()
             for index in next.indices {

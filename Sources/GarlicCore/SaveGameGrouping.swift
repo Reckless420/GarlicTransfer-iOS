@@ -17,6 +17,28 @@ public enum SaveGameGrouping {
         guard normalized.range(of:"^(PPSA|CUSA)[0-9]{5}$",options:.regularExpression) != nil else{return nil}
         return normalized
     }
+    /// ReRegion labels are presentation only. Never rename the encrypted
+    /// image inside its archive or infer metadata from a filename.
+    public static func regionLabel(_ label:String,source:String,target:String)->String {
+        guard SaveOwner.validTitle(source),SaveOwner.validTitle(target) else{return label}
+        let renamed=label.replacingOccurrences(of:source,with:target,options:.caseInsensitive)
+        return renamed.range(of:target,options:.caseInsensitive) != nil ? renamed : target+" - "+renamed
+    }
+    public static func regionResultFilename(label:String,target:String,operation:Operation)->String? {
+        guard SaveOwner.validTitle(target),operation != .decrypt else{return nil}
+        let forbidden=CharacterSet(charactersIn:"/\\:\0").union(.controlCharacters)
+        let safe=label.components(separatedBy:forbidden).joined(separator:"_")
+            .replacingOccurrences(of:target,with:"",options:.caseInsensitive)
+            .trimmingCharacters(in:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:"-_. ")))
+        let stem=safe.lowercased().hasSuffix(".zip") ? String(safe.dropLast(4)) : safe
+        // Cap bytes, not characters, for filesystem safety even with Unicode.
+        var bounded=""
+        for character in stem {
+            guard bounded.utf8.count+String(character).utf8.count<=140 else{break}
+            bounded.append(character)
+        }
+        return target+(bounded.isEmpty ? "" : "-"+bounded)+"-"+operation.rawValue+".zip"
+    }
     /// Explicit destination titles take precedence; otherwise follow the
     /// source-result chain back to the downloaded original. Never guess
     /// a title from a filename. Cyclic or missing ancestry is unresolved.
