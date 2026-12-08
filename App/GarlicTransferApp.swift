@@ -471,20 +471,21 @@ struct Item: Codable, QueueSubmissionEntry {
         guard useLocalTransferOracle else {
             guard let key=credentials?.worker_key else{throw WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)}
             try await requireRemoteAuthorization(key:key,refresh:true)
-            // Only official hosted transfers use the public GarlicSaves load metrics.
+            try await api.checkPairingSubmissionAvailable()
+            // Only official hosted transfers use the official public load metrics.
             guard workerOrigin==OnlineNetworkSettings.defaultOrigin else{return}
             report("Checking GarlicSaves queue before connecting to PS5…")
-            let store=GarlicStatsStore.shared
-            await store.refresh(minimumInterval:30)
-            try Task.checkCancellation()
-            guard store.loadAvailable(),let snapshot=store.snapshot else {
-                report("GarlicSaves queue status unavailable. Continuing without a load estimate.")
-                return
+            let snapshot:TransferOracleQueueSnapshot
+            do {snapshot=try await api.transferQueueSnapshot()}
+            catch is CancellationError {throw CancellationError()}
+            catch {
+                try Task.checkCancellation()
+                throw WorkerError.invalid("GarlicSaves queue check failed (code \((error as NSError).code)). No PS5 transfer started. Try again when the server responds.")
             }
             let decision=TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date())
             switch decision {
             case .unknown:
-                report("GarlicSaves queue status unavailable. Continuing without a load estimate.")
+                throw WorkerError.invalid("GarlicSaves queue statistics are stale or unavailable. No PS5 transfer started. Try again when the server responds.")
             case .ready:
                 report("GarlicSaves queue checked: \(snapshot.queued) queued.")
             case .warn:
@@ -492,6 +493,15 @@ struct Item: Codable, QueueSubmissionEntry {
             case .deferTransfer:
                 throw WorkerError.invalid("GarlicSaves is overloaded (\(snapshot.queued) queued, \(snapshot.workersOnline) workers online). No PS5 transfer started. Try again when the queue settles.")
             }
+            report("Checking GarlicSaves job endpoint before opening PS5 connection…")
+            do {try await api.verifyTransferJobEndpoint(key:key)}
+            catch is CancellationError {throw CancellationError()}
+            catch {
+                try Task.checkCancellation()
+                if GarlicSavesAuthorizationState.isRejection(error) {throw error}
+                throw WorkerError.invalid("GarlicSaves job endpoint is unavailable (code \((error as NSError).code)). No PS5 transfer started. Try again when the server responds.")
+            }
+            try Task.checkCancellation()
             return
         }
         let session=try sessionForLocal()

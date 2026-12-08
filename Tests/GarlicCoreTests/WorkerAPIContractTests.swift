@@ -236,6 +236,65 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(requests.value,2)
     }
 
+    func testTransferQueuePreflightUsesOnlyRequiredFieldsWithoutCredentials()async throws {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.url?.path,"/api/v1/stats")
+            XCTAssertNil(request.value(forHTTPHeaderField:"X-Worker-Key"))
+            XCTAssertNil(request.value(forHTTPHeaderField:"X-Installation-Id"))
+            XCTAssertLessThanOrEqual(request.timeoutInterval,12)
+            return (200,[:],Data(#"{"queued":120,"workers_online":4,"timestamp":10000,"op_stats":"unrelated"}"#.utf8))
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let snapshot=try await worker.transferQueueSnapshot()
+        XCTAssertEqual(snapshot.queued,120)
+        XCTAssertEqual(snapshot.workersOnline,4)
+        XCTAssertEqual(snapshot.updatedAt,Date(timeIntervalSince1970:10000))
+        XCTAssertEqual(calls.value,1)
+    }
+
+    func testTransferJobProbeIsReadOnlyAndRejectsUnavailableEndpoint()async {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.url?.path,"/api/v1/jobs")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"dummy")
+            return (503,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        do {
+            try await worker.verifyTransferJobEndpoint(key:"dummy")
+            XCTFail("Expected unavailable job endpoint")
+        } catch {
+            guard case WorkerError.http(503,_)=error else{return XCTFail(error.localizedDescription)}
+        }
+        XCTAssertEqual(calls.value,1)
+    }
+
+    func testTransferQueueRejectsMalformedOrNegativeFields()throws {
+        for json in [#"{"queued":-1,"workers_online":2,"timestamp":10000}"#,
+                     #"{"queued":1,"workers_online":-2,"timestamp":10000}"#,
+                     #"{"queued":1,"workers_online":2}"#] {
+            XCTAssertThrowsError(try TransferOracleQueueSnapshot.parse(Data(json.utf8)))
+        }
+    }
+
+    func testUnconfirmedPairingCooldownIsSeparateAndExpires()async throws {
+        let limits=WorkerAPILimits()
+        let origin=URL(string:"https://ppr-cooldown.test")!
+        let now=Date(timeIntervalSince1970:10000)
+        await limits.deferUnconfirmedPairing(origin:origin,now:now)
+        try await limits.checkSubmission(origin:origin,now:now)
+        do {
+            try await limits.checkPairingSubmission(origin:origin,now:now.addingTimeInterval(119))
+            XCTFail("Expected reconnect cooldown")
+        } catch {XCTAssertTrue(error.localizedDescription.contains("unconfirmed"))}
+        try await limits.checkPairingSubmission(origin:origin,now:now.addingTimeInterval(120))
+    }
+
     func testActivePairingPOSTExpiresWithoutRetry()async {
         let requests=RequestCounter()
         let (worker,host)=client {request in
@@ -253,6 +312,11 @@ final class WorkerAPIContractTests:XCTestCase {
             guard case WorkerError.submissionUnconfirmed=error else{return XCTFail(error.localizedDescription)}
         }
         XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertEqual(requests.value,1)
+        do {
+            _=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(10),report:{_ in})
+            XCTFail("Expected cooldown before second POST")
+        } catch {XCTAssertTrue(error.localizedDescription.contains("unconfirmed"))}
         XCTAssertEqual(requests.value,1)
     }
 

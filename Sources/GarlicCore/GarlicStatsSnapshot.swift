@@ -80,3 +80,22 @@ public enum TransferOraclePreflight {
         return .ready
     }
 }
+
+/// Transfer preflight needs only the documented aggregate queue counters and
+/// snapshot timestamp, not unrelated dashboard/user/operation statistics.
+public struct TransferOracleQueueSnapshot:Decodable,Sendable {
+    public let queued:Int
+    public let workersOnline:Int
+    public let timestamp:Double
+    private enum CodingKeys:String,CodingKey {
+        case queued,workersOnline="workers_online",timestamp
+    }
+    public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
+    public static func parse(_ data:Data)throws->Self {
+        let result=try JSONDecoder().decode(Self.self,from:data)
+        guard result.queued>=0,result.workersOnline>=0,result.timestamp.isFinite,result.timestamp>0 else {
+            throw WorkerError.invalid("Invalid GarlicSaves queue statistics.")
+        }
+        return result
+    }
+}

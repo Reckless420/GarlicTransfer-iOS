@@ -811,6 +811,45 @@ public final class WorkerClient: @unchecked Sendable {
         public init(receiveKey:Data,sendKey:Data,receiveNonce:Data,sendNonce:Data){self.receiveKey=receiveKey;self.sendKey=sendKey;self.receiveNonce=receiveNonce;self.sendNonce=sendNonce}
     }
     public var usesHostedPairing:Bool {localDeriver == nil}
+
+    public func checkPairingSubmissionAvailable()async throws {
+        guard usesHostedPairing else{return}
+        try await WorkerAPILimits.shared.checkPairingSubmission(origin:origin)
+    }
+
+    /// Use the same origin, proxy and bounded transport as the PPR request.
+    /// This public endpoint must not receive credentials.
+    public func transferQueueSnapshot()async throws->TransferOracleQueueSnapshot {
+        var req=request("api/v1/stats")
+        req.timeoutInterval=12
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("application/json",forHTTPHeaderField:"Accept")
+        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(12))) { [self] in
+            try await raw($0,limit:2*1024*1024)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw WorkerError.invalid("GarlicSaves queue check returned HTTP \(http.statusCode).")
+        }
+        return try TransferOracleQueueSnapshot.parse(data)
+    }
+
+    /// A read-only probe of the actual job endpoint, before a console socket
+    /// is opened. It cannot guarantee a subsequent POST will succeed.
+    public func verifyTransferJobEndpoint(key:String)async throws {
+        try await checkPairingSubmissionAvailable()
+        var req=request("api/v1/jobs",key:key)
+        req.timeoutInterval=12
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("application/json",forHTTPHeaderField:"Accept")
+        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(12))) { [self] in
+            try await raw($0,limit:2*1024*1024)
+        }
+        try check(data,http,known:[key])
+        let json=try JSONSerialization.jsonObject(with:data)
+        guard json is [Any] || json is [String:Any] else {
+            throw WorkerError.invalid("Invalid GarlicSaves job endpoint response.")
+        }
+    }
     /// Download handshakes keep their socket open while the hosted Oracle queues keys.
     /// The local experimental backend retains its previous absolute deadline.
     public func downloadKeyDeadline(startedAt:Date,helloReceivedAt:Date)->Date {
@@ -836,23 +875,35 @@ public final class WorkerClient: @unchecked Sendable {
         var req=request("api/v1/jobs",method:"POST",key:key)
         req.setValue("multipart/form-data; boundary=\(boundary)",forHTTPHeaderField:"Content-Type")
         req.httpBody=body
+        // Give the single POST a little more response time than the general
+        // 60-second HTTP default, still bounded by the handshake deadline.
+        req.timeoutInterval=90
         let data:Data,http:HTTPURLResponse
-        try await WorkerAPILimits.shared.checkSubmission(origin:origin)
+        try await WorkerAPILimits.shared.checkPairingSubmission(origin:origin)
         try Task.checkCancellation()
         await report("Submitting pairing derivation…")
-        try await WorkerAPILimits.shared.checkSubmission(origin:origin)
+        try await WorkerAPILimits.shared.checkPairingSubmission(origin:origin)
         try Task.checkCancellation()
         guard ContinuousClock.now<deadline else{throw WorkerError.expired}
         do {
             (data,http)=try await beforeDeadline(req,deadline:deadline) { [self] in try await raw($0) }
         } catch {
+            await WorkerAPILimits.shared.deferUnconfirmedPairing(origin:origin)
             if Task.isCancelled { throw CancellationError() }
-            throw WorkerError.submissionUnconfirmed("pairing transport error \((error as NSError).code)")
+            throw WorkerError.submissionUnconfirmed("pairing transport error \((error as NSError).code); reconnect cooldown 120 seconds")
         }
         if http.statusCode==429 {throw await WorkerAPILimits.shared.throttleSubmission(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))}
-        if http.statusCode>=500 || http.statusCode==408 { throw WorkerError.submissionUnconfirmed("pairing HTTP \(http.statusCode)") }
+        if http.statusCode>=500 || http.statusCode==408 {
+            await WorkerAPILimits.shared.deferUnconfirmedPairing(origin:origin)
+            throw WorkerError.submissionUnconfirmed("pairing HTTP \(http.statusCode); reconnect cooldown 120 seconds")
+        }
         try check(data,http,known:[key])
-        let job=try Self.decodeCreatedJob(data,status:http.statusCode)
+        let job:Job
+        do {job=try Self.decodeCreatedJob(data,status:http.statusCode)}
+        catch {
+            await WorkerAPILimits.shared.deferUnconfirmedPairing(origin:origin)
+            throw error
+        }
         do {
             return try await finishPairingJob(job,key:key,deadline:deadline,adaptiveDownloadQueue:adaptiveDownloadQueue,report:report)
         } catch is CancellationError {

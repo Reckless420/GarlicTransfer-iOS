@@ -54,6 +54,7 @@ actor WorkerAPILimits {
     private var requests:[URL:[Date]]=[:]
     private var codeCooldowns:[URL:Date]=[:]
     private var submissionCooldowns:[URL:Date]=[:]
+    private var pairingUnconfirmedCooldowns:[URL:Date]=[:]
 
     func reserveDeviceCode(origin:URL,now:Date=Date())throws {
         let recent=(requests[origin] ?? []).filter{now.timeIntervalSince($0)<3600}
@@ -69,6 +70,22 @@ actor WorkerAPILimits {
     func checkSubmission(origin:URL,now:Date=Date())throws {
         let left=max(submissionCooldowns[origin] ?? .distantPast,savedCooldown("jobs",origin)).timeIntervalSince(now)
         if left>0 {throw WorkerSubmissionRateLimit(retryAfter:left)}
+    }
+
+    /// An ambiguous PPR POST may have created a job. This local backoff is
+    /// separate from server rate limits and does not block ordinary saves.
+    func checkPairingSubmission(origin:URL,now:Date=Date())throws {
+        try checkSubmission(origin:origin,now:now)
+        let left=max(pairingUnconfirmedCooldowns[origin] ?? .distantPast,savedCooldown("ppr-unconfirmed",origin)).timeIntervalSince(now)
+        if left>0 {
+            throw WorkerError.invalid("Previous GarlicSaves session-key submission is unconfirmed. Check the dashboard and wait \(Int(ceil(min(left,120)))) seconds before reconnecting.")
+        }
+    }
+
+    func deferUnconfirmedPairing(origin:URL,now:Date=Date()) {
+        let next=max(pairingUnconfirmedCooldowns[origin] ?? .distantPast,savedCooldown("ppr-unconfirmed",origin),now.addingTimeInterval(120))
+        pairingUnconfirmedCooldowns[origin]=next
+        persist(next,"ppr-unconfirmed",origin)
     }
 
     func throttleSubmission(origin:URL,retryAfter:String?,now:Date=Date())->WorkerSubmissionRateLimit {
