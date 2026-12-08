@@ -1570,7 +1570,12 @@ struct Item: Codable, QueueSubmissionEntry {
             recordLog(item.operation.rawValue.capitalized,message,hostedJobFingerprint:fingerprint,persist:false,localDetail:detail)
         }
         if logs.last?.id != lastLogID {persistActivityLogs()}
-        if running,let latest=safe.last {reportQueueItem(id,latest,privateText:"Processing…")}
+        if running,let latest=messages.last {
+            // Keep the live card consistent with the memory-only local activity
+            // details. Privacy Mode still uses a fixed, non-identifying label.
+            let detail=PrivacyText.redactCredentials(latest,known:diagnosticCredentials)
+            reportQueueItem(id,String(detail.prefix(1000)),privateText:"Processing…")
+        }
     }
     func clearLogs() {logs=[];localActivityDetails=[:];persistActivityLogs()}
     func clearUploadHistory() {
