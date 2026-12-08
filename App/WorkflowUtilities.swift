@@ -12,6 +12,12 @@ struct DiagnosticTextExport:Transferable {
     let filename:String
     static var transferRepresentation:some TransferRepresentation {
         FileRepresentation(exportedContentType:.plainText) { item in
+            SentTransferredFile(try item.makeFile())
+        }
+    }
+    // Materialize the attachment before showing UIKit's share sheet. Some
+    // share extensions expect a file URL rather than a deferred Transferable.
+    func makeFile()throws->URL {
             let fm=FileManager.default
             let root=fm.temporaryDirectory.appendingPathComponent("GarlicTransfer-DiagnosticShare",isDirectory:true)
             try fm.createDirectory(at:root,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.complete])
@@ -28,12 +34,26 @@ struct DiagnosticTextExport:Transferable {
             }
             let folder=root.appendingPathComponent(UUID().uuidString,isDirectory:true)
             try fm.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.complete])
-            let url=folder.appendingPathComponent(item.filename)
-            do {try Data(item.text.utf8).write(to:url,options:[.atomic,.completeFileProtection])}
+            let url=folder.appendingPathComponent(filename)
+            do {try Data(text.utf8).write(to:url,options:[.atomic,.completeFileProtection])}
             catch {try? fm.removeItem(at:folder);throw error}
-            return SentTransferredFile(url)
-        }
+            return url
     }
+}
+
+private struct ActivityLogShareRequest:Identifiable {
+    let id=UUID()
+    let file:URL
+}
+
+private struct ActivityLogShareSheet:UIViewControllerRepresentable {
+    let file:URL
+    func makeUIViewController(context:Context)->UIActivityViewController {
+        // Pass only the materialized file URL, never a plain-text item or
+        // web URL. Retain the protected file for deferred extension reads.
+        UIActivityViewController(activityItems:[file],applicationActivities:nil)
+    }
+    func updateUIViewController(_ controller:UIActivityViewController,context:Context){}
 }
 
 enum AppearanceMode:String,CaseIterable {
@@ -118,6 +138,7 @@ struct ReportLogView:View {
     @State private var confirmClear=false
     @State private var exporting=false
     @State private var document=ActivityLogTextDocument(text:"")
+    @State private var shareRequest:ActivityLogShareRequest?
     @State private var showExportNotice=false
     @State private var exportNotice=""
     private var entries:[ReportLine] {uploadsOnly ? model.uploadHistory : model.logs}
@@ -130,6 +151,14 @@ struct ReportLogView:View {
     private func copyLogs() {
         UIPasteboard.general.setItems([[UTType.plainText.identifier:exportText]],options:[.localOnly:true])
         notify("Logs copied.")
+    }
+    private func shareLogsFile() {
+        do {
+            let file=try DiagnosticTextExport(text:exportText,filename:exportFilename+".txt").makeFile()
+            shareRequest=ActivityLogShareRequest(file:file)
+        } catch {
+            notify("Export failed")
+        }
     }
     var body:some View {
         ScrollViewReader {proxy in
@@ -161,7 +190,7 @@ struct ReportLogView:View {
                     } label: {
                         Label("Save to Files (.txt)",systemImage:"folder")
                     }
-                    ShareLink(item:DiagnosticTextExport(text:exportText,filename:exportFilename+".txt"),preview:SharePreview(exportFilename+".txt")) {
+                    Button(action:shareLogsFile) {
                         Label("Export Logs",systemImage:"doc.text")
                     }
                     ShareLink(item:exportText) {
@@ -180,6 +209,9 @@ struct ReportLogView:View {
                 .padding(.vertical,6)
                 .frame(maxWidth:.infinity,alignment:.leading)
                 .background(.regularMaterial)
+        }
+        .sheet(item:$shareRequest) { request in
+            ActivityLogShareSheet(file:request.file)
         }
         .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:exportFilename) {result in
             document=ActivityLogTextDocument(text:"")
