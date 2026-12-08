@@ -728,13 +728,13 @@ public final class WorkerClient: @unchecked Sendable {
 
     /// The app uses a private per-job staging URL. A failed or interrupted
     /// download never changes the persisted accepted job identifier.
-    public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},report:@escaping @Sendable (String) async -> Void)async throws {
+    public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},localLogDetails:Bool=false,report:@escaping @Sendable (String) async -> Void)async throws {
         try await finishToFile(job:job,key:key,destination:destination,
                                deadline:ContinuousClock.now.advanced(by:.seconds(30*60)),
-                               onTransientHTTP:onTransientHTTP,onJobLogs:onJobLogs,report:report)
+                               onTransientHTTP:onTransientHTTP,onJobLogs:onJobLogs,localLogDetails:localLogDetails,report:report)
     }
 
-    func finishToFile(job:Job,key:String,destination:URL,deadline:ContinuousClock.Instant,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},report:@escaping @Sendable (String) async -> Void)async throws {
+    func finishToFile(job:Job,key:String,destination:URL,deadline:ContinuousClock.Instant,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},localLogDetails:Bool=false,report:@escaping @Sendable (String) async -> Void)async throws {
         var schedule=WorkerSavePoll()
         var previousLabel:String?
         while ContinuousClock.now<deadline {
@@ -744,7 +744,7 @@ public final class WorkerClient: @unchecked Sendable {
                 previousLabel=status.progressLabel
                 await report(status.progressLabel)
             }
-            let lines=await jobLogs.additions(for:job,workerKey:key,installationID:installationCredential?.installation_id,entries:status.logs)
+            let lines=await jobLogs.additions(for:job,workerKey:key,installationID:installationCredential?.installation_id,entries:status.logs,localDisplay:localLogDetails)
             if !lines.isEmpty {
                 try Task.checkCancellation()
                 await onJobLogs(lines,status.status=="running")

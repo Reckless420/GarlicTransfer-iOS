@@ -2915,7 +2915,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 await self?.noteQueueGateway(code)
             },onJobLogs:{[weak self] messages,running in
                 await self?.recordHostedJobLogs(messages,for:id,running:running)
-            },report:{[weak self] message in
+            },localLogDetails:true,report:{[weak self] message in
                 await self?.reportQueueItem(id,message)
             })
             return .finished(id,result)
