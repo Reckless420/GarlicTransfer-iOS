@@ -1,6 +1,18 @@
 import XCTest
 @testable import GarlicCore
 final class WorkerTests: XCTestCase {
+    func testDownloadOracleDeadlinesSeparateQueueAndSocketCompletion() {
+        let started=Date(timeIntervalSince1970:1000),hello=started.addingTimeInterval(8)
+        let remote=WorkerClient()
+        let local=WorkerClient(localDeriver:{_,_,_ in throw WorkerError.expired})
+        let remoteEnd=remote.downloadKeyDeadline(startedAt:started,helloReceivedAt:hello)
+        let localEnd=local.downloadKeyDeadline(startedAt:started,helloReceivedAt:hello)
+        XCTAssertEqual(remoteEnd,hello.addingTimeInterval(600))
+        XCTAssertEqual(localEnd,started.addingTimeInterval(180))
+        let received=remoteEnd.addingTimeInterval(-1)
+        XCTAssertEqual(remote.downloadHandshakeCompletionDeadline(keyDeadline:remoteEnd,keysReceivedAt:received),received.addingTimeInterval(30))
+        XCTAssertEqual(local.downloadHandshakeCompletionDeadline(keyDeadline:localEnd,keysReceivedAt:hello),localEnd)
+    }
     func testServerRetryWindowDoesNotTruncateLongCooldowns()throws {
         let now=Date(timeIntervalSince1970:0),deadline=now.addingTimeInterval(1800)
         let delay=RetryPolicy.delay(attempt:0,retryAfter:"Thu, 01 Jan 1970 00:05:00 GMT",now:now)

@@ -256,6 +256,36 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(requests.value,1)
     }
 
+    func testQueuedPairingPollsSameAcceptedJobWithoutResubmission()async throws {
+        let posts=RequestCounter(),polls=RequestCounter()
+        let (worker,host)=client {request in
+            switch request.url?.path {
+            case "/api/v1/jobs":
+                XCTAssertEqual(request.httpMethod,"POST")
+                posts.add()
+                return (201,[:],Data(#"{"job_id":"queued-pair","job_token":"pair-token"}"#.utf8))
+            case "/api/v1/jobs/queued-pair":
+                XCTAssertEqual(request.httpMethod,"GET")
+                XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"pair-token")
+                polls.add()
+                let status=polls.value==1 ? "queued" : polls.value==2 ? "running" : "done"
+                return (200,[:],Data("{\"status\":\"\(status)\"}".utf8))
+            case "/api/v1/jobs/queued-pair/result":
+                XCTAssertEqual(request.httpMethod,"GET")
+                XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"pair-token")
+                return (200,[:],Data(#"{"key1":"00000000000000000000000000000000","key2":"11111111111111111111111111111111","nonce1":"22222222","nonce2":"33333333"}"#.utf8))
+            default:
+                XCTFail("Unexpected request")
+                return nil
+            }
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let result=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(10),report:{_ in})
+        XCTAssertEqual(result.receiveKey,Data(count:16))
+        XCTAssertEqual(posts.value,1)
+        XCTAssertEqual(polls.value,3)
+    }
+
     func testActivePairingResultExpiresWithAcceptedJobAndToken()async {
         let requests=RequestCounter()
         let (worker,host)=client {request in
@@ -282,6 +312,8 @@ final class WorkerAPIContractTests:XCTestCase {
         } catch let failure as WorkerPairingJobInterrupted {
             XCTAssertEqual(failure.job,Job(job_id:"known-job",job_token:"known-token"))
             XCTAssertFalse(failure.localizedDescription.contains("known-token"))
+            XCTAssertFalse(failure.localizedDescription.contains("can be resumed"))
+            XCTAssertTrue(failure.localizedDescription.contains("connection must be reopened"))
         } catch {XCTFail(error.localizedDescription)}
         XCTAssertLessThan(start.duration(to:.now),.seconds(3))
         XCTAssertEqual(requests.value,3)

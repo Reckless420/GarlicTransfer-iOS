@@ -793,6 +793,14 @@ public final class WorkerClient: @unchecked Sendable {
         public let sendNonce: Data
         public init(receiveKey:Data,sendKey:Data,receiveNonce:Data,sendNonce:Data){self.receiveKey=receiveKey;self.sendKey=sendKey;self.receiveNonce=receiveNonce;self.sendNonce=sendNonce}
     }
+    /// Download handshakes keep their socket open while the hosted Oracle queues keys.
+    /// The local experimental backend retains its previous absolute deadline.
+    public func downloadKeyDeadline(startedAt:Date,helloReceivedAt:Date)->Date {
+        localDeriver == nil ? helloReceivedAt.addingTimeInterval(600) : startedAt.addingTimeInterval(180)
+    }
+    public func downloadHandshakeCompletionDeadline(keyDeadline:Date,keysReceivedAt:Date)->Date {
+        localDeriver == nil ? keysReceivedAt.addingTimeInterval(30) : keyDeadline
+    }
     public func derivePairingKeys(client:Data,server:Data,key:String,deadline:Date,report:@escaping @Sendable (String) async -> Void) async throws -> DerivedKeys {
         guard client.count==16,server.count==16 else {throw WorkerError.invalid("Invalid pairing handshake")}
         let remaining=deadline.timeIntervalSinceNow
@@ -832,7 +840,13 @@ public final class WorkerClient: @unchecked Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw WorkerPairingJobInterrupted(job:job,reason:error.localizedDescription,authorizationRelated:GarlicSavesAuthorizationState.isRejection(error))
+            let reason:String
+            if case WorkerError.expired = error {
+                reason="Session key request timed out. The PS5 connection must be reopened before requesting new keys. The previous job may still be processing."
+            } else {
+                reason=error.localizedDescription
+            }
+            throw WorkerPairingJobInterrupted(job:job,reason:reason,authorizationRelated:GarlicSavesAuthorizationState.isRejection(error))
         }
     }
 
