@@ -1432,3 +1432,5 @@
 "Icon switching is unavailable for this installation." = "此安装不支持切换图标。";
 "Unable to change app icon" = "无法更改应用图标";
 "Your current icon has not been changed. Try again from the installed app." = "当前图标未更改。请在已安装的应用中重试。";
+"Changing app icon…" = "正在更改应用图标…";
+"The system did not confirm the requested icon." = "系统未确认请求的图标。";

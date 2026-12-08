@@ -3205,7 +3205,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @ObservedObject var model: Model
     @ObservedObject private var updates=UpdateMonitor.shared
     @State private var tab: MobileTab = .home
-    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,network,diagnostics,language,background,files,experimental,support,credits,fonts,legal}
+    private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,appIcon,network,diagnostics,language,background,files,experimental,support,credits,fonts,legal}
     @State private var settingsPath:[SettingsPage]=[]
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
@@ -4579,6 +4579,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         case .localWorker: return AnyView(LocalJBWorkerSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
         case .accounts: return AnyView(accountSettings)
         case .appearance: return AnyView(appearanceSettings)
+        case .appIcon: return AnyView(AppIconSettingsView().modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
         case .network: return AnyView(networkSettings)
         case .diagnostics: return AnyView(NetworkDiagnosticsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
         case .language: return AnyView(LanguageSettingsView(model:model).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)))
@@ -4720,8 +4721,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var themeExportError:String?
     private var appearanceSettings:some View {
         List {
-            Section("App Icon") {
-                AppIconSettingsRows()
+            Section {
+                NavigationLink(value:SettingsPage.appIcon) {
+                    settingsRow("App Icon",symbol:"app")
+                }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section("Game artwork") {
                 Toggle("Game cover thumbnails",isOn:$downloadGameCovers)

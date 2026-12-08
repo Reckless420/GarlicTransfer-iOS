@@ -3,23 +3,37 @@ import UIKit
 
 /// The installed icon is the source of truth, not a saved preference.
 @MainActor
-struct AppIconSettingsRows: View {
+struct AppIconSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var installedName: String?
     @State private var changing = false
+    @State private var supported = false
     @State private var showError = false
+    @State private var failure: Failure = .unsupported
 
-    private var supported: Bool { UIApplication.shared.supportsAlternateIcons }
+    private enum Failure {
+        case unsupported, system(String), notConfirmed
+    }
 
     var body: some View {
-        Group {
-            iconRow("Angel Garlic", preview: "AngelIconPreview", name: nil, isDefault: true)
-            iconRow("Classic Garlic", preview: "ClassicIconPreview", name: "ClassicIcon")
-            if !supported {
-                Text("Icon switching is unavailable for this installation.")
-                    .font(.caption).foregroundStyle(.secondary)
+        List {
+            Section {
+                iconRow("Angel Garlic", preview: "AngelIconPreview", name: nil, isDefault: true)
+                iconRow("Classic Garlic", preview: "ClassicIconPreview", name: "ClassicIcon")
+                if changing {
+                    HStack {
+                        ProgressView()
+                        Text("Changing app icon…")
+                    }.foregroundStyle(.secondary)
+                }
+            } footer: {
+                if !supported {
+                    Text("Icon switching is unavailable for this installation.")
+                }
             }
         }
+        .listStyle(.insetGrouped)
+        .navigationTitle("App Icon")
         .onAppear { refresh() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { refresh() }
@@ -27,7 +41,14 @@ struct AppIconSettingsRows: View {
         .alert("Unable to change app icon", isPresented: $showError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your current icon has not been changed. Try again from the installed app.")
+            switch failure {
+            case .unsupported:
+                Text("Icon switching is unavailable for this installation.")
+            case .system(let detail):
+                Text(detail)
+            case .notConfirmed:
+                Text("The system did not confirm the requested icon.")
+            }
         }
     }
 
@@ -55,24 +76,42 @@ struct AppIconSettingsRows: View {
                         .accessibilityHidden(true)
                 }
             }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!supported || changing)
+        // Even unsupported installations must respond with an explanation.
+        .disabled(changing)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func refresh() {
-        installedName = UIApplication.shared.alternateIconName
+        let app = UIApplication.shared
+        installedName = app.alternateIconName
+        supported = app.supportsAlternateIcons
     }
 
     private func change(to name: String?) {
-        guard supported, !changing, name != UIApplication.shared.alternateIconName else { return }
+        guard !changing else { return }
+        refresh()
+        guard supported else {
+            failure = .unsupported
+            showError = true
+            return
+        }
+        guard name != installedName else { return }
         changing = true
         UIApplication.shared.setAlternateIconName(name) { error in
             DispatchQueue.main.async {
                 changing = false
                 refresh()
-                showError = error != nil
+                if let error = error as NSError? {
+                    failure = .system("\(error.localizedDescription) (\(error.domain): \(error.code))")
+                    showError = true
+                } else if installedName != name {
+                    failure = .notConfirmed
+                    showError = true
+                }
             }
         }
     }

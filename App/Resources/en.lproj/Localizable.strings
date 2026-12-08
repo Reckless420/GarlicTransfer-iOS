@@ -1432,3 +1432,5 @@
 "Icon switching is unavailable for this installation." = "Icon switching is unavailable for this installation.";
 "Unable to change app icon" = "Unable to change app icon";
 "Your current icon has not been changed. Try again from the installed app." = "Your current icon has not been changed. Try again from the installed app.";
+"Changing app icon…" = "Changing app icon…";
+"The system did not confirm the requested icon." = "The system did not confirm the requested icon.";
