@@ -1522,3 +1522,5 @@
 "250 shared free jobs. Priority skips this limit." = "250 tâches gratuites partagées. Priority contourne cette limite.";
 
 "%lld / %lld" = "%lld / %lld";
+
+"Delete all saves from this date" = "Supprimer toutes les sauvegardes de cette date";

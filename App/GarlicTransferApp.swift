@@ -4022,6 +4022,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         } label:{
                             Label("Queue all from download (\(count))",systemImage:"tray.and.arrow.down")
                         }.disabled(!model.canQueueDownloads || count==0)
+                        dateDeleteAction(ids,date:session.date,scope:model.localized("Downloaded PS5 originals"))
                     }
                 }
             }
@@ -4084,6 +4085,13 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func requestGroupDeletion(_ ids:Set<UUID>,title:String,scope:String) {
         guard model.canManageSaves,!ids.isEmpty,ids.isSubset(of:model.deletableSaveIDs) else{return}
         saveDeletion=SaveDeletionRequest(ids:ids,groupTitle:title,scope:scope)
+    }
+    @ViewBuilder private func dateDeleteAction(_ ids:Set<UUID>,date:Date?,scope:String)->some View {
+        Button(role:.destructive) {
+            requestGroupDeletion(ids,title:date?.formatted(date:.abbreviated,time:.standard) ?? model.localized("Save date unavailable"),scope:scope)
+        } label:{
+            Label("Delete all saves from this date",systemImage:"trash")
+        }.disabled(!model.canManageSaves || ids.isEmpty || !ids.isSubset(of:model.deletableSaveIDs))
     }
     @ViewBuilder private func individualDeleteAction(_ id:UUID)->some View {
         Button(role:.destructive){
@@ -4227,6 +4235,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         } label:{
                             Label("Encrypt all (\(ids.count))",systemImage:"lock")
                         }.disabled(model.busy)
+                        dateDeleteAction(ids,date:session.date,scope:model.localized("Decrypted results & Account IDs"))
                     }
                 }
             }
@@ -4247,6 +4256,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         if let date=session.date {Text(date.formatted(date:.abbreviated,time:.standard)).garlicFont(.subheadline,weight:.semibold)}
                         else {Text("Save date unavailable").garlicFont(.subheadline,weight:.semibold)}
                         (session.entries.count==1 ? Text("1 save") : Text("\(session.entries.count) saves")).garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                    .contextMenu {
+                        dateDeleteAction(Set(session.entries.map(\.id)),date:session.date,scope:model.localized("Completed results"))
                     }
                 }
             }

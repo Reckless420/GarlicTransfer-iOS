@@ -1522,3 +1522,5 @@
 "250 shared free jobs. Priority skips this limit." = "250 shared free jobs. Priority skips this limit.";
 
 "%lld / %lld" = "%lld / %lld";
+
+"Delete all saves from this date" = "Delete all saves from this date";

@@ -1522,3 +1522,5 @@
 "250 shared free jobs. Priority skips this limit." = "免费用户共享 250 个任务名额。Priority 不受此限制。";
 
 "%lld / %lld" = "%lld / %lld";
+
+"Delete all saves from this date" = "删除此日期的所有存档";
