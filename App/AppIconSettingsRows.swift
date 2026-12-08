@@ -29,6 +29,7 @@ struct AppIconSettingsView: View {
             Section {
                 iconRow("Angel Garlic", preview: "AngelIconPreview", name: nil, isDefault: true)
                 iconRow("Classic Garlic", preview: "ClassicIconPreview", name: "ClassicIcon")
+                iconRow("Enhanced Garlic", preview: "EnhancedIconPreview", name: "EnhancedIcon")
                 if changing {
                     HStack {
                         ProgressView()

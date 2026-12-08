@@ -7,7 +7,8 @@ import struct
 import zipfile
 
 SIZES = {"60@2x": 120, "60@3x": 180, "76@2x~ipad": 152, "83_5@2x~ipad": 167}
-PREFIXES = ("GarlicAngel", "GarlicClassic")
+ALTERNATES = {"ClassicIcon": "GarlicClassic", "EnhancedIcon": "GarlicEnhanced"}
+PREFIXES = ("GarlicAngel", *ALTERNATES.values())
 PNG = b"\x89PNG\r\n\x1a\n"
 
 
@@ -33,7 +34,8 @@ def prepare(info):
         primary.update(entry("GarlicAngel", ipad))
         primary["CFBundleIconName"] = "AppIcon"
         icons["CFBundlePrimaryIcon"] = primary
-        icons.setdefault("CFBundleAlternateIcons", {})["ClassicIcon"] = entry("GarlicClassic", ipad)
+        for name, prefix in ALTERNATES.items():
+            icons.setdefault("CFBundleAlternateIcons", {})[name] = entry(prefix, ipad)
     return info
 
 
@@ -44,8 +46,9 @@ def verify(info, read):
         require(primary.get("CFBundleIconName") == "AppIcon", "Missing primary asset name")
         require(primary.get("CFBundleIconFiles") == entry("GarlicAngel", ipad)["CFBundleIconFiles"],
                 "Invalid primary icon filenames for " + key)
-        classic = icons["CFBundleAlternateIcons"]["ClassicIcon"]
-        require(classic == entry("GarlicClassic", ipad), "Invalid alternate icon entry for " + key)
+        for name, prefix in ALTERNATES.items():
+            alternate = icons["CFBundleAlternateIcons"][name]
+            require(alternate == entry(prefix, ipad), "Invalid alternate icon entry for " + key + ": " + name)
     for prefix in PREFIXES:
         for suffix, size in SIZES.items():
             name = prefix + suffix + ".png"
@@ -60,7 +63,7 @@ def verify(info, read):
 
 def install_standard_pngs(app, source, info):
     # Xcode's CopyPNGFile may transform a standard PNG into CgBI.
-    # Restore only the eight generated, verified icon files before signing.
+    # Restore only the generated, verified icon files before signing.
     # This also keeps the finished IPA compatible with standard PNG readers.
     verify(info, lambda name: (source / name).read_bytes())
     for prefix in PREFIXES:
@@ -96,7 +99,7 @@ def main():
                     name = icon + suffix + ".png"
                     require(archive.read(prefix + name) == (args.source_dir / name).read_bytes(),
                             "Packaged icon differs from generated source: " + name)
-    print("Verified primary and alternate icon metadata and all eight physical PNG files")
+    print(f"Verified primary and alternate icon metadata and all {len(PREFIXES) * len(SIZES)} physical PNG files")
 
 
 if __name__ == "__main__":

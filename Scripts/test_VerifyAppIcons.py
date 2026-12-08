@@ -49,6 +49,16 @@ class AppIconTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             verify(self.info, self.files.__getitem__)
 
+    def test_reject_missing_enhanced_file(self):
+        del self.files["GarlicEnhanced60@3x.png"]
+        with self.assertRaises(KeyError):
+            verify(self.info, self.files.__getitem__)
+
+    def test_reject_missing_enhanced_ipad_declaration(self):
+        del self.info["CFBundleIcons~ipad"]["CFBundleAlternateIcons"]["EnhancedIcon"]
+        with self.assertRaises(KeyError):
+            verify(self.info, self.files.__getitem__)
+
     def test_reject_wrong_size(self):
         self.files["GarlicClassic60@3x.png"] = self.files["GarlicClassic60@2x.png"]
         with self.assertRaisesRegex(ValueError, "Wrong dimensions"):

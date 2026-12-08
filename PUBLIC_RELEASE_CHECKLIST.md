@@ -15,7 +15,7 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [x] Use pinned GitHub Actions, minimal job permissions and opt-in alpha release publication.
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
 - [x] Run a dedicated secret scanner against the full reachable history. See the December 7 [security audit](SECURITY_AUDIT.md) for the fresh redacted reachable-history scan.
-- [ ] Confirm remaining branding permissions with the upstream maintainer.
+- [ ] Confirm remaining branding permissions with the upstream maintainer, including origin and redistribution rights for Angel Garlic and Enhanced Garlic artwork.
 - [ ] Confirm and configure branch protection before promotion. The public API reported no active rules for main or the RC. Verify private vulnerability reporting, environment approvals and repository secrets. Keep the private development archive separate.
 
 ## Binary release gate

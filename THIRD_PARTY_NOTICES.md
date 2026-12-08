@@ -9,7 +9,11 @@ GarlicTransfer by earthonion and contributors is licensed under GPL-3.0. The nat
 - [Upstream source](https://github.com/earthonion/GarlicTransfer)
 - [Original icon](https://github.com/earthonion/GarlicTransfer/blob/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/electron/icon.png)
 
-The bundled icon is byte-identical to the icon at the pinned GPL-3.0 upstream revision. Branding permission must be confirmed with the upstream maintainer before distributing as an official project release.
+The Classic Garlic source artwork is byte-identical to the icon at the pinned GPL-3.0 upstream revision. Branding permission must be confirmed with the upstream maintainer before distributing as an official project release.
+
+## Alternate app artwork
+
+Angel Garlic and Enhanced Garlic use artwork supplied by the iOS maintainer. Enhanced Garlic uses the unmodified supplied WebP as its source, with opaque PNG derivatives generated for iPhone and iPad. Confirm the artwork's origin, redistribution permission and any required attribution before public binary distribution. No new license or ownership is asserted here.
 
 ## Local PS5 helper
 
