@@ -1433,4 +1433,4 @@
 "Unable to change app icon" = "No se pudo cambiar el icono de la app";
 "Your current icon has not been changed. Try again from the installed app." = "El icono actual no se ha cambiado. Inténtalo de nuevo desde la app instalada.";
 "Changing app icon…" = "Cambiando el icono de la app…";
-"The system did not confirm the requested icon." = "El sistema no confirmó el icono solicitado.";
+"iOS accepted the icon change. Check the Home Screen to verify it." = "iOS aceptó el cambio de icono. Compruébalo en la pantalla de inicio.";

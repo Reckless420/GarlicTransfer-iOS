@@ -10,9 +10,16 @@ struct AppIconSettingsView: View {
     @State private var supported = false
     @State private var showError = false
     @State private var failure: Failure = .unsupported
+    @State private var pendingCheck: IconRequest?
+    @State private var verificationTask: Task<Void, Never>?
+
+    private struct IconRequest {
+        let id = UUID()
+        let name: String?
+    }
 
     private enum Failure {
-        case unsupported, system(String), notConfirmed
+        case unsupported, system(String)
     }
 
     var body: some View {
@@ -25,6 +32,9 @@ struct AppIconSettingsView: View {
                         ProgressView()
                         Text("Changing app icon…")
                     }.foregroundStyle(.secondary)
+                } else if pendingCheck != nil {
+                    Text("iOS accepted the icon change. Check the Home Screen to verify it.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             } footer: {
                 if !supported {
@@ -34,10 +44,16 @@ struct AppIconSettingsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("App Icon")
-        .onAppear { refresh() }
+        .onAppear { refresh(); scheduleVerification() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refresh() }
+            if phase == .active {
+                refresh()
+                scheduleVerification()
+            } else {
+                verificationTask?.cancel()
+            }
         }
+        .onDisappear { verificationTask?.cancel() }
         .alert("Unable to change app icon", isPresented: $showError) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -46,8 +62,6 @@ struct AppIconSettingsView: View {
                 Text("Icon switching is unavailable for this installation.")
             case .system(let detail):
                 Text(detail)
-            case .notConfirmed:
-                Text("The system did not confirm the requested icon.")
             }
         }
     }
@@ -89,6 +103,26 @@ struct AppIconSettingsView: View {
         let app = UIApplication.shared
         installedName = app.alternateIconName
         supported = app.supportsAlternateIcons
+        if let request = pendingCheck, installedName == request.name {
+            pendingCheck = nil
+        }
+    }
+
+    // The native completion handler reports success or failure. The icon
+    // property may still be stale while SpringBoard presents its system UI.
+    // Re-read it on activation and briefly while active, without inventing
+    // a failure or claiming an unconfirmed icon is installed.
+    private func scheduleVerification() {
+        verificationTask?.cancel()
+        guard let request = pendingCheck, scenePhase == .active else { return }
+        verificationTask = Task { @MainActor in
+            for _ in 0..<12 {
+                do { try await Task.sleep(nanoseconds: 250_000_000) }
+                catch { return }
+                guard !Task.isCancelled, pendingCheck?.id == request.id else { return }
+                refresh()
+            }
+        }
     }
 
     private func change(to name: String?) {
@@ -99,18 +133,21 @@ struct AppIconSettingsView: View {
             showError = true
             return
         }
-        guard name != installedName else { return }
+        guard name != installedName || pendingCheck != nil else { return }
+        verificationTask?.cancel()
+        pendingCheck = nil
         changing = true
         UIApplication.shared.setAlternateIconName(name) { error in
             DispatchQueue.main.async {
                 changing = false
-                refresh()
                 if let error = error as NSError? {
                     failure = .system("\(error.localizedDescription) (\(error.domain): \(error.code))")
                     showError = true
-                } else if installedName != name {
-                    failure = .notConfirmed
-                    showError = true
+                    refresh()
+                } else {
+                    pendingCheck = IconRequest(name: name)
+                    refresh()
+                    scheduleVerification()
                 }
             }
         }
