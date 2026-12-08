@@ -3,6 +3,23 @@ import XCTest
 @testable import GarlicCore
 
 final class ServerLoadPolicyTests:XCTestCase {
+    func testOraclePreflightUsesOnlyFreshAggregateLoad() {
+        let now=Date(timeIntervalSince1970:10000)
+        func decision(_ queued:Int,_ workers:Int=10,_ age:TimeInterval=0)->TransferOraclePreflight.Decision {
+            TransferOraclePreflight.decision(queued:queued,workers:workers,timestamp:now.addingTimeInterval(-age),now:now)
+        }
+        XCTAssertEqual(decision(0),.ready)
+        XCTAssertEqual(decision(99),.ready)
+        XCTAssertEqual(decision(100),.warn)
+        XCTAssertEqual(decision(299),.warn)
+        XCTAssertEqual(decision(300),.deferTransfer)
+        XCTAssertEqual(decision(1131),.deferTransfer)
+        XCTAssertEqual(decision(0,0),.deferTransfer)
+        XCTAssertEqual(decision(1131,10,61),.unknown)
+        XCTAssertEqual(decision(1131,10,-6),.unknown)
+        XCTAssertEqual(decision(-1),.unknown)
+        XCTAssertEqual(decision(10,-1),.unknown)
+    }
     func testCongestionAndRecovery() {
         XCTAssertFalse(ServerLoadPolicy.congested(queued:11,workers:110,previouslyCongested:false))
         XCTAssertTrue(ServerLoadPolicy.congested(queued:50,workers:100,previouslyCongested:false))

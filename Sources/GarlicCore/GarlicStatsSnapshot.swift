@@ -67,3 +67,16 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
         return result
     }
 }
+
+/// Aggregate load is a conservative signal, not a PPR-specific ETA.
+/// Never use stale or future-dated snapshots to block a transfer.
+public enum TransferOraclePreflight {
+    public enum Decision:Equatable,Sendable {case unknown,ready,warn,deferTransfer}
+    public static func decision(queued:Int,workers:Int,timestamp:Date,now:Date)->Decision {
+        let age=now.timeIntervalSince(timestamp)
+        guard age.isFinite,age>=(-5),age<=60,queued>=0,workers>=0 else{return .unknown}
+        if workers==0 || queued>=300 {return .deferTransfer}
+        if queued>=100 {return .warn}
+        return .ready
+    }
+}

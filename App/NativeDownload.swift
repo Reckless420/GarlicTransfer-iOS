@@ -130,7 +130,7 @@ private final class DownloadChannel: @unchecked Sendable {
         let deadline=api.downloadKeyDeadline(startedAt:startedAt,helloReceivedAt:Date())
         let keyRequestStarted=ProcessInfo.processInfo.systemUptime
         await report("PS5 handshake received. Requesting session keys…")
-        let keys=try await api.derivePairingKeys(client:challenge,server:server,key:key,deadline:deadline,adaptiveDownloadQueue:true,report:report)
+        let keys=try await NativePairing.deriveWhileConnected(fd,api:api,client:challenge,server:server,key:key,deadline:deadline,adaptiveDownloadQueue:true,report:report)
         let completionDeadline=api.downloadHandshakeCompletionDeadline(keyDeadline:deadline,keysReceivedAt:Date())
         await report("Session keys received after \(Int(ProcessInfo.processInfo.systemUptime-keyRequestStarted)) seconds. Sending handshake completion…")
         let channel=DownloadChannel(fd:fd,keys:keys,version:version);owned=false

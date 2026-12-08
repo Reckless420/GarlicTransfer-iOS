@@ -810,6 +810,7 @@ public final class WorkerClient: @unchecked Sendable {
         public let sendNonce: Data
         public init(receiveKey:Data,sendKey:Data,receiveNonce:Data,sendNonce:Data){self.receiveKey=receiveKey;self.sendKey=sendKey;self.receiveNonce=receiveNonce;self.sendNonce=sendNonce}
     }
+    public var usesHostedPairing:Bool {localDeriver == nil}
     /// Download handshakes keep their socket open while the hosted Oracle queues keys.
     /// The local experimental backend retains its previous absolute deadline.
     public func downloadKeyDeadline(startedAt:Date,helloReceivedAt:Date)->Date {

@@ -467,10 +467,31 @@ struct Item: Codable, QueueSubmissionEntry {
         UserDefaults.standard.set(local,forKey:"useLocalTransferOracle")
         recordLog("Transfer",local ? "Local transfer Oracle selected." : "GarlicSaves transfer Oracle selected.")
     }
-    private func prepareTransferOracle()async throws {
+    private func prepareTransferOracle(report:(String)->Void)async throws {
         guard useLocalTransferOracle else {
             guard let key=credentials?.worker_key else{throw WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)}
             try await requireRemoteAuthorization(key:key,refresh:true)
+            // Only official hosted transfers use the public GarlicSaves load metrics.
+            guard workerOrigin==OnlineNetworkSettings.defaultOrigin else{return}
+            report("Checking GarlicSaves queue before connecting to PS5…")
+            let store=GarlicStatsStore.shared
+            await store.refresh(minimumInterval:30)
+            try Task.checkCancellation()
+            guard store.loadAvailable(),let snapshot=store.snapshot else {
+                report("GarlicSaves queue status unavailable. Continuing without a load estimate.")
+                return
+            }
+            let decision=TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date())
+            switch decision {
+            case .unknown:
+                report("GarlicSaves queue status unavailable. Continuing without a load estimate.")
+            case .ready:
+                report("GarlicSaves queue checked: \(snapshot.queued) queued.")
+            case .warn:
+                report("GarlicSaves is busy: \(snapshot.queued) queued. PS5 session keys may arrive too late.")
+            case .deferTransfer:
+                throw WorkerError.invalid("GarlicSaves is overloaded (\(snapshot.queued) queued, \(snapshot.workersOnline) workers online). No PS5 transfer started. Try again when the queue settles.")
+            }
             return
         }
         let session=try sessionForLocal()
@@ -720,7 +741,9 @@ struct Item: Codable, QueueSubmissionEntry {
             defer{downloading=false;downloadPhase="idle";downloadEntries=[];downloadProfiles=[]}
             do {
                 try FileManager.default.createDirectory(at:downloadsRoot,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
-                try await prepareTransferOracle()
+                try await prepareTransferOracle {message in
+                    downloadStatus=message;workLease.subtitle(message)
+                }
                 let hw=transferHardware
                 try await NativeDownload.run(console:selected,approval:approval,hardware:hw,root:downloadsRoot,api:try transferAPI(),key:key,report:{[weak self] message in
                     await MainActor.run {self?.downloadStatus=message;self?.workLease.subtitle(message)}
@@ -916,7 +939,9 @@ struct Item: Codable, QueueSubmissionEntry {
                 try Task.checkCancellation()
                 recordLog("Upload","Prepared \(package.count) images, \(package.bytes) bytes, catalogue integrity check passed.")
                 recordLog("Upload",useLocalTransferOracle ? "Transfer Oracle: Local JB Worker" : "Transfer Oracle: GarlicSaves")
-                try await prepareTransferOracle()
+                try await prepareTransferOracle {message in
+                    uploadStatus=message;recordLog("Upload",message);workLease.subtitle(message)
+                }
                 transferStarted=true
                 try await NativeUpload.run(package:package,console:console,approval:approval,api:try transferAPI(),key:key,report:{[weak self] message in
                     await MainActor.run {self?.uploadStatus=message;self?.recordLog("Upload",message);self?.workLease.subtitle(message)}
@@ -3002,7 +3027,7 @@ struct Item: Codable, QueueSubmissionEntry {
             defer {pairing=false}
             pairingStatus="Opening pairing listener…"
             do {
-                try await prepareTransferOracle()
+                try await prepareTransferOracle {message in pairingStatus=message}
                 let result=try await NativePairing.pair(console:selected,api:try transferAPI(),key:key) { [weak self] message in
                     await MainActor.run { self?.pairingStatus=message }
                 }
