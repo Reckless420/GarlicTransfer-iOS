@@ -553,6 +553,19 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(posts.value,1)
     }
 
+    func testHostedLogKeepsFilenameButNeverCredentials()async {
+        let history=HostedJobLogHistory()
+        let logs=try! JSONDecoder().decode([HostedJobLog].self,from:Data(#"[{"msg":"Decrypting sdimg_slot01 (1/8)"},{"msg":"worker_key=worker-secret job_token=job-secret installation_id=installation-secret"},{"msg":"Bearer abc.def"}]"#.utf8))
+        let lines=await history.additions(for:Job(job_id:"job-id",job_token:"job-secret"),workerKey:"worker-secret",installationID:"installation-secret",entries:logs)
+        XCTAssertEqual(lines.first,"Decrypting sdimg_slot01 (1/8)")
+        let joined=lines.joined(separator:" ")
+        XCTAssertFalse(joined.contains("worker-secret"))
+        XCTAssertFalse(joined.contains("job-secret"))
+        XCTAssertFalse(joined.contains("installation-secret"))
+        XCTAssertFalse(joined.contains("abc.def"))
+        let repeated=await history.additions(for:Job(job_id:"job-id",job_token:"job-secret"),workerKey:"worker-secret",installationID:"installation-secret",entries:logs)
+        XCTAssertTrue(repeated.isEmpty)
+    }
     func testHostedPollingDeliversOnlyNewLogsIncludingTerminalFailure()async {
         let polls=RequestCounter(),live=RequestCounter(),terminal=RequestCounter()
         let (worker,host)=client {request in

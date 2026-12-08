@@ -166,7 +166,7 @@ struct ReportLogView:View {
                 LazyVStack(alignment:.leading,spacing:3) {
                     if entries.isEmpty {Text(model.localized(uploadsOnly ? "No cached upload logs." : "No log entries yet."))}
                     ForEach(entries) {line in
-                        Text(AppLocalization.displayCopy(model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode)))
+                        Text(AppLocalization.displayCopy(uploadsOnly ? model.privateReport(line.localizedText(language:model.uiLanguage),enabled:privacyMode) : model.activityDisplayText(line,privateMode:privacyMode)))
                             .font(.system(.caption2,design:.monospaced))
                             .lineSpacing(0)
                             .textSelection(.enabled)

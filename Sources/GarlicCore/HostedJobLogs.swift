@@ -28,9 +28,10 @@ actor HostedJobLogHistory {
         for entry in entries {
             guard seen.count<Self.lineLimit else{break}
             guard let message=entry.message,!message.isEmpty else{continue}
-            let safe=PrivacyText.redact(PrivacyText.redactCredentials(message,known:[workerKey,job.job_id,job.job_token ?? "",installationID ?? ""]))
-            let redacted=safe.replacingOccurrences(of:#"(?i)\bsdimg_[A-Za-z0-9_.-]+"#,with:"[hidden]",options:.regularExpression)
-            let line=String(redacted.unicodeScalars.filter {
+            // The app maintains separate local display and redacted report
+            // representations. Never forward credentials in either one.
+            let safe=PrivacyText.redactCredentials(message,known:[workerKey,job.job_id,job.job_token ?? "",installationID ?? ""])
+            let line=String(safe.unicodeScalars.filter {
                 $0.properties.isWhitespace || ($0.properties.generalCategory != .control && $0.properties.generalCategory != .format)
             }).split(whereSeparator: \.isWhitespace).joined(separator:" ")
             let bounded=String(line.prefix(500))

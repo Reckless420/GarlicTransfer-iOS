@@ -1280,6 +1280,16 @@ struct Item: Codable, QueueSubmissionEntry {
         backgroundWork=value;UserDefaults.standard.set(value,forKey:"backgroundWork")
     }
     @Published private(set) var logs: [ReportLine] = []
+    // Local display details are intentionally memory-only. Persisted reports,
+    // clipboard exports and feedback keep the existing redacted representation.
+    private var localActivityDetails:[UUID:String]=[:]
+    func activityDisplayText(_ line:ReportLine,privateMode:Bool)->String {
+        guard !privateMode,let detail=localActivityDetails[line.id] else {
+            return privateReport(line.localizedText(language:uiLanguage),enabled:privateMode)
+        }
+        let display=ReportLine(date:line.date,category:line.category,message:detail)
+        return privateReport(display.localizedText(language:uiLanguage),enabled:false)
+    }
     @Published private(set) var activityLogRetention=ActivityLogRetention(rawValue:UserDefaults.standard.string(forKey:"activityLogRetention") ?? "") ?? .threeHours
     private var activityLogCleanupTask:Task<Void,Never>?
     private var activityLogNeedsPersist=false
@@ -1303,6 +1313,8 @@ struct Item: Codable, QueueSubmissionEntry {
         let retained=activityLogRetention.retained(logs,now:now,date:{ $0.date })
         if retained.count != logs.count {
             logs=retained
+            let ids=Set(retained.map(\.id))
+            localActivityDetails=localActivityDetails.filter{ids.contains($0.key)}
             activityLogNeedsPersist=true
         }
         if activityLogNeedsPersist {persistActivityLogs()}
@@ -1506,7 +1518,7 @@ struct Item: Codable, QueueSubmissionEntry {
         }
         return values
     }
-    private func recordLog(_ category:String,_ message:String,hostedJobFingerprint:String?=nil,persist:Bool=true) {
+    private func recordLog(_ category:String,_ message:String,hostedJobFingerprint:String?=nil,persist:Bool=true,localDetail:String?=nil) {
         guard !message.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         // Filter recognized secrets and personal details before shortening the log line.
         let safe=ReportLine.redact(privateReport(message.trimmingCharacters(in:.whitespacesAndNewlines),enabled:true))
@@ -1532,6 +1544,10 @@ struct Item: Codable, QueueSubmissionEntry {
         if let hostedJobFingerprint {
             if logs.contains(where:{$0.hostedJobFingerprint==hostedJobFingerprint && $0.message==safe}) {return}
         } else if logs.last?.category==category && logs.last?.message==safe {return}
+        // Sanitize again before retaining the local display representation.
+        // Never retain a raw credential or keep unredacted details on disk.
+        let detail=PrivacyText.redactCredentials(localDetail ?? message,known:diagnosticCredentials)
+        localActivityDetails[line.id]=String(detail.prefix(1000))
         logs.append(line)
         if persist {persistActivityLogs()}
     }
@@ -1545,16 +1561,18 @@ struct Item: Codable, QueueSubmissionEntry {
         }
         let names=[credentials?.username ?? ""]
         let safe=messages.map{
-            privateReport(PrivacyText.redact(PrivacyText.redactCredentials($0,known:known),names:names),enabled:true)
+            let masked=PrivacyText.redact(PrivacyText.redactCredentials($0,known:known),names:names)
+                .replacingOccurrences(of:#"(?i)\bsdimg_[A-Za-z0-9_.-]+"#,with:"[hidden]",options:.regularExpression)
+            return privateReport(masked,enabled:true)
         }
         let lastLogID=logs.last?.id
-        for message in safe {
-            recordLog(item.operation.rawValue.capitalized,message,hostedJobFingerprint:fingerprint,persist:false)
+        for (detail,message) in zip(messages,safe) {
+            recordLog(item.operation.rawValue.capitalized,message,hostedJobFingerprint:fingerprint,persist:false,localDetail:detail)
         }
         if logs.last?.id != lastLogID {persistActivityLogs()}
         if running,let latest=safe.last {reportQueueItem(id,latest,privateText:"Processing…")}
     }
-    func clearLogs() {logs=[];persistActivityLogs()}
+    func clearLogs() {logs=[];localActivityDetails=[:];persistActivityLogs()}
     func clearUploadHistory() {
         guard canClearCache else{return}
         do {
