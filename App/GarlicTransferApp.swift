@@ -6015,17 +6015,26 @@ private struct HandoffDraft: Identifiable {
 // Public queue capacity is safe to display in Privacy Mode.
 @MainActor struct FreeQueueNotice:View {
     @ObservedObject var model:Model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var count:Int? {model.freeQueueCount ?? model.lastFreeQueueCount}
     private var queueTitle:some View {
-        Label(LocalizedStringKey(model.freeQueueFull ? "Free queue is full" : "Free queue limit"),systemImage:model.freeQueueFull ? "exclamationmark.triangle.fill" : "tray.full")
-            .garlicFont(.subheadline,weight:.semibold)
-            .foregroundStyle(model.freeQueueFull ? Color.orange : Color.primary)
-            .fixedSize(horizontal:false,vertical:true)
+        HStack(alignment:.firstTextBaseline,spacing:6) {
+            Image(systemName:model.freeQueueFull ? "exclamationmark.triangle.fill" : "tray.full")
+                .accessibilityHidden(true)
+            Text(LocalizedStringKey(model.freeQueueFull ? "Free queue is full" : "Free queue limit"))
+                .fixedSize(horizontal:false,vertical:true)
+        }
+        .garlicFont(.subheadline,weight:.semibold)
+        .foregroundStyle(model.freeQueueFull ? Color.orange : Color.primary)
     }
-    private var queueCount:some View {
-        Text("\(count ?? 0) / \(FreeQueuePolicy.limit)").garlicFont(.subheadline,weight:.semibold).monospacedDigit()
-            .contentTransition(.numericText()).animation(.easeInOut(duration:0.25),value:count)
-            .accessibilityLabel(Text("\(count ?? 0) / \(FreeQueuePolicy.limit) jobs queued"))
+    @ViewBuilder private var queueCount:some View {
+        if let count {
+            Text("\(count) / \(FreeQueuePolicy.limit)")
+                .garlicFont(.subheadline,weight:.semibold).monospacedDigit()
+                .contentTransition(.numericText()).animation(.easeInOut(duration:0.25),value:count)
+                .fixedSize(horizontal:true,vertical:true)
+                .accessibilityLabel(Text("\(count) / \(FreeQueuePolicy.limit) jobs queued"))
+        }
     }
     @ViewBuilder private var refreshStatus:some View {
         if model.freeQueueRefreshing {
@@ -6042,25 +6051,30 @@ private struct HandoffDraft: Identifiable {
             .foregroundStyle(Color.accentColor)
             .frame(minHeight:44)
     }
+    private var refreshButton:some View {
+        Button {Task{await model.refreshFreeQueue(force:true)}} label:{
+            Image(systemName:"arrow.clockwise").garlicFont(.caption)
+                .frame(width:44,height:44).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundStyle(.secondary)
+            .disabled(model.freeQueueRefreshing).accessibilityLabel(Text("Refresh queue"))
+    }
     var body:some View {
+        // Keep an intrinsic row height in both List and ScrollView.
+        // Avoid ViewThatFits here: the List sizing proposal can make its
+        // candidate stacks expand vertically and suppress the Label title.
         VStack(alignment:.leading,spacing:4) {
-            HStack(spacing:8) {
-                ViewThatFits(in:.horizontal) {
-                    HStack(spacing:8) {
-                        queueTitle.fixedSize(horizontal:true,vertical:false)
-                        Spacer(minLength:4)
-                        if count != nil {queueCount.fixedSize()}
-                    }
+            HStack(alignment:.center,spacing:6) {
+                if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment:.leading,spacing:3) {
                         queueTitle
-                        if count != nil {queueCount}
+                        queueCount
                     }.frame(maxWidth:.infinity,alignment:.leading)
+                } else {
+                    queueTitle.layoutPriority(1)
+                    Spacer(minLength:2)
+                    queueCount
                 }
-                Button {Task{await model.refreshFreeQueue(force:true)}} label:{
-                    Image(systemName:"arrow.clockwise").garlicFont(.caption)
-                        .frame(width:44,height:44).contentShape(Rectangle())
-                }.buttonStyle(.plain).foregroundStyle(.secondary)
-                    .disabled(model.freeQueueRefreshing).accessibilityLabel(Text("Refresh queue"))
+                refreshButton
             }
             if let count {
                 ProgressView(value:Double(min(count,FreeQueuePolicy.limit)),total:Double(FreeQueuePolicy.limit))
@@ -6075,17 +6089,20 @@ private struct HandoffDraft: Identifiable {
                 Text("250 shared free jobs. Priority skips this limit.")
                     .garlicFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
-            ViewThatFits(in:.horizontal) {
-                HStack(spacing:8) {
-                    refreshStatus.fixedSize(horizontal:true,vertical:false)
-                    Spacer(minLength:4)
-                    if model.freeQueueFull {priorityLink.fixedSize(horizontal:true,vertical:false)}
-                }
+            if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment:.leading,spacing:2) {
                     refreshStatus
                     if model.freeQueueFull {priorityLink}
-                }.frame(maxWidth:.infinity,alignment:.leading)
-            }.garlicFont(.caption).foregroundStyle(.secondary)
-        }.frame(maxWidth:.infinity,alignment:.leading)
+                }.garlicFont(.caption).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing:6) {
+                    refreshStatus.fixedSize(horizontal:false,vertical:true)
+                    Spacer(minLength:2)
+                    if model.freeQueueFull {priorityLink.fixedSize(horizontal:false,vertical:true)}
+                }.garlicFont(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .fixedSize(horizontal:false,vertical:true)
     }
 }
