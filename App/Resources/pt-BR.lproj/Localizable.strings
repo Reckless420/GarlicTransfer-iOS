@@ -1516,3 +1516,9 @@
 "Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue." = "O tempo em segundo plano terminou. Os saves concluídos e as tarefas conhecidas foram preservados. Toque em Iniciar / retomar fila para continuar.";
 
 "The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "O sistema concede tempo em segundo plano a seu critério. Mantenha o app aberto durante transferências longas do PS5. As tarefas interrompidas só são retomadas ao tocar em Iniciar / retomar fila. Transferências interrompidas do PS5 podem exigir uma nova sessão. Os dados ativos permanecem acessíveis após o primeiro desbloqueio até a reinicialização. As credenciais permanecem protegidas pelo Keychain.";
+
+"Wait until the queue drops below 250. Your saves and accepted jobs are kept." = "Aguarde até a fila ficar abaixo de 250. Seus saves e tarefas aceitas são preservados.";
+
+"250 shared free jobs. Priority skips this limit." = "250 tarefas gratuitas compartilhadas. Priority ignora esse limite.";
+
+"%lld / %lld" = "%lld / %lld";

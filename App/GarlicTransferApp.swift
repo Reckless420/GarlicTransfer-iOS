@@ -6015,38 +6015,77 @@ private struct HandoffDraft: Identifiable {
 // Public queue capacity is safe to display in Privacy Mode.
 @MainActor struct FreeQueueNotice:View {
     @ObservedObject var model:Model
+    private var count:Int? {model.freeQueueCount ?? model.lastFreeQueueCount}
+    private var queueTitle:some View {
+        Label(LocalizedStringKey(model.freeQueueFull ? "Free queue is full" : "Free queue limit"),systemImage:model.freeQueueFull ? "exclamationmark.triangle.fill" : "tray.full")
+            .garlicFont(.subheadline,weight:.semibold)
+            .foregroundStyle(model.freeQueueFull ? Color.orange : Color.primary)
+            .fixedSize(horizontal:false,vertical:true)
+    }
+    private var queueCount:some View {
+        Text("\(count ?? 0) / \(FreeQueuePolicy.limit)").garlicFont(.subheadline,weight:.semibold).monospacedDigit()
+            .contentTransition(.numericText()).animation(.easeInOut(duration:0.25),value:count)
+            .accessibilityLabel(Text("\(count ?? 0) / \(FreeQueuePolicy.limit) jobs queued"))
+    }
+    @ViewBuilder private var refreshStatus:some View {
+        if model.freeQueueRefreshing {
+            HStack(spacing:4){ProgressView().controlSize(.small);Text("Checking queue…")}
+        } else if model.freeQueueRefreshFailed || model.freeQueueCount==nil {
+            Text(LocalizedStringKey(model.lastFreeQueueCount==nil ? "Free queue count unavailable" : "Queue data may be out of date"))
+        } else if let updated=model.freeQueueUpdatedAt {
+            HStack(spacing:4){Text("Updated");Text(updated,style:.relative)}
+        }
+    }
+    private var priorityLink:some View {
+        Link("Get Priority",destination:URL(string:"https://garlicsaves.com/donate/priority")!)
+            .garlicFont(.caption,weight:.medium)
+            .foregroundStyle(Color.accentColor)
+            .frame(minHeight:44)
+    }
     var body:some View {
-        VStack(alignment:.leading,spacing:8) {
-            Label(LocalizedStringKey(model.freeQueueFull ? "Free queue is full" : "Free queue limit"),systemImage:model.freeQueueFull ? "exclamationmark.triangle.fill" : "tray.full")
-                .garlicFont(.headline).foregroundStyle(model.freeQueueFull ? Color.orange : Color.primary)
-            if let count=model.freeQueueCount ?? model.lastFreeQueueCount {
-                Text("\(count) / \(FreeQueuePolicy.limit) jobs queued").garlicFont(.title3,weight:.semibold).monospacedDigit()
-                    .contentTransition(.numericText()).animation(.easeInOut(duration:0.25),value:count)
+        VStack(alignment:.leading,spacing:4) {
+            HStack(spacing:8) {
+                ViewThatFits(in:.horizontal) {
+                    HStack(spacing:8) {
+                        queueTitle.fixedSize(horizontal:true,vertical:false)
+                        Spacer(minLength:4)
+                        if count != nil {queueCount.fixedSize()}
+                    }
+                    VStack(alignment:.leading,spacing:3) {
+                        queueTitle
+                        if count != nil {queueCount}
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }
+                Button {Task{await model.refreshFreeQueue(force:true)}} label:{
+                    Image(systemName:"arrow.clockwise").garlicFont(.caption)
+                        .frame(width:44,height:44).contentShape(Rectangle())
+                }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    .disabled(model.freeQueueRefreshing).accessibilityLabel(Text("Refresh queue"))
+            }
+            if let count {
                 ProgressView(value:Double(min(count,FreeQueuePolicy.limit)),total:Double(FreeQueuePolicy.limit))
                     .tint(model.freeQueueCount==nil ? Color.secondary : (model.freeQueueFull ? .orange : .accentColor))
                     .animation(.easeInOut(duration:0.25),value:count)
+                    .accessibilityHidden(true)
             }
             if model.freeQueueFull {
-                Text("The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept.").garlicFont(.subheadline)
-                Link("Get Priority",destination:URL(string:"https://garlicsaves.com/donate/priority")!).garlicFont(.subheadline,weight:.medium)
+                Text("Wait until the queue drops below 250. Your saves and accepted jobs are kept.")
+                    .garlicFont(.caption).fixedSize(horizontal:false,vertical:true)
             } else {
-                Text("GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("250 shared free jobs. Priority skips this limit.")
+                    .garlicFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
-            HStack {
-                if model.freeQueueRefreshing {
-                    ProgressView().controlSize(.small)
-                    Text("Checking queue…")
-                } else if model.freeQueueRefreshFailed || model.freeQueueCount==nil {
-                    Text(LocalizedStringKey(model.lastFreeQueueCount==nil ? "Free queue count unavailable" : "Queue data may be out of date"))
-                } else if let updated=model.freeQueueUpdatedAt {
-                    Text("Updated")
-                    Text(updated,style:.relative)
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:8) {
+                    refreshStatus.fixedSize(horizontal:true,vertical:false)
+                    Spacer(minLength:4)
+                    if model.freeQueueFull {priorityLink.fixedSize(horizontal:true,vertical:false)}
                 }
-                Spacer(minLength:4)
-                Button {Task{await model.refreshFreeQueue(force:true)}} label:{
-                    Image(systemName:"arrow.clockwise").frame(minWidth:44,minHeight:44)
-                }.buttonStyle(.plain).disabled(model.freeQueueRefreshing).accessibilityLabel(Text("Refresh queue"))
+                VStack(alignment:.leading,spacing:2) {
+                    refreshStatus
+                    if model.freeQueueFull {priorityLink}
+                }.frame(maxWidth:.infinity,alignment:.leading)
             }.garlicFont(.caption).foregroundStyle(.secondary)
-        }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,6)
+        }.frame(maxWidth:.infinity,alignment:.leading)
     }
 }

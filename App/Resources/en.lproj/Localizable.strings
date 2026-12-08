@@ -1516,3 +1516,9 @@
 "Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue." = "Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue.";
 
 "The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.";
+
+"Wait until the queue drops below 250. Your saves and accepted jobs are kept." = "Wait until the queue drops below 250. Your saves and accepted jobs are kept.";
+
+"250 shared free jobs. Priority skips this limit." = "250 shared free jobs. Priority skips this limit.";
+
+"%lld / %lld" = "%lld / %lld";
