@@ -1453,3 +1453,5 @@
 "Reviewed logs will be prefilled on GitHub." = "Los registros revisados se rellenarán automáticamente en GitHub.";
 "Full logs are too large to prefill. Attach the saved .txt on GitHub or paste the copied report." = "Los registros completos son demasiado grandes. Adjunta el archivo .txt guardado en GitHub o pega el informe copiado.";
 "Save log and continue to GitHub" = "Guardar registro y continuar a GitHub";
+"Search all PS5s" = "Buscar todas las PS5";
+"Local Jailbreak & Compatibility Testing" = "Pruebas de jailbreak local y compatibilidad";

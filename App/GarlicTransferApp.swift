@@ -467,40 +467,62 @@ struct Item: Codable, QueueSubmissionEntry {
         UserDefaults.standard.set(local,forKey:"useLocalTransferOracle")
         recordLog("Transfer",local ? "Local transfer Oracle selected." : "GarlicSaves transfer Oracle selected.")
     }
+    private var recentTransferQueue:TransferOracleQueueSnapshot?
+    private var recentTransferQueueAt=Date.distantPast
     private func prepareTransferOracle(report:(String)->Void)async throws {
         guard useLocalTransferOracle else {
             guard let key=credentials?.worker_key else{throw WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)}
-            try await requireRemoteAuthorization(key:key,refresh:true)
+            // Reuse a recent account verification and avoid a redundant job-list GET.
             try await api.checkPairingSubmissionAvailable()
-            // Only official hosted transfers use the official public load metrics.
-            guard workerOrigin==OnlineNetworkSettings.defaultOrigin else{return}
+            guard workerOrigin==OnlineNetworkSettings.defaultOrigin else {
+                try await requireRemoteAuthorization(key:key,refresh:true)
+                return
+            }
             report("Checking GarlicSaves queue before connecting to PS5…")
-            let snapshot:TransferOracleQueueSnapshot
-            do {snapshot=try await api.transferQueueSnapshot()}
-            catch is CancellationError {throw CancellationError()}
-            catch {
-                try Task.checkCancellation()
-                throw WorkerError.invalid("GarlicSaves queue check failed (code \((error as NSError).code)). No PS5 transfer started. Try again when the server responds.")
+            async let authorization:Void = refreshAccountStatus()
+            let now=Date()
+            var snapshot:TransferOracleQueueSnapshot?
+            if let cached=recentTransferQueue,now.timeIntervalSince(recentTransferQueueAt)>=0,
+               now.timeIntervalSince(recentTransferQueueAt)<15,
+               TransferOraclePreflight.decision(queued:cached.queued,workers:cached.workersOnline,timestamp:cached.updatedAt,now:now) != .unknown {
+                snapshot=cached
+            } else {
+                do {
+                    let fresh=try await api.transferQueueSnapshot(timeout:3)
+                    recentTransferQueue=fresh;recentTransferQueueAt=Date()
+                    snapshot=fresh
+                } catch {
+                    try Task.checkCancellation()
+                    if let cached=recentTransferQueue,
+                       TransferOraclePreflight.decision(queued:cached.queued,workers:cached.workersOnline,timestamp:cached.updatedAt,now:Date()) == .deferTransfer {snapshot=cached}
+                }
             }
-            let decision=TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date())
-            switch decision {
-            case .unknown:
-                throw WorkerError.invalid("GarlicSaves queue statistics are stale or unavailable. No PS5 transfer started. Try again when the server responds.")
-            case .ready:
-                report("GarlicSaves queue checked: \(snapshot.queued) queued.")
-            case .warn:
-                report("GarlicSaves is busy: \(snapshot.queued) queued. PS5 session keys may arrive too late.")
-            case .deferTransfer:
-                throw WorkerError.invalid("GarlicSaves is overloaded (\(snapshot.queued) queued, \(snapshot.workersOnline) workers online). No PS5 transfer started. Try again when the queue settles.")
+            await authorization
+            try await requireRemoteAuthorization(key:key)
+            try Task.checkCancellation()
+            if let snapshot {
+                switch TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date()) {
+                case .unknown:break
+                case .ready:report("GarlicSaves queue checked: \(snapshot.queued) queued.")
+                case .warn:report("GarlicSaves is busy: \(snapshot.queued) queued. PS5 session keys may arrive too late.")
+                case .deferTransfer:
+                    throw WorkerError.invalid("GarlicSaves is overloaded (\(snapshot.queued) queued, \(snapshot.workersOnline) workers online). No PS5 transfer started. Try again when the queue settles.")
+                }
             }
-            report("Checking GarlicSaves job endpoint before opening PS5 connection…")
-            do {try await api.verifyTransferJobEndpoint(key:key)}
-            catch is CancellationError {throw CancellationError()}
-            catch {
-                try Task.checkCancellation()
-                if GarlicSavesAuthorizationState.isRejection(error) {throw error}
-                throw WorkerError.invalid("GarlicSaves job endpoint is unavailable (code \((error as NSError).code)). No PS5 transfer started. Try again when the server responds.")
+            let hasFreshLoad=snapshot.map{TransferOraclePreflight.decision(queued:$0.queued,workers:$0.workersOnline,timestamp:$0.updatedAt,now:Date()) != .unknown} ?? false
+            if !hasFreshLoad {report("Queue statistics unavailable. Checking Oracle availability…")}
+            if garlicSavesAuthorizationState != .verified {
+                guard hasFreshLoad else{throw WorkerError.invalid("GarlicSaves account and queue checks unavailable. Try again when the server responds.")}
+                do {try await api.verifyTransferJobEndpoint(key:key,timeout:4)}
+                catch {
+                    try Task.checkCancellation()
+                    if GarlicSavesAuthorizationState.isRejection(error) {throw error}
+                    throw WorkerError.invalid("GarlicSaves job endpoint is unavailable. No PS5 transfer started. Try again when the server responds.")
+                }
+            } else if !hasFreshLoad {
+                report("GarlicSaves account verified. Continuing without a queue estimate.")
             }
+            try await api.checkPairingSubmissionAvailable()
             try Task.checkCancellation()
             return
         }
@@ -3115,14 +3137,14 @@ struct Item: Codable, QueueSubmissionEntry {
         }
         nextProbe=Date().addingTimeInterval(15)
     }
-    func discover(manual: Bool = false, automatic: Bool = false) {
+    func discover(manual: Bool = false, automatic: Bool = false, fullSearch:Bool=false) {
         guard canManageConsoles else { return }
         pairedProbeMisses=0
         let manualIP = manual ? consoleIP.trimmingCharacters(in:.whitespacesAndNewlines) : nil
         let cached = UserDefaults.standard.string(forKey:"lastPS5IPv4") ?? selectedConsole?.ip
         let preferred = preferredHost ?? selectedConsole?.info.hostID.lowercased()
         let previous = selectedConsole
-        let fullScan = !automatic || Date().timeIntervalSince(lastFullScan)>=20
+        let fullScan = fullSearch || (automatic && Date().timeIntervalSince(lastFullScan)>=20) || preferred==nil
         let gen=UUID()
         probeGeneration=gen
         pairedProbeTask?.cancel();pairedProbeTask=nil
@@ -3130,7 +3152,7 @@ struct Item: Codable, QueueSubmissionEntry {
         searching=true
         if !automatic {
             selectedConsole=nil
-            located=[]
+            if fullScan && !manual {located=[]}
             console=manual ? "Checking PS5 address…" : "Searching local Wi-Fi…"
         } else if previous==nil {
             console="Reconnecting to PS5…"
@@ -3192,15 +3214,16 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     private func scanConsoles(manualIP:String?,cached:String?,preferred:String?,automatic:Bool,fullScan:Bool)async throws->([LocatedConsole],Bool) {
         if let manualIP {return (try await LANDiscovery.scanAsync(manualIP:manualIP,cachedIP:nil),false)}
-        if automatic && !fullScan,let cached {
-            let fast=try? await LANDiscovery.scanAsync(manualIP:cached,cachedIP:nil,responseWindow:2.5)
+        if !fullScan,let cached {
+            let fast=try? await LANDiscovery.scanAsync(manualIP:cached,cachedIP:nil,responseWindow:1.5)
             try Task.checkCancellation()
             if let fast,fast.contains(where:{console in
                 if let preferred {return console.info.hostID.lowercased()==preferred}
                 return ConsoleApprovalStore.exists(console.info.hostID)
             }) {return (fast,false)}
         }
-        // Explicit Locate and periodic refreshes still probe every target.
+        // Fall back to a complete search when the saved address fails,
+        // periodically, or when the user explicitly requests every console.
         return (try await LANDiscovery.scanAsync(manualIP:nil,cachedIP:cached),true)
     }
 
@@ -3530,6 +3553,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     ForEach(consoles,id:\.info.hostID){result in
                         discoveredConsoleRow(result)
                     }
+                    Button("Search all PS5s"){model.discover(fullSearch:true)}
+                        .disabled(!model.canManageConsoles)
                 }.padding(.top,8)
             } label:{
                 HStack {
@@ -3577,6 +3602,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Button { model.discover() } label: {
                         Label(LocalizedStringKey(model.searching ? "Searching…" : "Locate PS5"),systemImage:"magnifyingglass").frame(maxWidth:.infinity)
                     }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(!model.canManageConsoles)
+                    .contextMenu {
+                        Button("Search all PS5s"){model.discover(fullSearch:true)}
+                            .disabled(!model.canManageConsoles)
+                    }
                     consoleSwitcher
                     DisclosureGroup("Enter IP manually",isExpanded:$showManual) {
                         PrivacyTextField("192.168.x.x",text:$model.consoleIP).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
@@ -5044,7 +5073,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Link("ReRegion · m2k7m",destination:URL(string:"https://github.com/m2k7m/re-region-web")!)
                     VStack(alignment:.leading,spacing:4) {
                         Text(verbatim:"nobunaga_ita")
-                        Text("PS5 Jailbreak & Compatibility Testing").garlicFont(.caption).foregroundStyle(.secondary)
+                        Text("Local Jailbreak & Compatibility Testing").garlicFont(.caption).foregroundStyle(.secondary)
                         Text("Firmware 5.50").garlicFont(.caption2).foregroundStyle(.secondary)
                     }
                     VStack(alignment:.leading,spacing:4) {
@@ -5059,7 +5088,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Text("Original GarlicTransfer icon · earthonion and contributors").garlicFont(.footnote)
                     Link("PlayStation-Titles · andshrew",destination:URL(string:"https://github.com/andshrew/PlayStation-Titles")!)
                     Link("SharpEmu · Game cover catalogue",destination:URL(string:"https://github.com/sharpemu/sharpemu-site")!)
-                    Link("Rajdhani · SIL Open Font License",destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/blob/main/App/Resources/OFL-Rajdhani.txt")!)
+                    NavigationLink {
+                        LegalDocumentView(document:"OFL-Rajdhani",title:"Rajdhani · SIL Open Font License")
+                    } label:{Text("Rajdhani · SIL Open Font License")}
                     Text("Sony, PlayStation and PS5 are trademarks of their respective owners. This is an unofficial project.").garlicFont(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Licenses") {

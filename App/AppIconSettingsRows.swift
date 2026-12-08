@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// The installed icon is the source of truth, not a saved preference.
+/// Prefer the system-reported icon. Retain an explicitly accepted request
+/// when the system property is stale, with an honest verification notice.
 @MainActor
 struct AppIconSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var installedName: String?
+    @AppStorage("pendingAcceptedAppIcon") private var acceptedRequest=""
     @State private var changing = false
     @State private var supported = false
     @State private var showError = false
@@ -32,7 +34,7 @@ struct AppIconSettingsView: View {
                         ProgressView()
                         Text("Changing app icon…")
                     }.foregroundStyle(.secondary)
-                } else if pendingCheck != nil {
+                } else if !acceptedRequest.isEmpty {
                     Text("iOS accepted the icon change. Check the Home Screen to verify it.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -67,7 +69,7 @@ struct AppIconSettingsView: View {
     }
 
     private func iconRow(_ title: LocalizedStringKey, preview: String, name: String?, isDefault: Bool = false) -> some View {
-        let selected = installedName == name
+        let selected = (acceptedRequest.isEmpty ? installedName : (acceptedRequest=="default" ? nil : acceptedRequest)) == name
         return Button {
             change(to: name)
         } label: {
@@ -103,8 +105,12 @@ struct AppIconSettingsView: View {
         let app = UIApplication.shared
         installedName = app.alternateIconName
         supported = app.supportsAlternateIcons
-        if let request = pendingCheck, installedName == request.name {
-            pendingCheck = nil
+        if !acceptedRequest.isEmpty,
+           installedName == (acceptedRequest=="default" ? nil : acceptedRequest) {
+            pendingCheck=nil
+            acceptedRequest=""
+        } else if !acceptedRequest.isEmpty,pendingCheck==nil {
+            pendingCheck=IconRequest(name:acceptedRequest=="default" ? nil : acceptedRequest)
         }
     }
 
@@ -133,7 +139,8 @@ struct AppIconSettingsView: View {
             showError = true
             return
         }
-        guard name != installedName || pendingCheck != nil else { return }
+        let displayedName=acceptedRequest.isEmpty ? installedName : (acceptedRequest=="default" ? nil : acceptedRequest)
+        guard name != displayedName || !acceptedRequest.isEmpty else { return }
         verificationTask?.cancel()
         pendingCheck = nil
         changing = true
@@ -145,6 +152,7 @@ struct AppIconSettingsView: View {
                     showError = true
                     refresh()
                 } else {
+                    acceptedRequest=name ?? "default"
                     pendingCheck = IconRequest(name: name)
                     refresh()
                     scheduleVerification()

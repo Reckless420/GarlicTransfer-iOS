@@ -15,7 +15,7 @@ struct LegalDocumentView:View {
     }
 
     private var contents:String? {
-        guard let url=Bundle.main.url(forResource:document,withExtension:document=="LICENSE" ? "txt" : "md"),
+        guard let url=Bundle.main.url(forResource:document,withExtension:["LICENSE","OFL-Rajdhani"].contains(document) ? "txt" : "md"),
               let data=try? Data(contentsOf:url),data.count<=512*1024 else{return nil}
         return String(data:data,encoding:.utf8)
     }
@@ -123,7 +123,11 @@ struct LegalDocumentView:View {
         ScrollView {
             LazyVStack(alignment:.leading,spacing:14) {
                 Text("Full document (English)").font(.caption).foregroundStyle(.secondary)
-                if let contents {
+                if let contents,document=="OFL-Rajdhani" {
+                    Text(verbatim:contents).font(.body).lineSpacing(3)
+                        .foregroundStyle(Color(uiColor:.label))
+                        .frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled)
+                } else if let contents {
                     let blocks=document=="LICENSE" ? licenseBlocks(contents) : markdownBlocks(contents)
                     ForEach(Array(blocks.enumerated()),id:\.offset){_,block in
                         blockView(block)

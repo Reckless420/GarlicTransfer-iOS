@@ -236,7 +236,8 @@ struct ReportLogView:View {
     @State private var metadata:String
     @State private var logSnapshot:String
     @State private var description=""
-    @State private var includeLogs=false
+    @FocusState private var descriptionFocused:Bool
+    @State private var includeLogs=true
     @State private var reviewed=false
     @State private var exporting=false
     @State private var continueAfterExport=false
@@ -283,6 +284,7 @@ struct ReportLogView:View {
                 Section("Issue Description") {
                     TextField("Describe what happened (optional)",text:$description,axis:.vertical)
                         .lineLimit(4...12)
+                        .focused($descriptionFocused)
                     Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -363,9 +365,14 @@ struct ReportLogView:View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Bug Report")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItemGroup(placement:.keyboard) {
+                    Spacer()
+                    Button("Done"){descriptionFocused=false}
+                }
                 ToolbarItem(placement:.cancellationAction) {
                     Button("Cancel"){dismiss()}
                 }

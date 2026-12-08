@@ -819,12 +819,13 @@ public final class WorkerClient: @unchecked Sendable {
 
     /// Use the same origin, proxy and bounded transport as the PPR request.
     /// This public endpoint must not receive credentials.
-    public func transferQueueSnapshot()async throws->TransferOracleQueueSnapshot {
+    public func transferQueueSnapshot(timeout:TimeInterval=12)async throws->TransferOracleQueueSnapshot {
+        let budget=max(1,min(timeout,12))
         var req=request("api/v1/stats")
-        req.timeoutInterval=12
+        req.timeoutInterval=budget
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json",forHTTPHeaderField:"Accept")
-        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(12))) { [self] in
+        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(budget))) { [self] in
             try await raw($0,limit:2*1024*1024)
         }
         guard (200..<300).contains(http.statusCode) else {
@@ -835,13 +836,14 @@ public final class WorkerClient: @unchecked Sendable {
 
     /// A read-only probe of the actual job endpoint, before a console socket
     /// is opened. It cannot guarantee a subsequent POST will succeed.
-    public func verifyTransferJobEndpoint(key:String)async throws {
+    public func verifyTransferJobEndpoint(key:String,timeout:TimeInterval=12)async throws {
         try await checkPairingSubmissionAvailable()
+        let budget=max(1,min(timeout,12))
         var req=request("api/v1/jobs",key:key)
-        req.timeoutInterval=12
+        req.timeoutInterval=budget
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json",forHTTPHeaderField:"Accept")
-        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(12))) { [self] in
+        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(budget))) { [self] in
             try await raw($0,limit:2*1024*1024)
         }
         try check(data,http,known:[key])
