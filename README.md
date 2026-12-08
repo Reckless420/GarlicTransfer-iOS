@@ -45,6 +45,18 @@
 
 ## Installation
 
+> [!WARNING]
+> **PS5 firmware and network requirements**
+>
+> For standard PS5 Data Transfer, your PS5 must:
+> - Run the **latest available PlayStation system software**.
+> - Be able to **connect to PlayStation servers**.
+> - **Not use a DNS configuration that blocks PlayStation servers.**
+>
+> Standard Data Transfer may fail if these requirements are not met.
+>
+> These requirements apply to the standard transfer console only. Do not update a separate experimental jailbroken worker console to meet them.
+
 ### Requirements
 
 - iPhone or iPad running iOS or iPadOS 17 or newer.
@@ -53,8 +65,6 @@
 - A trusted signing method such as [SideStore](https://sidestore.io/), [AltStore Classic](https://faq.altstore.io/altstore-classic/your-altstore) or [Sideloadly](https://sideloadly.io/).
 
 A jailbreak is not required on the destination PS5 for supported remote-worker transfers. The experimental local backend requires a compatible jailbroken PS5.
-
-> **PS5 firmware and network requirements:** For standard PS5 Data Transfer, your console must be running the latest available PS5 system software and must be able to reach PlayStation servers. Do not use a DNS configuration that blocks PlayStation servers. This requirement applies to the standard transfer console, not the separate experimental jailbroken worker.
 
 ### Manual installation
 
@@ -91,6 +101,9 @@ Choose **Decrypt**, **Encrypt** or **Resign** in Saves. Import supported files o
 Compatible GarlicSaves jobs batch automatically. The release candidate supports up to 20 saves per job and a 200 MiB combined archive limit, subject to device resources, compatibility and server restrictions. Local worker jobs remain individual, with an 80 MiB input ceiling. Remote inputs above 80 MiB use chunked uploads.
 
 ### 4. Upload saves
+
+> [!CAUTION]
+> Standard PS5 Data Transfer requires the latest PS5 system software and access to PlayStation servers without blocking DNS.
 
 Select compatible encrypted or resigned results for one title and target account, or eligible original saves from the same download session. Review the destination title and account, confirm the transfer and follow the PS5 prompts under **Settings → System → System Software → Data Transfer**. Keep the app open during the transfer.
 
