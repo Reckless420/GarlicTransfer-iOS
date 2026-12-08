@@ -54,6 +54,8 @@
 
 A jailbreak is not required on the destination PS5 for supported remote-worker transfers. The experimental local backend requires a compatible jailbroken PS5.
 
+> **PS5 firmware and network requirements:** For standard PS5 Data Transfer, your console must be running the latest available PS5 system software and must be able to reach PlayStation servers. Do not use a DNS configuration that blocks PlayStation servers. This requirement applies to the standard transfer console, not the separate experimental jailbroken worker.
+
 ### Manual installation
 
 1. Open [Releases](https://github.com/jxz4y/GarlicTransfer-iOS/releases) and download the available public `GarlicTransfer-iOS-<version>.ipa`.
@@ -140,7 +142,6 @@ Report bugs through [GitHub Issues](https://github.com/jxz4y/GarlicTransfer-iOS/
 - [GarlicTransfer iOS](https://github.com/jxz4y/GarlicTransfer-iOS) — Native iOS and iPadOS port by jxz4y.
 - [GarlicTransfer Enhanced](https://github.com/Rival99900/GarlicTransferEnhanced) — Additional project and distribution inspiration.
 - [ReRegion Web](https://github.com/m2k7m/re-region-web) — ReRegion workflow inspiration.
-- **nobunaga_ita** — PS5 Jailbreak & Compatibility Testing (firmware 5.50).
 - [PlayStation-Titles](https://github.com/andshrew/PlayStation-Titles) — PS5 title metadata.
 
 ## License
