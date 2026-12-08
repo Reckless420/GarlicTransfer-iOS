@@ -3,6 +3,11 @@ import XCTest
 @testable import GarlicCore
 
 final class BugReportDraftTests:XCTestCase {
+    func testIssueBodyPreservesSectionSeparators() {
+        let draft=BugReportDraft(metadata:"Device: iPhone",description:"  Problem  ")
+        XCTAssertEqual(draft.issueBody,"Device: iPhone\n\n### Issue Description\nProblem\n\n### Additional Information\n<!-- Optional screenshots or redacted logs. Review before posting publicly. -->")
+        XCTAssertTrue(BugReportDraft(metadata:"Device: iPhone",description:" ").issueBody.contains("### Issue Description\n<!-- Describe your issue here -->"))
+    }
     func testShortDescriptionPrefillsWithoutClipboard()throws {
         let draft=BugReportDraft(metadata:"Device: iPhone",description:"Error & retry")
         let handoff=try XCTUnwrap(draft.handoff())

@@ -11,8 +11,12 @@ public struct BugReportDraft:Sendable {
     }
     public var issueBody:String {
         let detail=description.trimmingCharacters(in:.whitespacesAndNewlines)
-        return metadata+"\n\n### Issue Description\n"+(detail.isEmpty ? "<!-- Describe your issue here -->" : detail)
-            +"\n\n### Additional Information\n<!-- Optional screenshots or redacted logs. Review before posting publicly. -->"
+        let issueDescription=detail.isEmpty ? "<!-- Describe your issue here -->" : detail
+        return [
+            metadata,
+            "### Issue Description\n"+issueDescription,
+            "### Additional Information\n<!-- Optional screenshots or redacted logs. Review before posting publicly. -->"
+        ].joined(separator:"\n\n")
     }
     public var clipboardBody:String {
         guard let logs,!logs.isEmpty else{return issueBody}
