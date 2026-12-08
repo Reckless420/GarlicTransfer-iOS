@@ -1504,3 +1504,15 @@
 "Free queue count unavailable" = "Nombre de tâches gratuites indisponible";
 
 "Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "La file gratuite est pleine (250 tâches). Attendez qu’elle passe sous 250 ou utilisez Priority. Vos sauvegardes sont conservées.";
+
+"Checking queue…" = "Vérification de la file…";
+
+"Queue data may be out of date" = "Les données de la file peuvent être obsolètes";
+
+"Updated" = "Mis à jour";
+
+"Refresh queue" = "Actualiser la file";
+
+"Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue." = "Le temps en arrière-plan est écoulé. Les sauvegardes terminées et les tâches connues sont conservées. Touchez Démarrer / reprendre la file pour continuer.";
+
+"The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "Le système accorde du temps en arrière-plan à sa discrétion. Gardez l’app ouverte pendant les longs transferts PS5. Les tâches interrompues ne reprennent que lorsque vous touchez Démarrer / reprendre la file. Les transferts PS5 interrompus peuvent nécessiter une nouvelle session. Les données actives restent accessibles après le premier déverrouillage jusqu’au redémarrage. Les identifiants restent protégés par le trousseau.";

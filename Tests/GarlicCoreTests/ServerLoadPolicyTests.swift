@@ -20,6 +20,13 @@ final class ServerLoadPolicyTests:XCTestCase {
         XCTAssertEqual(decision(-1),.unknown)
         XCTAssertEqual(decision(10,-1),.unknown)
     }
+    func testFreeQueueMonitorCadence() {
+        XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:nil,failed:false),15)
+        XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:199,failed:false),15)
+        XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:200,failed:false),10)
+        XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:250,failed:false),10)
+        XCTAssertEqual(FreeQueuePolicy.refreshInterval(count:250,failed:true),20)
+    }
     func testFreeQueueLimitAndPriority() {
         let now=Date(timeIntervalSince1970:10000)
         func blocks(_ count:Int?,priority:Bool=false,age:TimeInterval=0)->Bool {

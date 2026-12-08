@@ -73,6 +73,12 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
 /// The hosted free queue has a shared limit, not a per-user save limit.
 public enum FreeQueuePolicy {
     public static let limit=250
+    /// Poll faster near capacity, but back off when the service fails.
+    public static func refreshInterval(count:Int?,failed:Bool)->TimeInterval {
+        if failed {return 20}
+        if let count,count>=200 {return 10}
+        return 15
+    }
     public static let fullMessage="Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept."
     public static func freshCount(_ freeQueued:Int?,timestamp:Date,now:Date)->Int? {
         let age=now.timeIntervalSince(timestamp)

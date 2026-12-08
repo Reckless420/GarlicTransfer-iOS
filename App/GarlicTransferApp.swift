@@ -154,7 +154,6 @@ struct Item: Codable, QueueSubmissionEntry {
         guard first || revocationCleanupPending else{return}
         revocationCleanupPending=true
         UserDefaults.standard.set(true,forKey:"garlicRevocationCleanupPending")
-        resumeAfterBackground=nil
         if runningOperation != nil && !useLocalWorker {task?.cancel()}
         clearRevokedJobsIfIdle()
     }
@@ -472,23 +471,62 @@ struct Item: Codable, QueueSubmissionEntry {
     }
     @Published private var recentTransferQueue:TransferOracleQueueSnapshot?
     private var recentTransferQueueAt=Date.distantPast
+    private var freeQueueLastAttempt=Date.distantPast
+    private var freeQueueRefreshTask:Task<Void,Never>?
+    private var freeQueueMonitor:Task<Void,Never>?
+    @Published private(set) var freeQueueRefreshing=false
+    @Published private(set) var freeQueueRefreshFailed=false
     var officialHostedQueue:Bool {workerOrigin==OnlineNetworkSettings.defaultOrigin}
     var freeQueueCount:Int? {
         guard let snapshot=recentTransferQueue else{return nil}
         return FreeQueuePolicy.freshCount(snapshot.freeQueued,timestamp:snapshot.updatedAt,now:Date())
     }
+    var lastFreeQueueCount:Int? {recentTransferQueue?.freeQueued}
+    var freeQueueUpdatedAt:Date? {recentTransferQueue?.updatedAt}
     var freeQueueFull:Bool {officialHostedQueue && !hasVerifiedPriority && (freeQueueCount.map{$0>=FreeQueuePolicy.limit} ?? false)}
+    private func rememberFreeQueue(_ snapshot:TransferOracleQueueSnapshot) {
+        guard officialHostedQueue else{return}
+        if let previous=recentTransferQueue, snapshot.timestamp<previous.timestamp {return}
+        recentTransferQueue=snapshot;recentTransferQueueAt=Date()
+        freeQueueRefreshFailed=false
+    }
     func refreshFreeQueue(force:Bool=false)async {
         guard officialHostedQueue,!Task.isCancelled else{return}
-        let age=Date().timeIntervalSince(recentTransferQueueAt)
-        if !force,age>=0,age<15 {return}
-        do {
-            let snapshot=try await api.transferQueueSnapshot(timeout:3)
-            try Task.checkCancellation()
-            recentTransferQueue=snapshot;recentTransferQueueAt=Date()
-        } catch {
-            // No invented queue count or automatic resubmission on an unavailable probe.
-            if !Task.isCancelled,freeQueueCount==nil {recentTransferQueue=nil}
+        if let existing=freeQueueRefreshTask {await existing.value;return}
+        let age=Date().timeIntervalSince(freeQueueLastAttempt)
+        if !force,age>=0,age<8 {return}
+        freeQueueLastAttempt=Date()
+        freeQueueRefreshing=true
+        let client=api,origin=workerOrigin,proxy=proxyAddress
+        // Independent read-only refresh. Keep the three-second transfer
+        // preflight deadline, but allow the display probe more time.
+        let work=Task { [weak self] in
+            guard let self else{return}
+            defer{self.freeQueueRefreshing=false;self.freeQueueRefreshTask=nil}
+            do {
+                let snapshot=try await client.transferQueueSnapshot(timeout:10)
+                try Task.checkCancellation()
+                guard self.workerOrigin==origin,self.proxyAddress==proxy else{return}
+                self.rememberFreeQueue(snapshot)
+            } catch {
+                guard !Task.isCancelled,self.workerOrigin==origin,self.proxyAddress==proxy else{return}
+                self.freeQueueRefreshFailed=true
+            }
+        }
+        freeQueueRefreshTask=work
+        await work.value
+    }
+    private func monitorFreeQueue(_ active:Bool) {
+        freeQueueMonitor?.cancel();freeQueueMonitor=nil
+        guard active else{return}
+        freeQueueMonitor=Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else{return}
+                if self.officialHostedQueue && (!self.useLocalWorker || !self.useLocalTransferOracle) {
+                    await self.refreshFreeQueue()
+                }
+                do {try await Task.sleep(for:.seconds(FreeQueuePolicy.refreshInterval(count:self.freeQueueCount,failed:self.freeQueueRefreshFailed)))} catch{return}
+            }
         }
     }
     private func prepareTransferOracle(report:(String)->Void)async throws {
@@ -511,7 +549,7 @@ struct Item: Codable, QueueSubmissionEntry {
             } else {
                 do {
                     let fresh=try await api.transferQueueSnapshot(timeout:3)
-                    recentTransferQueue=fresh;recentTransferQueueAt=Date()
+                    rememberFreeQueue(fresh)
                     snapshot=fresh
                 } catch {
                     try Task.checkCancellation()
@@ -575,7 +613,6 @@ struct Item: Codable, QueueSubmissionEntry {
             for id in ids {queueMessages.removeValue(forKey:id)}
             recordLog("Queue","Requeued \(count) interrupted local save(s) for manual restart. Original files retained.")
         }
-        resumeAfterBackground=nil
         useLocalWorker=local;UserDefaults.standard.set(local,forKey:"useLocalJBWorker")
         status=local ? "Local JB worker selected." : "Remote Oracle selected."
     }
@@ -642,6 +679,7 @@ struct Item: Codable, QueueSubmissionEntry {
         let origin=try OnlineNetworkSettings.origin(raw)
         guard origin != workerOrigin else{return}
         workerOrigin=origin
+        recentTransferQueue=nil;recentTransferQueueAt = .distantPast;freeQueueLastAttempt = .distantPast;freeQueueRefreshFailed=false
         UserDefaults.standard.set(origin.absoluteString,forKey:OnlineNetworkSettings.originKey)
         invalidateAccountStatus()
         credentials=Keychain.load(origin:origin);authorization=nil
@@ -1226,7 +1264,6 @@ struct Item: Codable, QueueSubmissionEntry {
         for member in ids where queueMessages[member] != display {queueMessages[member]=display}
     }
     private let workLease=WorkExecutionLease()
-    private var resumeAfterBackground:GarlicCore.Operation?
     private var expiredWork=false
     func setKeepAwake(_ value:Bool) {
         keepAwake=value;UserDefaults.standard.set(value,forKey:"keepAwakeDuringWork")
@@ -1235,17 +1272,6 @@ struct Item: Codable, QueueSubmissionEntry {
     func setBackgroundWork(_ value:Bool) {
         guard !busy else{return}
         backgroundWork=value;UserDefaults.standard.set(value,forKey:"backgroundWork")
-        if !value {resumeAfterBackground=nil}
-    }
-    private func resumeIfInterrupted() {
-        guard foreground,!busy,backgroundWork,let op=resumeAfterBackground else{return}
-        resumeAfterBackground=nil
-        let pending=currentBatch(op).filter{$0.phase != "done"}
-        guard !useLocalWorker,remoteWorkAllowed,!pending.isEmpty else{return}
-        guard pending.contains(where:{$0.job != nil}) else{return}
-        operation=op
-        recordLog("Background","Resuming known worker job after background interruption")
-        runQueue(op)
     }
     @Published private(set) var logs: [ReportLine] = []
     @Published private(set) var activityLogRetention=ActivityLogRetention(rawValue:UserDefaults.standard.string(forKey:"activityLogRetention") ?? "") ?? .threeHours
@@ -1790,7 +1816,8 @@ struct Item: Codable, QueueSubmissionEntry {
     func setForeground(_ active:Bool) {
         foreground=active
         UIApplication.shared.isIdleTimerDisabled=active && busy && keepAwake
-        if active {pruneActivityLogs();refreshAccountSoon(force:true);resumeIfInterrupted()}
+        if active {pruneActivityLogs();refreshAccountSoon(force:true)}
+        monitorFreeQueue(active)
         scheduleActivityLogCleanup()
         reconnectLoop?.cancel()
         reconnectLoop=nil
@@ -2037,12 +2064,11 @@ struct Item: Codable, QueueSubmissionEntry {
         if backgroundWork && !localImport {
             workLease.start(onStatus:{[weak self] message in
                 self?.recordLog("Background",message)
-            },onExpire:{[weak self] systemContinuedTask in
+            },onExpire:{[weak self] _ in
                 guard let self,self.busy else{return}
                 self.expiredWork=true
-                // A continued-task expiration can be a user cancellation in
-                // system UI. Never automatically restart that operation.
-                if !systemContinuedTask {self.resumeAfterBackground=self.runningOperation}
+                // Expiration always pauses work. Only an explicit Start / resume
+                // queue action may restart polling or submit pending work.
                 self.recordLog("Background","Execution expired. Preserving completed work and known job IDs.")
                 self.task?.cancel()
             })
@@ -2054,14 +2080,13 @@ struct Item: Codable, QueueSubmissionEntry {
                 self.workLease.finish(success:success)
                 UIApplication.shared.isIdleTimerDisabled=false
                 self.busy=false;self.task=nil
-                self.resumeIfInterrupted()
             }
             do {
                 try await work()
                 try Task.checkCancellation()
                 success=true
             } catch is CancellationError {
-                self.status=localImport ? "Import cancelled. Any saves already queued are preserved. Select the remaining files again." : (self.expiredWork ? "Background time ended. Completed saves and known jobs are preserved. Reopen the app to continue." : "Paused. Known jobs can resume.")
+                self.status=localImport ? "Import cancelled. Any saves already queued are preserved. Select the remaining files again." : (self.expiredWork ? "Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue." : "Paused. Known jobs can resume.")
                 if localImport {self.recordLog("Import",self.status)}
             } catch {
                 self.status=localImport ? "Import failed: "+error.localizedDescription : error.localizedDescription
@@ -2105,7 +2130,7 @@ struct Item: Codable, QueueSubmissionEntry {
             }
         }
     }
-    func cancel() {resumeAfterBackground=nil;task?.cancel()}
+    func cancel() {task?.cancel()}
     private func prepareWorkingFiles(_ batch:[Item])throws {
         // Existing installs used complete protection. Only job data needed
         // by active work is migrated; Keychain and account records stay locked.
@@ -3497,7 +3522,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     var body: some View {
         AnyView(tabRoot)
         .tint(accent)
-        .onChange(of:tab){_,value in if value == .settings {Task{await model.refreshAccountStatus()}}}
+        .onChange(of:tab){_,value in
+            if value == .settings {Task{await model.refreshAccountStatus()}}
+            if value == .home || value == .saves || value == .activity {
+                Task{await model.refreshFreeQueue()}
+            }
+        }
         .environment(\.garlicFontChoice,appFontSelection)
         .environment(\.font,AppFontChoice.font(appFontSelection,style:.body) ?? (usesEBT ? Font.custom("Rajdhani-Regular",size:17,relativeTo:.body) : nil))
         .onChange(of:scenePhase,initial:true) { _, phase in
@@ -3513,14 +3543,6 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             while !Task.isCancelled {
                 do {try await Task.sleep(for:.seconds(60))} catch{return}
                 await updates.refreshReadAccess()
-            }
-        }
-        .task(id:"\(tab)-\(scenePhase)-\(model.useLocalWorker)-\(model.useLocalTransferOracle)-\(model.officialHostedQueue)") {
-            guard scenePhase == .active,model.officialHostedQueue,
-                  (tab == .home ? !model.useLocalTransferOracle : ((tab == .saves || tab == .activity) && !model.useLocalWorker)) else{return}
-            while !Task.isCancelled {
-                await model.refreshFreeQueue()
-                do {try await Task.sleep(for:.seconds(30))} catch{return}
             }
         }
         .onChange(of:updates.readAccessVerified){_,verified in
@@ -3731,7 +3753,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                     }
                 }
-                if !model.useLocalTransferOracle && model.freeQueueFull {
+                if !model.useLocalTransferOracle && model.officialHostedQueue && !model.hasVerifiedPriority {
                     panel {FreeQueueNotice(model:model)}
                 }
                 panel {
@@ -5133,7 +5155,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             Section("Background work") {
                 Toggle("Keep screen awake during work",isOn:Binding(get:{model.keepAwake},set:{model.setKeepAwake($0)}))
                 Toggle("Continue work in background",isOn:Binding(get:{model.backgroundWork},set:{model.setBackgroundWork($0)})).disabled(model.busy)
-                Text("The system grants background time at its discretion. Keep the app open for long PS5 transfers. Known worker jobs can resume, interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
         }.listStyle(.insetGrouped).modifier(EBTListStyle(enabled:usesEBT && model.paletteColor("background")==nil,skinBackground:skinListBackground)).navigationTitle("Background Work")
@@ -5985,9 +6007,12 @@ private struct HandoffDraft: Identifiable {
         VStack(alignment:.leading,spacing:8) {
             Label(LocalizedStringKey(model.freeQueueFull ? "Free queue is full" : "Free queue limit"),systemImage:model.freeQueueFull ? "exclamationmark.triangle.fill" : "tray.full")
                 .garlicFont(.headline).foregroundStyle(model.freeQueueFull ? Color.orange : Color.primary)
-            if let count=model.freeQueueCount {
+            if let count=model.freeQueueCount ?? model.lastFreeQueueCount {
                 Text("\(count) / \(FreeQueuePolicy.limit) jobs queued").garlicFont(.title3,weight:.semibold).monospacedDigit()
-                ProgressView(value:Double(min(count,FreeQueuePolicy.limit)),total:Double(FreeQueuePolicy.limit)).tint(model.freeQueueFull ? .orange : .accentColor)
+                    .contentTransition(.numericText()).animation(.easeInOut(duration:0.25),value:count)
+                ProgressView(value:Double(min(count,FreeQueuePolicy.limit)),total:Double(FreeQueuePolicy.limit))
+                    .tint(model.freeQueueCount==nil ? Color.secondary : (model.freeQueueFull ? .orange : .accentColor))
+                    .animation(.easeInOut(duration:0.25),value:count)
             }
             if model.freeQueueFull {
                 Text("The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept.").garlicFont(.subheadline)
@@ -5995,7 +6020,21 @@ private struct HandoffDraft: Identifiable {
             } else {
                 Text("GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit.").garlicFont(.caption).foregroundStyle(.secondary)
             }
-            if model.freeQueueCount==nil {Text("Free queue count unavailable").garlicFont(.caption).foregroundStyle(.secondary)}
+            HStack {
+                if model.freeQueueRefreshing {
+                    ProgressView().controlSize(.small)
+                    Text("Checking queue…")
+                } else if model.freeQueueRefreshFailed || model.freeQueueCount==nil {
+                    Text(LocalizedStringKey(model.lastFreeQueueCount==nil ? "Free queue count unavailable" : "Queue data may be out of date"))
+                } else if let updated=model.freeQueueUpdatedAt {
+                    Text("Updated")
+                    Text(updated,style:.relative)
+                }
+                Spacer(minLength:4)
+                Button {Task{await model.refreshFreeQueue(force:true)}} label:{
+                    Image(systemName:"arrow.clockwise").frame(minWidth:44,minHeight:44)
+                }.buttonStyle(.plain).disabled(model.freeQueueRefreshing).accessibilityLabel(Text("Refresh queue"))
+            }.garlicFont(.caption).foregroundStyle(.secondary)
         }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,6)
     }
 }

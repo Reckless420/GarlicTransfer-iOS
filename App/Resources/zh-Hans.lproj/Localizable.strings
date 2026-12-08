@@ -1504,3 +1504,15 @@
 "Free queue count unavailable" = "无法获取免费队列数量";
 
 "Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "免费队列已满（250 个任务）。请等待队列降至 250 以下或使用 Priority。你的存档将保留。";
+
+"Checking queue…" = "正在检查队列…";
+
+"Queue data may be out of date" = "队列数据可能已过时";
+
+"Updated" = "更新于";
+
+"Refresh queue" = "刷新队列";
+
+"Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue." = "后台运行时间已结束。已完成的存档和已知任务均已保留。点击开始 / 恢复队列继续。";
+
+"The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "系统自行决定后台运行时间。长时间传输 PS5 存档时请保持 App 打开。中断的任务仅在点击开始 / 恢复队列后恢复。中断的 PS5 传输可能需要开启新会话。首次解锁后，活动存档数据可访问直至重启。凭据仍由钥匙串保护。";

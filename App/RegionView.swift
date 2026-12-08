@@ -649,7 +649,7 @@ import GarlicCore
                         .foregroundStyle(model.uploadConsolePaired ? Color.green : Color.secondary)
                         .garlicFont(.subheadline)
                 }
-                if !model.useLocalTransferOracle && model.freeQueueFull {
+                if !model.useLocalTransferOracle && model.officialHostedQueue && !model.hasVerifiedPriority {
                     Section {FreeQueueNotice(model:model)}
                 }
                 Section("Imported encrypted saves") {
@@ -800,11 +800,7 @@ import GarlicCore
         }
         .onDisappear {model.setUploadReviewActive(false)}
         .task {
-            guard !model.useLocalTransferOracle,model.officialHostedQueue else{return}
-            while !Task.isCancelled {
-                await model.refreshFreeQueue()
-                do {try await Task.sleep(for:.seconds(30))} catch{return}
-            }
+            if !model.useLocalTransferOracle,model.officialHostedQueue {await model.refreshFreeQueue()}
         }
         .sheet(isPresented:$showEncryptedImport) {
             EncryptedUploadImportView(model:model)

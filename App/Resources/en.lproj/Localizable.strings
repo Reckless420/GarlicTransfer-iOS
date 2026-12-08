@@ -1504,3 +1504,15 @@
 "Free queue count unavailable" = "Free queue count unavailable";
 
 "Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept.";
+
+"Checking queue…" = "Checking queue…";
+
+"Queue data may be out of date" = "Queue data may be out of date";
+
+"Updated" = "Updated";
+
+"Refresh queue" = "Refresh queue";
+
+"Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue." = "Background time ended. Completed saves and known jobs are preserved. Tap Start / resume queue to continue.";
+
+"The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain." = "The system grants background time at its discretion. Keep the app open for long PS5 transfers. Interrupted worker jobs resume only when you tap Start / resume queue. Interrupted PS5 transfers may need a new session. Active save data remains accessible after the first unlock until reboot. Credentials remain protected by Keychain.";
