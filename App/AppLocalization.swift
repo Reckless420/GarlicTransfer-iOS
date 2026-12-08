@@ -57,6 +57,7 @@ enum AppLocalization {
         "Submitting batch of {0} saves…",
         "GarlicSaves rate limit, waiting {0} seconds…",
         "Imported {0} save(s) for {1}. Tap Start / resume queue.",
+        "Imported {0} encrypted saves.",
         "Downloaded {0} game entries. Select more saves or finish the session.",
         "Downloading {0}: {1} · {2} · {3}",
         "{0} batch completed, {1} results. Results copied to Files where supported.",

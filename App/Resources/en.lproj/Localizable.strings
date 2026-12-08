@@ -1466,3 +1466,23 @@
 "Processed saves" = "Processed saves";
 
 "Enhanced Garlic" = "Enhanced Garlic";
+
+"Imported encrypted saves" = "Imported encrypted saves";
+
+"Import encrypted saves" = "Import encrypted saves";
+
+"Imported encrypted save" = "Imported encrypted save";
+
+"Importing does not resign a save or verify its original account. Choose the account the save already belongs to." = "Importing does not resign a save or verify its original account. Choose the account the save already belongs to.";
+
+"I verified the save belongs to this account" = "I verified the save belongs to this account";
+
+"Choose an encrypted PS5 image or ZIP. Maximum 80 MiB per image. Enter the destination title before transferring." = "Choose an encrypted PS5 image or ZIP. Maximum 80 MiB per image. Enter the destination title before transferring.";
+
+"Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed." = "Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed.";
+
+"Imported {0} encrypted saves." = "Imported {0} encrypted saves.";
+
+"Invalid or oversized encrypted save image." = "Invalid or oversized encrypted save image.";
+
+"Invalid returned PS5 image." = "Invalid returned PS5 image.";

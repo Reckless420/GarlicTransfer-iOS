@@ -1466,3 +1466,23 @@
 "Processed saves" = "Saves processados";
 
 "Enhanced Garlic" = "Alho aprimorado";
+
+"Imported encrypted saves" = "Saves criptografados importados";
+
+"Import encrypted saves" = "Importar saves criptografados";
+
+"Imported encrypted save" = "Save criptografado importado";
+
+"Importing does not resign a save or verify its original account. Choose the account the save already belongs to." = "A importação não reassina o save nem verifica sua conta original. Escolha a conta à qual o save já pertence.";
+
+"I verified the save belongs to this account" = "Verifiquei que o save pertence a esta conta";
+
+"Choose an encrypted PS5 image or ZIP. Maximum 80 MiB per image. Enter the destination title before transferring." = "Escolha uma imagem criptografada de PS5 ou um ZIP. Máximo de 80 MiB por imagem. Informe o título de destino antes de transferir.";
+
+"Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed." = "Os saves importados são transferidos sem alterações. Verifique a conta original e o título de destino. Reassine ou converta primeiro, se necessário.";
+
+"Imported {0} encrypted saves." = "{0} saves criptografados importados.";
+
+"Invalid or oversized encrypted save image." = "Imagem de save criptografado inválida ou muito grande.";
+
+"Invalid returned PS5 image." = "Imagem de PS5 retornada inválida.";

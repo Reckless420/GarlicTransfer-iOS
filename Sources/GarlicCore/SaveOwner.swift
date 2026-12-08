@@ -658,6 +658,31 @@ extension SaveOwner {
         }
         return result
     }
+    /// Normalize raw images and encrypted ZIPs into the existing external
+    /// restore format. This is a local import, never a worker operation.
+    public static func prepareUploadImports(_ source:URL,staging:URL)throws->[(name:String,image:URL,archive:URL)] {
+        let entries=try importToDisk(source,operation:.resign,limit:UploadWire.maxImageSize,staging:staging)
+        var names=Set<String>(),total:UInt64=0
+        return try entries.enumerated().map { index,entry in
+            try BlockingIO.checkCancellation()
+            let size=try entry.url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            guard size>0,UploadWire.supportsImageSize(UInt64(size)),
+                  entry.name.lowercased() != "manifest.json",
+                  names.insert(entry.name.lowercased()).inserted,
+                  UInt64(size)<=512*1024*1024-total else {
+                throw WorkerError.invalid("Invalid or oversized encrypted save image.")
+            }
+            // Exercise the same filename/path checks as the native upload.
+            _=try UploadWire.record(entry:0x10000,path:"/user/home/00000001/savedata_prospero/PPSA00000/"+entry.name,size:UInt64(size))
+            guard try isPS5EncryptedImageHeader(DiskSaveIO.prefix(entry.url,count:ps5EncryptedImageHeaderSize)) else {
+                throw WorkerError.invalid("Invalid returned PS5 image.")
+            }
+            total+=UInt64(size)
+            let archive=staging.appendingPathComponent("upload-image-\(index).zip")
+            try DiskSaveIO.storedZIP([(name:entry.name,url:entry.url)],to:archive,limit:WorkerClient.maxRemoteInput)
+            return (entry.name,entry.url,archive)
+        }
+    }
     public static func extractEncryptedResult(at source:URL,to directory:URL,limit:Int)throws->(name:String,url:URL) {
         let b=try Data(contentsOf:source,options:.alwaysMapped)
         let (entries,_)=try handoffEntries(b)

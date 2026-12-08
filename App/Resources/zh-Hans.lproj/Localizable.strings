@@ -1466,3 +1466,23 @@
 "Processed saves" = "已处理的存档";
 
 "Enhanced Garlic" = "增强版大蒜";
+
+"Imported encrypted saves" = "已导入的加密存档";
+
+"Import encrypted saves" = "导入加密存档";
+
+"Imported encrypted save" = "已导入的加密存档";
+
+"Importing does not resign a save or verify its original account. Choose the account the save already belongs to." = "导入不会重新签名存档，也不会验证原始账户。请选择存档原本所属的账户。";
+
+"I verified the save belongs to this account" = "我已确认存档属于此账户";
+
+"Choose an encrypted PS5 image or ZIP. Maximum 80 MiB per image. Enter the destination title before transferring." = "选择加密的 PS5 存档镜像或 ZIP。每个镜像最大 80 MiB。传输前请输入目标游戏标题 ID。";
+
+"Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed." = "导入的存档将原样传输。请确认原始账户和目标游戏标题 ID。如有需要，请先重新签名或转换。";
+
+"Imported {0} encrypted saves." = "已导入 {0} 个加密存档。";
+
+"Invalid or oversized encrypted save image." = "加密存档镜像无效或过大。";
+
+"Invalid returned PS5 image." = "返回的 PS5 镜像无效。";

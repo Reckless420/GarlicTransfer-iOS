@@ -355,6 +355,9 @@ import GarlicCore
     @ObservedObject var model:Model
     @Environment(\.dismiss) private var dismiss
     private var candidates:[Item] {model.items.filter{$0.phase=="done" && $0.operation != .decrypt}}
+    private var importedCandidates:[Item] {candidates.filter{$0.directUploadImport == true}}
+    private var processedCandidates:[Item] {candidates.filter{$0.directUploadImport != true}}
+    @State private var showEncryptedImport=false
     @State private var selected:Set<UUID>=[]
     @State private var initializedSelection=false
     @AppStorage("downloadGameCovers") private var showCovers=false
@@ -484,10 +487,10 @@ import GarlicCore
             return order == .orderedSame ? $0.id<$1.id : order == .orderedAscending
         }
     }
-    private var processedGroups:[UploadUserGroup<Item>] {
+    private func processedGroups(_ entries:[Item])->[UploadUserGroup<Item>] {
         let files=Dictionary(model.downloadedFiles.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
         let items=Dictionary(model.items.map{($0.id,$0)},uniquingKeysWith:{first,_ in first})
-        return groups(candidates.map { item in
+        return groups(entries.map { item in
             let title=SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{files[$0]?.title}) ?? "imported"
             var parent=item.sourceResultID,seen=Set<UUID>(),source:DownloadedFile?
             while let id=parent,seen.insert(id).inserted {
@@ -617,11 +620,11 @@ import GarlicCore
         }
     }
 
-    private func groupedSaves<Entry,Row:View>(_ users:[UploadUserGroup<Entry>],original:Bool,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
+    private func groupedSaves<Entry,Row:View>(_ users:[UploadUserGroup<Entry>],original:Bool,imported:Bool=false,@ViewBuilder row:@escaping (Entry)->Row)->some View where Entry:Identifiable,Entry.ID == UUID {
         let ownerKeys=users.map(\.id).sorted()
         let numbers=Dictionary(uniqueKeysWithValues:ownerKeys.enumerated().map{($0.element,$0.offset+1)})
         return ForEach(users) {user in
-            let userKey=(original ? "original:" : "processed:")+user.id
+            let userKey=(original ? "original:" : (imported ? "imported:" : "processed:"))+user.id
             DisclosureGroup(isExpanded:userExpansion(userKey)) {
                 groupedGames(user,original:original,userKey:userKey,row:row)
             } label:{
@@ -646,11 +649,29 @@ import GarlicCore
                         .foregroundStyle(model.uploadConsolePaired ? Color.green : Color.secondary)
                         .garlicFont(.subheadline)
                 }
+                Section("Imported encrypted saves") {
+                    Button {showEncryptedImport=true} label:{
+                        Label("Import encrypted saves",systemImage:"folder.badge.plus")
+                    }.disabled(!model.canManageSaves)
+                    if !model.uploadImportStatus.isEmpty {
+                        Text(model.displayStatus(model.uploadImportStatus,privateMode:privacyMode)).garlicFont(.caption).foregroundStyle(.secondary)
+                    }
+                    if !importedCandidates.isEmpty {
+                        let ids=Set(importedCandidates.map(\.id))
+                        Text("\(ids.intersection(selected).count) of \(ids.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
+                        groupedSaves(processedGroups(importedCandidates),original:false,imported:true) {item in
+                            VStack(alignment:.leading,spacing:5) {
+                                selectionRow(item.filename,id:item.id,original:false)
+                                if let url=model.resultURL(item) {ShareLink(item:url){Label("Export ZIP",systemImage:"square.and.arrow.up")}}
+                            }
+                        }
+                    }
+                }
                 Section("Processed saves") {
-                    if candidates.isEmpty {Text("Encrypt or resign a save first.")}
-                    let ids=Set(candidates.map(\.id))
+                    if processedCandidates.isEmpty {Text("Encrypt or resign a save first.")}
+                    let ids=Set(processedCandidates.map(\.id))
                     Text("\(ids.intersection(selected).count) of \(ids.count) saves selected").garlicFont(.caption).foregroundStyle(.secondary)
-                    groupedSaves(processedGroups,original:false) {item in
+                    groupedSaves(processedGroups(processedCandidates),original:false) {item in
                         VStack(alignment:.leading,spacing:5) {
                             selectionRow(item.filename,id:item.id,original:false)
                             if let region=detectedTitles[item.id] ?? item.targetTitleID {Text("Destination: \(region)").garlicFont(.caption)}
@@ -737,7 +758,13 @@ import GarlicCore
                 Button("Send anyway"){sendSelected()}
                 Button("Cancel",role:.cancel){}
             } message:{
-                if model.existingUploadTitles(selected,destinationTitle:normalizedDestination).isEmpty {
+                if importedCandidates.contains(where:{selected.contains($0.id)}) {
+                    if model.existingUploadTitles(selected,destinationTitle:normalizedDestination).isEmpty {
+                        Text("Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed.") + Text("\n\n") + Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.")
+                    } else {
+                        Text("Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed.") + Text("\n\n") + Text("The last PS5 save list includes this game for the target account. Data Transfer may skip it. Back up the existing save and remove it on the PS5 only if you intend to replace it. The list may be outdated.")
+                    }
+                } else if model.existingUploadTitles(selected,destinationTitle:normalizedDestination).isEmpty {
                     Text("PS5 Data Transfer may skip existing saves. Verify the destination and account, and keep original backups.")
                 } else {
                     Text("The last PS5 save list includes this game for the target account. Data Transfer may skip it. Back up the existing save and remove it on the PS5 only if you intend to replace it. The list may be outdated.")
@@ -769,6 +796,9 @@ import GarlicCore
             }
         }
         .onDisappear {model.setUploadReviewActive(false)}
+        .sheet(isPresented:$showEncryptedImport) {
+            EncryptedUploadImportView(model:model)
+        }
         .sheet(isPresented:$showMetadataBrowse,onDismiss:{model.didReturnFromMetadataBrowse()}) {
             DownloadView(model:model,onSaves:{showMetadataBrowse=false})
         }
@@ -783,6 +813,62 @@ import GarlicCore
             let titles=await model.detectedUploadTitles(selection)
             guard !Task.isCancelled,selected==selection else{return}
             detectedTitles=titles;inspectedSelection=selection
+        }
+    }
+}
+
+/// Direct imports never infer an account from an encrypted image.
+@MainActor private struct EncryptedUploadImportView:View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.garlicScreenPalette) private var palette
+    @AppStorage("privacyMode") private var privacyMode=false
+    @ObservedObject var model:Model
+    @State private var account:UUID?
+    @State private var manual=""
+    @State private var confirmed=false
+    @State private var picking=false
+    private var target:String {
+        model.psnAccounts.accounts.first{$0.id==account}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+    }
+    var body:some View {
+        NavigationStack {
+            Form {
+                Section("Target account") {
+                    Picker("Account",selection:$account) {
+                        Text("Enter manually").tag(nil as UUID?)
+                        ForEach(model.psnAccounts.accounts) {item in
+                            Text(model.privacyAccountName(item,enabled:privacyMode)).tag(Optional(item.id))
+                        }
+                    }
+                    if account==nil {
+                        PrivacyTextField("16-character Account ID",text:limitedAccountIDBinding($manual))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    Text("Importing does not resign a save or verify its original account. Choose the account the save already belongs to.")
+                        .garlicFont(.caption).foregroundStyle(.secondary)
+                    Toggle("I verified the save belongs to this account",isOn:$confirmed)
+                }
+                Section {
+                    Button {picking=true} label:{Label("Import encrypted saves",systemImage:"folder.badge.plus")}
+                        .disabled(!confirmed || !AccountID.valid(target) || target=="0000000000000000" || !model.canManageSaves)
+                    Text("Choose an encrypted PS5 image or ZIP. Maximum 80 MiB per image. Enter the destination title before transferring.")
+                        .garlicFont(.caption).foregroundStyle(.secondary)
+                }
+            }.garlicListBackground(palette.background)
+                .navigationTitle("Import encrypted saves")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {ToolbarItem(placement:.cancellationAction){Button("Cancel"){dismiss()}}}
+                .onAppear {account=model.psnAccounts.defaultID}
+                .onChange(of:target){_,_ in confirmed=false}
+                .sheet(isPresented:$picking) {
+                    let selectedAccount=target
+                    SaveDocumentPicker(folders:false,onPick:{urls in
+                        picking=false
+                        guard confirmed,selectedAccount==target else{return}
+                        model.importUploadImages(urls,account:selectedAccount)
+                        dismiss()
+                    },onCancel:{picking=false})
+                }
         }
     }
 }

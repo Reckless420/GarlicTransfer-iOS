@@ -1466,3 +1466,23 @@
 "Processed saves" = "Partidas procesadas";
 
 "Enhanced Garlic" = "Ajo mejorado";
+
+"Imported encrypted saves" = "Partidas cifradas importadas";
+
+"Import encrypted saves" = "Importar partidas cifradas";
+
+"Imported encrypted save" = "Partida cifrada importada";
+
+"Importing does not resign a save or verify its original account. Choose the account the save already belongs to." = "Importar no vuelve a firmar una partida ni verifica su cuenta original. Elige la cuenta a la que ya pertenece la partida.";
+
+"I verified the save belongs to this account" = "He verificado que la partida pertenece a esta cuenta";
+
+"Choose an encrypted PS5 image or ZIP. Maximum 80 MiB per image. Enter the destination title before transferring." = "Elige una imagen cifrada de PS5 o un ZIP. Máximo 80 MiB por imagen. Introduce el título de destino antes de transferir.";
+
+"Imported saves are transferred unchanged. Verify the original account and destination title. Resign or convert first if needed." = "Las partidas importadas se transfieren sin cambios. Verifica la cuenta original y el título de destino. Vuelve a firmar o convierte primero si es necesario.";
+
+"Imported {0} encrypted saves." = "Se importaron {0} partidas cifradas.";
+
+"Invalid or oversized encrypted save image." = "Imagen de partida cifrada no válida o demasiado grande.";
+
+"Invalid returned PS5 image." = "Imagen de PS5 devuelta no válida.";

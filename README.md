@@ -109,7 +109,7 @@ Compatible GarlicSaves jobs batch automatically. The release candidate supports 
 > [!CAUTION]
 > Standard PS5 Data Transfer requires the latest PS5 system software and access to PlayStation servers without blocking DNS.
 
-Select compatible encrypted or resigned results for one title and target account, or eligible original saves from the same download session. Review the destination title and account, confirm the transfer and follow the PS5 prompts under **Settings → System → System Software → Data Transfer**. Keep the app open during the transfer.
+Select compatible encrypted or resigned results for one title and target account, or eligible original saves from the same download session. You can also import raw encrypted PS5 images or encrypted ZIPs directly in Upload Saves (up to 80 MiB per image). Imports preserve the encrypted bytes and do not resign saves or verify their embedded account or title. Confirm the original account and enter the correct destination title before transferring. Review the destination title and account, confirm the transfer and follow the PS5 prompts under **Settings → System → System Software → Data Transfer**. Keep the app open during the transfer.
 
 > **Important:** Uploads can overwrite or remove console saves. Keep backups and verify the result in-game before deleting any original files.
 

@@ -223,6 +223,39 @@ final class SaveOwnerTests:XCTestCase {
         XCTAssertEqual(Set(try SaveWorkspace.roots(largeResult).map(\.lastPathComponent)),Set(twenty.values.map(\.name)))
     }
 
+    func testDirectUploadImportPreservesImagesAndRejectsInvalidInputs()throws {
+        let fm=FileManager.default
+        let root=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try fm.createDirectory(at:root,withIntermediateDirectories:true)
+        defer{try? fm.removeItem(at:root)}
+        var image=Data(repeating:0,count:8192)
+        image[0]=2
+        image.replaceSubrange(0x800..<0x808,with:"pfsSKKey".utf8)
+        let cases:[(String,Data,[String])]=[
+            ("save.bin",image,["save.bin"]),
+            ("batch.zip",zip([("a/one.bin",image),("b/two.bin",image)]),["one.bin","two.bin"]),
+            ("bad.zip",zip([("save.bin",Data([1]))]),[]),
+            ("decrypted.zip",zip([("sce_sys/param.sfo",sfo([1,2,3,4,5,6,7,8]))]),[]),
+            ("reserved.zip",zip([("manifest.json",image)]),[])]
+        for (index,value) in cases.enumerated() {
+            let (name,bytes,expected)=value
+            let source=root.appendingPathComponent(name),stage=root.appendingPathComponent("stage-\(index)")
+            try bytes.write(to:source)
+            try fm.createDirectory(at:stage,withIntermediateDirectories:false)
+            if expected.isEmpty {
+                XCTAssertThrowsError(try SaveOwner.prepareUploadImports(source,staging:stage))
+            } else {
+                let imports=try SaveOwner.prepareUploadImports(source,staging:stage)
+                XCTAssertEqual(imports.map(\.name).sorted(),expected.sorted())
+                for imported in imports {
+                    let restored=try SaveOwner.encryptedRestoreImage(Data(contentsOf:imported.archive),limit:UploadWire.maxImageSize)
+                    XCTAssertEqual(restored.name,imported.name)
+                    XCTAssertEqual(restored.bytes,image)
+                }
+            }
+            XCTAssertEqual(try Data(contentsOf:source),bytes)
+        }
+    }
     func testDiskImportPreservesSingleZIPNameAndContents()throws {
         let fm=FileManager.default
         let folder=fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)

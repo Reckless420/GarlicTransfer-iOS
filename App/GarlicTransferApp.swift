@@ -49,6 +49,9 @@ struct Item: Codable, QueueSubmissionEntry {
     var completedAt: Date?
     var importSessionID: UUID?
     var importedAt: Date?
+    // Local-only encrypted upload imports use the existing image result
+    // storage format, but have never been submitted to a processing worker.
+    var directUploadImport: Bool?
 }
 @MainActor final class Model: ObservableObject {
     @Published var credentials = Keychain.load(origin:OnlineNetworkSettings.savedOrigin)
@@ -1513,7 +1516,7 @@ struct Item: Codable, QueueSubmissionEntry {
         return "GarlicTransfer iOS \(version) | \(UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)\n"+logs.map{$0.localizedText(language:uiLanguage)}.joined(separator:"\n")
     }
     func currentBatch(_ op:GarlicCore.Operation)->[Item] {
-        let matching=items.filter{$0.operation==op && $0.phase != QueueRecovery.savedInputPhase}
+        let matching=items.filter{$0.operation==op && $0.phase != QueueRecovery.savedInputPhase && $0.directUploadImport != true}
         guard let latest=matching.last else{return []}
         if let id=latest.batchID {return matching.filter{$0.batchID==id}}
         let incomplete=matching.filter{$0.phase != "done"}
@@ -2149,6 +2152,60 @@ struct Item: Codable, QueueSubmissionEntry {
     func importTarget(for op:GarlicCore.Operation)throws->String {
         guard !busy,queueAvailable else{throw WorkerError.invalid("Finish active work or check queue availability before importing.")}
         return op == .decrypt ? "" : try psnAccounts.target(manual:account)
+    }
+    @Published private(set) var uploadImportStatus=""
+    func importUploadImages(_ urls:[URL],account:String) {
+        guard canManageSaves,!urls.isEmpty,AccountID.valid(account),account != "0000000000000000" else{return}
+        let scoped=urls.filter{$0.startAccessingSecurityScopedResource()}
+        uploadImportStatus="Preparing selected files…"
+        launch(localImport:true) { [self] in
+            defer{scoped.forEach{$0.stopAccessingSecurityScopedResource()}}
+            var added:[Item]=[],created:[URL]=[]
+            let session=UUID(),date=Date()
+            var committed=false
+            defer{if !committed {for folder in created {try? FileManager.default.removeItem(at:folder)}}}
+            do {
+                for url in urls {
+                    try Task.checkCancellation()
+                    let staging=try makeSaveIOStaging()
+                    defer{try? FileManager.default.removeItem(at:staging)}
+                    let work=Task.detached(priority:.utility){
+                        let snapshot=try SaveImportSnapshot.copy(url,into:staging)
+                        return try SaveOwner.prepareUploadImports(snapshot,staging:staging)
+                    }
+                    let entries=try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})
+                    for entry in entries {
+                        try Task.checkCancellation()
+                        let id=UUID(),folder=directory.appendingPathComponent(id.uuidString,isDirectory:true)
+                        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
+                        created.append(folder)
+                        let image=folder.appendingPathComponent("input.bin")
+                        let archive=folder.appendingPathComponent("imported.zip")
+                        try FileManager.default.copyItem(at:entry.image,to:image)
+                        try FileManager.default.copyItem(at:entry.archive,to:archive)
+                        for local in [image,archive] {
+                            try FileManager.default.setAttributes([.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication],ofItemAtPath:local.path)
+                        }
+                        var item=Item(id:id,filename:entry.name,localPath:"\(id.uuidString)/input.bin",operation:.resign,account:account)
+                        item.phase="done";item.output="\(id.uuidString)/imported.zip"
+                        item.directUploadImport=true;item.importSessionID=session;item.importedAt=date;item.completedAt=date
+                        added.append(item)
+                    }
+                }
+                try Task.checkCancellation()
+                let replacement=items+added
+                try persist(replacement)
+                items=replacement;committed=true
+                uploadImportStatus="Imported \(added.count) encrypted saves."
+                recordLog("Import",uploadImportStatus)
+                if UIApplication.shared.isProtectedDataAvailable {
+                    for item in added {await publishResult(item)}
+                }
+            } catch {
+                uploadImportStatus=error is CancellationError ? "File selection cancelled." : "Import failed: "+error.localizedDescription
+                throw error
+            }
+        }
     }
     func importFiles(_ urls:[URL],operation op:GarlicCore.Operation,target:String) {
         guard !busy,queueAvailable,!urls.isEmpty else {reportImportEvent("No files imported, finish active work or select files again.");return}
@@ -4118,6 +4175,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func completedSaveRow(_ item:Item)->some View {
     VStack(alignment:.leading,spacing:5) {
         Text(item.filename)
+        if item.directUploadImport == true {Text("Imported encrypted save").garlicFont(.caption).foregroundStyle(.secondary)}
         if let url = model.resultURL(item) { ShareLink(item:url) { Label("Export ZIP",systemImage:"square.and.arrow.up") } }
         if item.operation == .decrypt && item.phase == "done" { ownerDetails(item) }
         if item.phase == "done" {
@@ -5349,7 +5407,7 @@ private struct HandoffDraft: Identifiable {
             let titleID=SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{originals[$0]?.title})
             let title=titleID.map{GameTitles.name($0)} ?? model.localized("Imported saves")
             let batch=(item.batchID?.uuidString ?? item.id.uuidString)+":"+(source.map{selection($0)} ?? "imported")
-            let kind=item.operation == .decrypt ? "Decrypted save" : (item.operation == .encrypt ? "Encrypted result" : "Resigned result")
+            let kind=item.directUploadImport == true ? "Imported encrypted save" : (item.operation == .decrypt ? "Decrypted save" : (item.operation == .encrypt ? "Encrypted result" : "Resigned result"))
             return Choice(id:item.id,filename:item.filename,kind:kind,title:title,titleKey:titleID ?? "imported",ownerKey:ownerKey,ownerName:ownerName,account:validAccount,batch:batch,date:item.completedAt ?? fileDate(model.resultURL(item)))
         }
         if draft.operation == .resign {
