@@ -58,17 +58,30 @@ def verify(info, read):
             require(data[25] in (0, 2), "Icon must not have an alpha channel: " + name)
 
 
+def install_standard_pngs(app, source, info):
+    # Xcode's CopyPNGFile may transform a standard PNG into CgBI.
+    # Restore only the eight generated, verified icon files before signing.
+    # This also keeps the finished IPA compatible with standard PNG readers.
+    verify(info, lambda name: (source / name).read_bytes())
+    for prefix in PREFIXES:
+        for suffix in SIZES:
+            name = prefix + suffix + ".png"
+            (app / name).write_bytes((source / name).read_bytes())
+    verify(info, lambda name: (app / name).read_bytes())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--prepare-app", type=pathlib.Path)
     group.add_argument("--ipa", type=pathlib.Path)
+    parser.add_argument("--source-dir", type=pathlib.Path, default=pathlib.Path("App/Resources"))
     args = parser.parse_args()
     if args.prepare_app:
         app = args.prepare_app
         plist = app / "Info.plist"
         info = prepare(plistlib.loads(plist.read_bytes()))
-        verify(info, lambda name: (app / name).read_bytes())
+        install_standard_pngs(app, args.source_dir, info)
         plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
     else:
         with zipfile.ZipFile(args.ipa) as archive:
@@ -78,6 +91,11 @@ def main():
             require(len(plists) == 1, "Expected one top-level app plist")
             prefix = plists[0].rsplit("/", 1)[0] + "/"
             verify(plistlib.loads(archive.read(plists[0])), lambda name: archive.read(prefix + name))
+            for icon in PREFIXES:
+                for suffix in SIZES:
+                    name = icon + suffix + ".png"
+                    require(archive.read(prefix + name) == (args.source_dir / name).read_bytes(),
+                            "Packaged icon differs from generated source: " + name)
     print("Verified primary and alternate icon metadata and all eight physical PNG files")
 
 

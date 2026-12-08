@@ -1,7 +1,9 @@
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
-from VerifyAppIcons import PNG, PREFIXES, SIZES, prepare, verify
+from VerifyAppIcons import PNG, PREFIXES, SIZES, install_standard_pngs, prepare, verify
 
 
 class AppIconTests(unittest.TestCase):
@@ -15,6 +17,32 @@ class AppIconTests(unittest.TestCase):
     def test_both_platforms_and_icons(self):
         verify(self.info, self.files.__getitem__)
         self.assertEqual(prepare(self.info), self.info)
+
+    def test_restore_standard_pngs_after_xcode_compression(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, app = Path(tmp) / "source", Path(tmp) / "app"
+            source.mkdir()
+            app.mkdir()
+            for name, data in self.files.items():
+                (source / name).write_bytes(data)
+                (app / name).write_bytes(PNG + b"\x00\x00\x00\x04CgBI" + b"\x00" * 25)
+            install_standard_pngs(app, source, self.info)
+            for name, data in self.files.items():
+                self.assertEqual((app / name).read_bytes(), data)
+
+    def test_invalid_source_never_replaces_bundled_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, app = Path(tmp) / "source", Path(tmp) / "app"
+            source.mkdir()
+            app.mkdir()
+            for name, data in self.files.items():
+                (source / name).write_bytes(data)
+                (app / name).write_bytes(b"original")
+            (source / "GarlicClassic60@3x.png").write_bytes(b"invalid")
+            with self.assertRaisesRegex(ValueError, "Missing or invalid PNG"):
+                install_standard_pngs(app, source, self.info)
+            for name in self.files:
+                self.assertEqual((app / name).read_bytes(), b"original")
 
     def test_reject_missing_alternate_file(self):
         del self.files["GarlicClassic60@3x.png"]
