@@ -129,7 +129,7 @@ private final class DownloadChannel: @unchecked Sendable {
         catch {throw ConnectFailure.handshake(error.localizedDescription)}
         let deadline=api.downloadKeyDeadline(startedAt:startedAt,helloReceivedAt:Date())
         await report("PS5 handshake received. Requesting session keys…")
-        let keys=try await api.derivePairingKeys(client:challenge,server:server,key:key,deadline:deadline,report:report)
+        let keys=try await api.derivePairingKeys(client:challenge,server:server,key:key,deadline:deadline,adaptiveDownloadQueue:true,report:report)
         let completionDeadline=api.downloadHandshakeCompletionDeadline(keyDeadline:deadline,keysReceivedAt:Date())
         let channel=DownloadChannel(fd:fd,keys:keys,version:version);owned=false
         try await channel.sendRecord(Data(),deadline:completionDeadline)

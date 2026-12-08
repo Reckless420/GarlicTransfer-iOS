@@ -1,6 +1,34 @@
 import XCTest
 @testable import GarlicCore
 final class WorkerTests: XCTestCase {
+    func testHostedDownloadQueueWindowIsBoundedAndNeverShrinks()throws {
+        func status(_ value:String,_ position:Int?,_ total:Int?)throws->JobStatus {
+            var json:[String:Any]=["status":value]
+            if let position {json["queue_position"]=position}
+            if let total {json["queue_total"]=total}
+            return try JSONDecoder().decode(JobStatus.self,from:JSONSerialization.data(withJSONObject:json))
+        }
+        let base=ContinuousClock.now
+        var window=DownloadOracleQueueWindow(base:base)
+        for (value,position,total):(String,Int?,Int?) in [
+            ("queued",1,1000),("queued",24,100),("queued",nil,100),
+            ("queued",50,nil),("queued",50,49),("queued",0,0),
+            ("running",100,100),("queued",-1,100)
+        ] {
+            XCTAssertFalse(window.observe(try status(value,position,total)))
+            XCTAssertEqual(window.deadline,base)
+        }
+        XCTAssertTrue(window.observe(try status("queued",25,100)))
+        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(300)))
+        XCTAssertFalse(window.observe(try status("queued",25,100)))
+        XCTAssertFalse(window.observe(try status("queued",1,100)))
+        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(300)))
+        XCTAssertTrue(window.observe(try status("queued",50,100)))
+        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(600)))
+        XCTAssertFalse(window.observe(try status("queued",Int.max,Int.max)))
+        XCTAssertFalse(window.observe(try status("running",0,0)))
+        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(600)))
+    }
     func testDownloadOracleDeadlinesSeparateQueueAndSocketCompletion() {
         let started=Date(timeIntervalSince1970:1000),hello=started.addingTimeInterval(8)
         let remote=WorkerClient()

@@ -98,6 +98,22 @@ public struct JobStatus: Decodable, Sendable {
         return status
     }
 }
+/// Extend a hosted download's original key deadline only on valid queued
+/// status. Extensions are absolute, never rolling, and never shorten a wait.
+struct DownloadOracleQueueWindow {
+    let base:ContinuousClock.Instant
+    private(set) var extensionSeconds:Int=0
+    var deadline:ContinuousClock.Instant {base.advanced(by:.seconds(extensionSeconds))}
+
+    mutating func observe(_ status:JobStatus)->Bool {
+        guard status.status=="queued",let position=status.queue_position,
+              let total=status.queue_total,position>0,total>=position else{return false}
+        let extra=position>=50 ? 600 : position>=25 ? 300 : 0
+        guard extra>extensionSeconds else{return false}
+        extensionSeconds=extra
+        return true
+    }
+}
 public enum RetryPolicy {
     public static func recoverable(_ status: Int) -> Bool { [408,429,500,502,503,504,520,521,522,523,524].contains(status) }
     public static func delay(attempt: Int, retryAfter: String?, now: Date = Date()) -> TimeInterval {
@@ -801,15 +817,15 @@ public final class WorkerClient: @unchecked Sendable {
     public func downloadHandshakeCompletionDeadline(keyDeadline:Date,keysReceivedAt:Date)->Date {
         localDeriver == nil ? keysReceivedAt.addingTimeInterval(30) : keyDeadline
     }
-    public func derivePairingKeys(client:Data,server:Data,key:String,deadline:Date,report:@escaping @Sendable (String) async -> Void) async throws -> DerivedKeys {
+    public func derivePairingKeys(client:Data,server:Data,key:String,deadline:Date,adaptiveDownloadQueue:Bool=false,report:@escaping @Sendable (String) async -> Void) async throws -> DerivedKeys {
         guard client.count==16,server.count==16 else {throw WorkerError.invalid("Invalid pairing handshake")}
         let remaining=deadline.timeIntervalSinceNow
         guard remaining>0 else{throw WorkerError.expired}
         if let localDeriver {await report("Deriving keys on local JB PS5…");return try await localDeriver(client,server,deadline)}
-        return try await deriveRemotePairingKeys(client:client,server:server,key:key,deadline:ContinuousClock.now.advanced(by:.seconds(remaining)),report:report)
+        return try await deriveRemotePairingKeys(client:client,server:server,key:key,deadline:ContinuousClock.now.advanced(by:.seconds(remaining)),adaptiveDownloadQueue:adaptiveDownloadQueue,report:report)
     }
 
-    private func deriveRemotePairingKeys(client:Data,server:Data,key:String,deadline:ContinuousClock.Instant,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
+    private func deriveRemotePairingKeys(client:Data,server:Data,key:String,deadline:ContinuousClock.Instant,adaptiveDownloadQueue:Bool,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
         let boundary="GarlicPair-\(UUID().uuidString)"
         let fields=[("operation","ppr_derive"),("client_value",client.map{String(format:"%02x",Int($0))}.joined()),("server_value",server.map{String(format:"%02x",Int($0))}.joined())]
         var body=Data()
@@ -836,7 +852,7 @@ public final class WorkerClient: @unchecked Sendable {
         try check(data,http,known:[key])
         let job=try Self.decodeCreatedJob(data,status:http.statusCode)
         do {
-            return try await finishPairingJob(job,key:key,deadline:deadline,report:report)
+            return try await finishPairingJob(job,key:key,deadline:deadline,adaptiveDownloadQueue:adaptiveDownloadQueue,report:report)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -850,7 +866,9 @@ public final class WorkerClient: @unchecked Sendable {
         }
     }
 
-    private func finishPairingJob(_ job:Job,key:String,deadline:ContinuousClock.Instant,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
+    private func finishPairingJob(_ job:Job,key:String,deadline initialDeadline:ContinuousClock.Instant,adaptiveDownloadQueue:Bool,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
+        var window=DownloadOracleQueueWindow(base:initialDeadline)
+        var deadline=initialDeadline
         await report("Pairing job accepted. Waiting for session keys…")
         while ContinuousClock.now<deadline {
             try Task.checkCancellation()
@@ -869,6 +887,10 @@ public final class WorkerClient: @unchecked Sendable {
                 return try DerivedKeys(receiveKey:field("key1",16),sendKey:field("key2",16),receiveNonce:field("nonce1",4),sendNonce:field("nonce2",4))
             }
             guard ["queued","running"].contains(state.status) else { throw WorkerError.invalid("Unexpected derivation status") }
+            if adaptiveDownloadQueue && window.observe(state) {
+                deadline=window.deadline
+                await report("Large Oracle queue. Extended session-key wait by \(window.extensionSeconds/60) minutes.")
+            }
             await report(state.status=="running" ? "Deriving session keys…" : state.progressLabel)
             try await pauseBeforeDeadline(1,deadline:deadline)
         }
