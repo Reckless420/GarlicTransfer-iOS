@@ -1434,3 +1434,7 @@
 "Your current icon has not been changed. Try again from the installed app." = "El icono actual no se ha cambiado. Inténtalo de nuevo desde la app instalada.";
 "Changing app icon…" = "Cambiando el icono de la app…";
 "iOS accepted the icon change. Check the Home Screen to verify it." = "iOS aceptó el cambio de icono. Compruébalo en la pantalla de inicio.";
+"Logs copied." = "Registros copiados.";
+"Logs exported." = "Registros exportados.";
+"Save to Files (.txt)" = "Guardar en Archivos (.txt)";
+"Share as text" = "Compartir como texto";

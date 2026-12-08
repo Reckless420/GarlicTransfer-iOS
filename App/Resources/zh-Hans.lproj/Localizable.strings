@@ -1434,3 +1434,7 @@
 "Your current icon has not been changed. Try again from the installed app." = "当前图标未更改。请在已安装的应用中重试。";
 "Changing app icon…" = "正在更改应用图标…";
 "iOS accepted the icon change. Check the Home Screen to verify it." = "iOS 已接受图标更改请求。请在主屏幕上确认。";
+"Logs copied." = "日志已复制。";
+"Logs exported." = "日志已导出。";
+"Save to Files (.txt)" = "存储到文件 (.txt)";
+"Share as text" = "以文本形式共享";

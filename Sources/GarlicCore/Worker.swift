@@ -708,6 +708,7 @@ public final class WorkerClient: @unchecked Sendable {
                 retryAfter = http.value(forHTTPHeaderField: "Retry-After"); message = "HTTP \(http.statusCode)"
             } catch let e as WorkerError { throw e } catch let e as URLError {
                 guard !Task.isCancelled, [.timedOut,.networkConnectionLost,.notConnectedToInternet,.cannotConnectToHost,.cannotFindHost,.dnsLookupFailed].contains(e.code), attempt < 5 else { throw e }
+                message="GarlicSaves request interrupted (network code \(e.code.rawValue))"
             }
             try await waitAfterFailure(req,attempt:attempt,retryAfter:retryAfter,deadline:deadline,message:message,report:report)
         }

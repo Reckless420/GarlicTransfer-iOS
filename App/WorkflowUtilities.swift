@@ -98,12 +98,39 @@ struct ReportLine: Codable, Identifiable {
         return value
     }
 }
-@MainActor struct ReportLogView:View {
+@MainActor private struct ActivityLogTextDocument:FileDocument {
+    static var readableContentTypes:[UTType]{[.plainText]}
+    var text:String
+    init(text:String){self.text=text}
+    init(configuration:ReadConfiguration)throws {
+        guard let data=configuration.file.regularFileContents else{throw CocoaError(.fileReadCorruptFile)}
+        text=String(decoding:data,as:UTF8.self)
+    }
+    func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper {
+        FileWrapper(regularFileWithContents:Data(text.utf8))
+    }
+}
+
+struct ReportLogView:View {
     @AppStorage("privacyMode") private var privacyMode=false
     @ObservedObject var model:Model
     var uploadsOnly=false
     @State private var confirmClear=false
+    @State private var exporting=false
+    @State private var document=ActivityLogTextDocument(text:"")
+    @State private var showExportNotice=false
+    @State private var exportNotice=""
     private var entries:[ReportLine] {uploadsOnly ? model.uploadHistory : model.logs}
+    private var exportText:String {model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:true)}
+    private var exportFilename:String {uploadsOnly ? "GarlicTransfer-upload-history" : "GarlicTransfer-activity-log"}
+    private func notify(_ message:String) {
+        exportNotice=message
+        showExportNotice=true
+    }
+    private func copyLogs() {
+        UIPasteboard.general.setItems([[UTType.plainText.identifier:exportText]],options:[.localOnly:true])
+        notify("Logs copied.")
+    }
     var body:some View {
         ScrollViewReader {proxy in
             ScrollView {
@@ -125,7 +152,22 @@ struct ReportLine: Codable, Identifiable {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement:.topBarTrailing) {
-                ShareLink(item:DiagnosticTextExport(text:model.privateReport(uploadsOnly ? model.uploadHistoryReport : model.reportText,enabled:privacyMode),filename:uploadsOnly ? "GarlicTransfer-upload-history.txt" : "GarlicTransfer-activity-log.txt"),preview:SharePreview(uploadsOnly ? "GarlicTransfer-upload-history.txt" : "GarlicTransfer-activity-log.txt")) {Image(systemName:"square.and.arrow.up")}
+                Button(action:copyLogs) {Image(systemName:"doc.on.doc")}
+                    .accessibilityLabel("Copy logs")
+                Menu {
+                    Button {
+                        document=ActivityLogTextDocument(text:exportText)
+                        exporting=true
+                    } label: {
+                        Label("Save to Files (.txt)",systemImage:"folder")
+                    }
+                    ShareLink(item:DiagnosticTextExport(text:exportText,filename:exportFilename+".txt"),preview:SharePreview(exportFilename+".txt")) {
+                        Label("Export Logs",systemImage:"doc.text")
+                    }
+                    ShareLink(item:exportText) {
+                        Label("Share as text",systemImage:"text.alignleft")
+                    }
+                } label: {Image(systemName:"square.and.arrow.up")}
                     .accessibilityLabel(Text(LocalizedStringKey(uploadsOnly ? "Share full upload log" : "Share activity log")))
                 Button("Clear"){confirmClear=true}.disabled(uploadsOnly && !model.canClearCache)
             }
@@ -138,6 +180,16 @@ struct ReportLine: Codable, Identifiable {
                 .padding(.vertical,6)
                 .frame(maxWidth:.infinity,alignment:.leading)
                 .background(.regularMaterial)
+        }
+        .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:exportFilename) {result in
+            document=ActivityLogTextDocument(text:"")
+            switch result {
+            case .success:notify("Logs exported.")
+            case .failure:notify("Export failed")
+            }
+        }
+        .alert(Text(LocalizedStringKey(exportNotice)),isPresented:$showExportNotice) {
+            Button("OK",role:.cancel){}
         }
         .confirmationDialog("Clear diagnostic history?",isPresented:$confirmClear) {
             Button("Clear log",role:.destructive){if uploadsOnly {model.clearUploadHistory()} else {model.clearLogs()}}
