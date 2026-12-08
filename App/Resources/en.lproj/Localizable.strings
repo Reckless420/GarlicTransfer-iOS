@@ -1448,3 +1448,8 @@
 "Nothing is submitted automatically. GitHub issues are public." = "Nothing is submitted automatically. GitHub issues are public.";
 "Report copied." = "Report copied.";
 "Could not open GitHub." = "Could not open GitHub.";
+
+"Reviewed log text may appear in the GitHub URL and browser history." = "Reviewed log text may appear in the GitHub URL and browser history.";
+"Reviewed logs will be prefilled on GitHub." = "Reviewed logs will be prefilled on GitHub.";
+"Full logs are too large to prefill. Attach the saved .txt on GitHub or paste the copied report." = "Full logs are too large to prefill. Attach the saved .txt on GitHub or paste the copied report.";
+"Save log and continue to GitHub" = "Save log and continue to GitHub";

@@ -17,15 +17,35 @@ final class BugReportDraftTests:XCTestCase {
         XCTAssertEqual(components.path,"/jxz4y/GarlicTransfer-iOS/issues/new")
         XCTAssertEqual(components.queryItems?.first{$0.name=="body"}?.value,draft.issueBody)
     }
-    func testLogsNeverEnterURLAndClipboardKeepsAllLines()throws {
+    func testShortReviewedLogsPrefillAllLines()throws {
         let log="line one\n```\nline two"
         let draft=BugReportDraft(metadata:"Device: iPhone",description:"Problem",logs:log)
         let handoff=try XCTUnwrap(draft.handoff())
-        XCTAssertTrue(handoff.copyRequired)
+        XCTAssertFalse(handoff.copyRequired)
+        XCTAssertEqual(handoff.logInclusion,.full)
         let body=URLComponents(url:handoff.url,resolvingAgainstBaseURL:false)?.queryItems?.first{$0.name=="body"}?.value
-        XCTAssertEqual(body,draft.issueBody)
-        XCTAssertFalse(body?.contains("line one") ?? true)
-        XCTAssertTrue(draft.clipboardBody.contains("    line one\n    ```\n    line two"))
+        XCTAssertEqual(body,draft.clipboardBody)
+        XCTAssertTrue(body?.contains("    line one\n    ```\n    line two") ?? false)
+    }
+    func testLargeLogPrefillsRecentWholeLinesAndKeepsFullCopy()throws {
+        let lines=(1...300).map{"Line \($0): "+String(repeating:"故障 & ",count:20)}
+        let draft=BugReportDraft(metadata:"Device: iPhone",description:"Problem",logs:lines.joined(separator:"\n"))
+        let handoff=try XCTUnwrap(draft.handoff())
+        XCTAssertTrue(handoff.copyRequired)
+        XCTAssertEqual(handoff.logInclusion,.excerpt)
+        XCTAssertLessThanOrEqual(handoff.url.absoluteString.utf8.count,6000)
+        let body=try XCTUnwrap(URLComponents(url:handoff.url,resolvingAgainstBaseURL:false)?.queryItems?.first{$0.name=="body"}?.value)
+        XCTAssertTrue(body.contains(lines[299]))
+        XCTAssertFalse(body.contains(lines[0]))
+        XCTAssertTrue(body.contains("excerpt"))
+        XCTAssertTrue(draft.clipboardBody.contains(lines[0]))
+    }
+    func testSingleOversizedLogLineRequiresAttachment()throws {
+        let draft=BugReportDraft(metadata:"Device: iPhone",description:"Problem",logs:String(repeating:"x",count:10000))
+        let handoff=try XCTUnwrap(draft.handoff())
+        XCTAssertEqual(handoff.logInclusion,.attachmentOnly)
+        XCTAssertTrue(handoff.copyRequired)
+        XCTAssertLessThanOrEqual(handoff.url.absoluteString.utf8.count,6000)
     }
     func testLongUnicodeDescriptionUsesClipboardWithoutTruncation()throws {
         let description=String(repeating:"故障 & ",count:3000)

@@ -1448,3 +1448,8 @@
 "Nothing is submitted automatically. GitHub issues are public." = "No se envía nada automáticamente. Los issues de GitHub son públicos.";
 "Report copied." = "Informe copiado.";
 "Could not open GitHub." = "No se pudo abrir GitHub.";
+
+"Reviewed log text may appear in the GitHub URL and browser history." = "El texto de los registros revisados puede aparecer en la URL de GitHub y en el historial del navegador.";
+"Reviewed logs will be prefilled on GitHub." = "Los registros revisados se rellenarán automáticamente en GitHub.";
+"Full logs are too large to prefill. Attach the saved .txt on GitHub or paste the copied report." = "Los registros completos son demasiado grandes. Adjunta el archivo .txt guardado en GitHub o pega el informe copiado.";
+"Save log and continue to GitHub" = "Guardar registro y continuar a GitHub";

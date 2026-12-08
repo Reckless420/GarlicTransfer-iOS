@@ -1448,3 +1448,8 @@
 "Nothing is submitted automatically. GitHub issues are public." = "不会自动提交任何内容。GitHub 议题是公开的。";
 "Report copied." = "报告已复制。";
 "Could not open GitHub." = "无法打开 GitHub。";
+
+"Reviewed log text may appear in the GitHub URL and browser history." = "已检查的日志文本可能出现在 GitHub URL 和浏览器历史记录中。";
+"Reviewed logs will be prefilled on GitHub." = "已检查的日志将自动填入 GitHub。";
+"Full logs are too large to prefill. Attach the saved .txt on GitHub or paste the copied report." = "完整日志过大，无法自动填入。请在 GitHub 附加已保存的 .txt 文件，或粘贴已复制的报告。";
+"Save log and continue to GitHub" = "保存日志并继续前往 GitHub";

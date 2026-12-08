@@ -239,6 +239,7 @@ struct ReportLogView:View {
     @State private var includeLogs=false
     @State private var reviewed=false
     @State private var exporting=false
+    @State private var continueAfterExport=false
     @State private var document=ActivityLogTextDocument(text:"")
     @State private var notice=""
     @State private var showNotice=false
@@ -302,12 +303,15 @@ struct ReportLogView:View {
                         Text("GarlicTransfer-activity-log.txt")
                             .font(.caption).foregroundStyle(.secondary)
                         Toggle("I reviewed the logs for private information",isOn:$reviewed)
+                        Text("Reviewed log text may appear in the GitHub URL and browser history.")
+                            .font(.caption).foregroundStyle(.secondary)
                         Button {
                             copy(logSnapshot)
                             notify("Logs copied.")
                         } label: {Label("Copy logs",systemImage:"doc.on.doc")}
                         .disabled(!reviewed)
                         Button {
+                            continueAfterExport=false
                             document=ActivityLogTextDocument(text:logSnapshot)
                             exporting=true
                         } label: {Label("Save to Files (.txt)",systemImage:"folder")}
@@ -334,9 +338,26 @@ struct ReportLogView:View {
                     Button(action:continueToGitHub) {
                         Label("Continue to GitHub",systemImage:"arrow.up.right.square")
                     }.disabled(!canShare || draft.handoff()==nil)
-                    if draft.handoff()?.copyRequired==true {
-                        Text("Continuing copies the full report. Paste it into the GitHub issue body, replacing the prefilled text.")
-                            .font(.caption).foregroundStyle(.secondary)
+                    if let handoff=draft.handoff() {
+                        switch handoff.logInclusion {
+                        case .full:
+                            Text("Reviewed logs will be prefilled on GitHub.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        case .excerpt,.attachmentOnly:
+                            Text("Full logs are too large to prefill. Attach the saved .txt on GitHub or paste the copied report.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button {
+                                continueAfterExport=true
+                                document=ActivityLogTextDocument(text:logSnapshot)
+                                exporting=true
+                            } label: {Label("Save log and continue to GitHub",systemImage:"folder")}
+                            .disabled(!canShare)
+                        case .none:
+                            if handoff.copyRequired {
+                                Text("Continuing copies the full report. Paste it into the GitHub issue body, replacing the prefilled text.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     Text("Nothing is submitted automatically. GitHub issues are public.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -352,8 +373,11 @@ struct ReportLogView:View {
             .onChange(of:includeLogs) {_,_ in reviewed=false}
             .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"GarlicTransfer-activity-log") {result in
                 document=ActivityLogTextDocument(text:"")
+                let shouldContinue=continueAfterExport
+                continueAfterExport=false
                 switch result {
-                case .success:notify("Logs exported.")
+                case .success:
+                    if shouldContinue {continueToGitHub()} else {notify("Logs exported.")}
                 case .failure:notify("Export failed")
                 }
             }
