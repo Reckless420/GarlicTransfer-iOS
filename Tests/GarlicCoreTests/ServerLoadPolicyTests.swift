@@ -20,6 +20,22 @@ final class ServerLoadPolicyTests:XCTestCase {
         XCTAssertEqual(decision(-1),.unknown)
         XCTAssertEqual(decision(10,-1),.unknown)
     }
+    func testFreeQueueLimitAndPriority() {
+        let now=Date(timeIntervalSince1970:10000)
+        func blocks(_ count:Int?,priority:Bool=false,age:TimeInterval=0)->Bool {
+            FreeQueuePolicy.blocksNew(freeQueued:count,timestamp:now.addingTimeInterval(-age),now:now,priority:priority)
+        }
+        XCTAssertFalse(blocks(249))
+        XCTAssertTrue(blocks(250))
+        XCTAssertTrue(blocks(251))
+        XCTAssertFalse(blocks(250,priority:true))
+        XCTAssertFalse(blocks(nil))
+        XCTAssertFalse(blocks(250,age:61))
+        XCTAssertFalse(blocks(250,age:-6))
+        XCTAssertNil(FreeQueuePolicy.freshCount(-1,timestamp:now,now:now))
+        XCTAssertEqual(QueueWindow.next(known:[1],pending:[2],active:Set<Int>(),submitting:nil,limit:1,allowNew:false),1)
+        XCTAssertNil(QueueWindow.next(known:[],pending:[2],active:Set<Int>(),submitting:nil,limit:1,allowNew:false))
+    }
     func testCongestionAndRecovery() {
         XCTAssertFalse(ServerLoadPolicy.congested(queued:11,workers:110,previouslyCongested:false))
         XCTAssertTrue(ServerLoadPolicy.congested(queued:50,workers:100,previouslyCongested:false))

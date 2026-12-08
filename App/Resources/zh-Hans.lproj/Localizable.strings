@@ -1490,3 +1490,17 @@
 "Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "加密需要完整的已解密存档 ZIP。若要使用修改后的文件，请在“文件”App 中的已解密存档文件夹内替换对应文件，然后选择“加密已解密存档”。";
 
 "Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "这是已加密的 PS5 存档。请选择解密或重新签名，而不是加密。";
+
+"Free queue is full" = "免费队列已满";
+
+"Free queue limit" = "免费队列上限";
+
+"%lld / %lld jobs queued" = "%lld / %lld 个排队任务";
+
+"The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept." = "免费队列已满。新的服务器任务需等待队列降至 250 以下。已受理的任务和本地存档将保留。";
+
+"GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit." = "GarlicSaves 免费用户共用一个最多容纳 250 个排队任务的队列。Priority 不受此限制。";
+
+"Free queue count unavailable" = "无法获取免费队列数量";
+
+"Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "免费队列已满（250 个任务）。请等待队列降至 250 以下或使用 Priority。你的存档将保留。";

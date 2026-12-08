@@ -1490,3 +1490,17 @@
 "Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "Cifrar requiere un ZIP completo de la partida descifrada. Para usar un archivo modificado, sustituye el archivo correspondiente en la carpeta de la partida descifrada en Archivos y elige Cifrar partidas descifradas.";
 
 "Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "Esta partida de PS5 está cifrada. Elige Descifrar o Volver a firmar en lugar de Cifrar.";
+
+"Free queue is full" = "La cola gratuita está llena";
+
+"Free queue limit" = "Límite de la cola gratuita";
+
+"%lld / %lld jobs queued" = "%lld / %lld trabajos en cola";
+
+"The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept." = "La cola gratuita está llena. Los nuevos trabajos alojados deben esperar hasta que baje de 250. Se conservan los trabajos aceptados y las partidas locales.";
+
+"GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit." = "El acceso gratuito a GarlicSaves está limitado a 250 trabajos en una cola compartida entre usuarios gratuitos. Priority evita este límite.";
+
+"Free queue count unavailable" = "Recuento de la cola gratuita no disponible";
+
+"Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "La cola gratuita está llena (250 trabajos). Espera hasta que baje de 250 o usa Priority. Tus partidas se conservan.";

@@ -27,6 +27,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
         public var totalCount:Int {Int(total) ?? 0}
     }
     public let queued:Int
+    public let freeQueued:Int?
     public let workersOnline:Int
     public let onlineNow:Int
     public let totalUsers:Int
@@ -40,7 +41,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     public let timestamp:Double
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     enum CodingKeys:String,CodingKey {
-        case queued,workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
+        case queued,freeQueued="free_queued",workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
         case usersPerDay="users_per_day",wau,weeklyJobs="weekly_jobs",stats,opStats="op_stats",timestamp
     }
     public static func parse(_ data:Data)throws->Self {
@@ -51,6 +52,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
         }
         guard [result.queued,result.workersOnline,result.onlineNow,result.totalUsers,result.wau,result.weeklyJobs,
                result.stats.done,result.stats.failed,result.stats.total].allSatisfy({$0>=0}),
+              result.freeQueued.map({$0>=0}) ?? true,
               result.stats.done<=result.stats.total,result.stats.failed<=result.stats.total,
               result.usersPerDay.isFinite,result.usersPerDay>=0,result.stats.spm.isFinite,result.stats.spm>=0,
               [result.saveSubmissionsPerMin,result.pprSubmissionsPerMin].compactMap({$0}).allSatisfy({$0.isFinite && $0>=0}),
@@ -65,6 +67,20 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
             }
         }
         return result
+    }
+}
+
+/// The hosted free queue has a shared limit, not a per-user save limit.
+public enum FreeQueuePolicy {
+    public static let limit=250
+    public static let fullMessage="Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept."
+    public static func freshCount(_ freeQueued:Int?,timestamp:Date,now:Date)->Int? {
+        let age=now.timeIntervalSince(timestamp)
+        guard age.isFinite,age>=(-5),age<=60,let freeQueued,freeQueued>=0 else{return nil}
+        return freeQueued
+    }
+    public static func blocksNew(freeQueued:Int?,timestamp:Date,now:Date,priority:Bool)->Bool {
+        !priority && (freshCount(freeQueued,timestamp:timestamp,now:now).map{$0>=limit} ?? false)
     }
 }
 
@@ -85,15 +101,16 @@ public enum TransferOraclePreflight {
 /// snapshot timestamp, not unrelated dashboard/user/operation statistics.
 public struct TransferOracleQueueSnapshot:Decodable,Sendable {
     public let queued:Int
+    public let freeQueued:Int?
     public let workersOnline:Int
     public let timestamp:Double
     private enum CodingKeys:String,CodingKey {
-        case queued,workersOnline="workers_online",timestamp
+        case queued,freeQueued="free_queued",workersOnline="workers_online",timestamp
     }
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     public static func parse(_ data:Data)throws->Self {
         let result=try JSONDecoder().decode(Self.self,from:data)
-        guard result.queued>=0,result.workersOnline>=0,result.timestamp.isFinite,result.timestamp>0 else {
+        guard result.queued>=0,result.workersOnline>=0,result.freeQueued.map({$0>=0}) ?? true,result.timestamp.isFinite,result.timestamp>0 else {
             throw WorkerError.invalid("Invalid GarlicSaves queue statistics.")
         }
         return result

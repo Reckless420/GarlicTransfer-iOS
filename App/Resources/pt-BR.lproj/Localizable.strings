@@ -1490,3 +1490,17 @@
 "Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "Criptografar requer um ZIP completo do save descriptografado. Para usar um arquivo modificado, substitua o arquivo correspondente na pasta do save descriptografado em Arquivos e escolha Criptografar saves descriptografados.";
 
 "Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "Este save de PS5 está criptografado. Escolha Descriptografar ou Reassinar em vez de Criptografar.";
+
+"Free queue is full" = "A fila gratuita está cheia";
+
+"Free queue limit" = "Limite da fila gratuita";
+
+"%lld / %lld jobs queued" = "%lld / %lld tarefas na fila";
+
+"The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept." = "A fila gratuita está cheia. Novas tarefas no servidor devem esperar até que a fila fique abaixo de 250. As tarefas aceitas e os saves locais são preservados.";
+
+"GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit." = "O acesso gratuito ao GarlicSaves é limitado a 250 tarefas na fila compartilhada entre usuários gratuitos. Priority não está sujeito a esse limite.";
+
+"Free queue count unavailable" = "Contagem da fila gratuita indisponível";
+
+"Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "A fila gratuita está cheia (250 tarefas). Aguarde até que fique abaixo de 250 ou use Priority. Seus saves são preservados.";

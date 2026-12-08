@@ -470,8 +470,27 @@ struct Item: Codable, QueueSubmissionEntry {
         UserDefaults.standard.set(local,forKey:"useLocalTransferOracle")
         recordLog("Transfer",local ? "Local transfer Oracle selected." : "GarlicSaves transfer Oracle selected.")
     }
-    private var recentTransferQueue:TransferOracleQueueSnapshot?
+    @Published private var recentTransferQueue:TransferOracleQueueSnapshot?
     private var recentTransferQueueAt=Date.distantPast
+    var officialHostedQueue:Bool {workerOrigin==OnlineNetworkSettings.defaultOrigin}
+    var freeQueueCount:Int? {
+        guard let snapshot=recentTransferQueue else{return nil}
+        return FreeQueuePolicy.freshCount(snapshot.freeQueued,timestamp:snapshot.updatedAt,now:Date())
+    }
+    var freeQueueFull:Bool {officialHostedQueue && !hasVerifiedPriority && (freeQueueCount.map{$0>=FreeQueuePolicy.limit} ?? false)}
+    func refreshFreeQueue(force:Bool=false)async {
+        guard officialHostedQueue,!Task.isCancelled else{return}
+        let age=Date().timeIntervalSince(recentTransferQueueAt)
+        if !force,age>=0,age<15 {return}
+        do {
+            let snapshot=try await api.transferQueueSnapshot(timeout:3)
+            try Task.checkCancellation()
+            recentTransferQueue=snapshot;recentTransferQueueAt=Date()
+        } catch {
+            // No invented queue count or automatic resubmission on an unavailable probe.
+            if !Task.isCancelled,freeQueueCount==nil {recentTransferQueue=nil}
+        }
+    }
     private func prepareTransferOracle(report:(String)->Void)async throws {
         guard useLocalTransferOracle else {
             guard let key=credentials?.worker_key else{throw WorkerError.invalid(GarlicSavesAuthorizationState.reauthorizeMessage)}
@@ -504,6 +523,9 @@ struct Item: Codable, QueueSubmissionEntry {
             try await requireRemoteAuthorization(key:key)
             try Task.checkCancellation()
             if let snapshot {
+                if FreeQueuePolicy.blocksNew(freeQueued:snapshot.freeQueued,timestamp:snapshot.updatedAt,now:Date(),priority:hasVerifiedPriority) {
+                    throw WorkerError.invalid(FreeQueuePolicy.fullMessage)
+                }
                 switch TransferOraclePreflight.decision(queued:snapshot.queued,workers:snapshot.workersOnline,timestamp:snapshot.updatedAt,now:Date()) {
                 case .unknown:break
                 case .ready:report("GarlicSaves queue checked: \(snapshot.queued) queued.")
@@ -2624,6 +2646,11 @@ struct Item: Codable, QueueSubmissionEntry {
         guard size>0,size<=saveInputLimit else{throw WorkerError.invalid("Input exceeds the selected worker size limit.")}
         try Task.checkCancellation()
         try await requireRemoteAuthorization(key:key)
+        if usesOfficialLoadPolicy {
+            await refreshFreeQueue()
+            try Task.checkCancellation()
+            if freeQueueFull {throw WorkerError.invalid(FreeQueuePolicy.fullMessage)}
+        }
         // Commit ALL members before the POST. A lost response cannot cause
         // the remaining members to be silently submitted again.
         var staged=items
@@ -2925,6 +2952,7 @@ struct Item: Codable, QueueSubmissionEntry {
             // failure alone does not revoke a previously usable credential.
             try await requireRemoteAuthorization(key:key,refresh:true)
             await refreshProcessingLoad()
+            if usesOfficialLoadPolicy {await refreshFreeQueue(force:true)}
             try Task.checkCancellation()
             // The adaptive error fallback is independent of temporary load
             // restrictions, which may lift during a running batch.
@@ -2952,6 +2980,7 @@ struct Item: Codable, QueueSubmissionEntry {
                             await refreshAccountStatus()
                         }
                         await refreshProcessingLoad()
+                        if usesOfficialLoadPolicy {await refreshFreeQueue()}
                         try Task.checkCancellation()
                         if wasLocked != fastProcessingLocked {
                             recordLog("Queue",fastProcessingLocked ? "Fast access no longer verified. Continuing in Standard mode." : "Fast access verified. Preferred processing mode restored.")
@@ -2964,7 +2993,7 @@ struct Item: Codable, QueueSubmissionEntry {
                         let pending=visibleQueueJobs(op)
                         let known=pending.filter{$0.job != nil && $0.phase != "failed"}
                         let blocked=pending.contains{QueueRecovery.blocksNewSubmissions(phase:$0.phase,hasJob:$0.job != nil) && $0.id != submitting}
-                        guard let id=QueueWindow.next(known:known.map(\.id),pending:pending.filter{$0.phase=="pending" && $0.job==nil}.map(\.id),active:active,submitting:submitting,limit:min(adaptivePolicy.limit,processingMode.jobLimit),allowNew:!blocked) else{break}
+                        guard let id=QueueWindow.next(known:known.map(\.id),pending:pending.filter{$0.phase=="pending" && $0.job==nil}.map(\.id),active:active,submitting:submitting,limit:min(adaptivePolicy.limit,processingMode.jobLimit),allowNew:!blocked && !(usesOfficialLoadPolicy && freeQueueFull)) else{break}
                         if let job=known.first(where:{$0.id==id})?.job {
                             active.insert(id)
                             group.addTask {[self] in await pollQueueJob(id,job:job,key:key)}
@@ -2982,6 +3011,9 @@ struct Item: Codable, QueueSubmissionEntry {
                         if remaining.contains(where:{QueueRecovery.isUnconfirmed(phase:$0.phase,hasJob:$0.job != nil)}) {
                             throw WorkerError.invalid("Accepted jobs recovered. Check GarlicSaves before removing the unconfirmed submission.")
                         }
+                        if usesOfficialLoadPolicy && freeQueueFull && remaining.contains(where:{$0.phase=="pending" && $0.job==nil}) {
+                            throw WorkerError.invalid(FreeQueuePolicy.fullMessage)
+                        }
                         guard remaining.isEmpty else{throw WorkerError.invalid("Queue contains an unresolved job. Check the dashboard.")}
                         break
                     }
@@ -2998,6 +3030,7 @@ struct Item: Codable, QueueSubmissionEntry {
                     case .submissionFailed(let id,let error):
                         submitting=nil
                         await noteRemoteAuthorizationFailure(error)
+                        if usesOfficialLoadPolicy {await refreshFreeQueue(force:true)}
                         if let throttled=error as? WorkerSubmissionRateLimit {
                             let retry=adaptivePolicy.noteRateLimit()
                             recordLog("Queue","Server rate limit, switching to one job for this batch.")
@@ -3482,6 +3515,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 await updates.refreshReadAccess()
             }
         }
+        .task(id:"\(tab)-\(scenePhase)-\(model.useLocalWorker)-\(model.useLocalTransferOracle)-\(model.officialHostedQueue)") {
+            guard scenePhase == .active,model.officialHostedQueue,
+                  (tab == .home ? !model.useLocalTransferOracle : ((tab == .saves || tab == .activity) && !model.useLocalWorker)) else{return}
+            while !Task.isCancelled {
+                await model.refreshFreeQueue()
+                do {try await Task.sleep(for:.seconds(30))} catch{return}
+            }
+        }
         .onChange(of:updates.readAccessVerified){_,verified in
             if !verified {model.resetDeveloperExperiments()}
         }
@@ -3689,6 +3730,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             Text("GarlicTransfer").garlicFont(.largeTitle,weight:.bold).accessibilityAddTraits(.isHeader)
                         }
                     }
+                }
+                if !model.useLocalTransferOracle && model.freeQueueFull {
+                    panel {FreeQueueNotice(model:model)}
                 }
                 panel {
                     if usesEBT { EBTRadar(searching:model.searching,connected:model.selectedConsole != nil) }
@@ -4205,6 +4249,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var saves: some View {
         List {
             Group {
+            if model.officialHostedQueue && !model.useLocalWorker && !model.hasVerifiedPriority {
+                Section {FreeQueueNotice(model:model)}
+            }
             Section("Save operations") {
                 Picker("Operation",selection:$model.operation) {
                     ForEach(GarlicCore.Operation.allCases,id:\.self) { Text(LocalizedStringKey($0.rawValue.capitalized)).tag($0) }
@@ -4444,6 +4491,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var activity: some View {
         List {
             Group {
+            if model.officialHostedQueue && !model.useLocalWorker && !model.hasVerifiedPriority {
+                Section {FreeQueueNotice(model:model)}
+            }
             Section("Processing queue") {
                 Text(model.displayStatus(model.queueDisplayStatus,privateMode:privacyMode)).garlicFont(.callout).textSelection(.enabled)
                 ForEach(Array(model.visibleHostedQueuePositions.enumerated()),id:\.offset) { entry in
@@ -5925,5 +5975,27 @@ private struct HandoffDraft: Identifiable {
             }
         }
         .disabled(entry.size > 512 * 1024 * 1024)
+    }
+}
+
+// Public queue capacity is safe to display in Privacy Mode.
+@MainActor struct FreeQueueNotice:View {
+    @ObservedObject var model:Model
+    var body:some View {
+        VStack(alignment:.leading,spacing:8) {
+            Label(LocalizedStringKey(model.freeQueueFull ? "Free queue is full" : "Free queue limit"),systemImage:model.freeQueueFull ? "exclamationmark.triangle.fill" : "tray.full")
+                .garlicFont(.headline).foregroundStyle(model.freeQueueFull ? Color.orange : Color.primary)
+            if let count=model.freeQueueCount {
+                Text("\(count) / \(FreeQueuePolicy.limit) jobs queued").garlicFont(.title3,weight:.semibold).monospacedDigit()
+                ProgressView(value:Double(min(count,FreeQueuePolicy.limit)),total:Double(FreeQueuePolicy.limit)).tint(model.freeQueueFull ? .orange : .accentColor)
+            }
+            if model.freeQueueFull {
+                Text("The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept.").garlicFont(.subheadline)
+                Link("Get Priority",destination:URL(string:"https://garlicsaves.com/donate/priority")!).garlicFont(.subheadline,weight:.medium)
+            } else {
+                Text("GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit.").garlicFont(.caption).foregroundStyle(.secondary)
+            }
+            if model.freeQueueCount==nil {Text("Free queue count unavailable").garlicFont(.caption).foregroundStyle(.secondary)}
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,6)
     }
 }

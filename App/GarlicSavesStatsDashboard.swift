@@ -156,6 +156,15 @@ import GarlicCore
                         if now.timeIntervalSince(s.updatedAt)>=300 {
                             Label("Cached statistics",systemImage:"clock").garlicFont(.caption).foregroundStyle(.secondary)
                         }
+                        if let free=FreeQueuePolicy.freshCount(s.freeQueued,timestamp:s.updatedAt,now:now) {
+                            VStack(alignment:.leading,spacing:6) {
+                                Label(LocalizedStringKey(free>=FreeQueuePolicy.limit ? "Free queue is full" : "Free queue limit"),systemImage:free>=FreeQueuePolicy.limit ? "exclamationmark.triangle.fill" : "tray.full")
+                                    .garlicFont(.headline).foregroundStyle(free>=FreeQueuePolicy.limit ? Color.orange : accent)
+                                Text("\(free) / \(FreeQueuePolicy.limit) jobs queued").garlicFont(.subheadline).monospacedDigit()
+                                ProgressView(value:Double(min(free,FreeQueuePolicy.limit)),total:Double(FreeQueuePolicy.limit)).tint(free>=FreeQueuePolicy.limit ? .orange : accent)
+                                Text("GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit.").garlicFont(.caption).foregroundStyle(.secondary)
+                            }.padding(12).background(surface,in:panelShape)
+                        }
                         LazyVGrid(columns:columns,spacing:8) {
                             ForEach(metrics(s)){metric in
                                 VStack(alignment:.leading,spacing:6) {

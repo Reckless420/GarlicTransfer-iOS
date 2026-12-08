@@ -1490,3 +1490,17 @@
 "Import failed: Could not validate selected save: Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves." = "Encrypt requires a complete decrypted save ZIP. For a modded file, replace the matching file in its decrypted save folder in Files, then choose Encrypt decrypted saves.";
 
 "Import failed: Could not validate selected save: This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt." = "This is an encrypted PS5 save. Choose Decrypt or Resign instead of Encrypt.";
+
+"Free queue is full" = "Free queue is full";
+
+"Free queue limit" = "Free queue limit";
+
+"%lld / %lld jobs queued" = "%lld / %lld jobs queued";
+
+"The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept." = "The free queue is full. New hosted jobs must wait until it drops below 250. Accepted jobs and local saves are kept.";
+
+"GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit." = "GarlicSaves free access is limited to 250 queued jobs shared across free users. Priority skips this limit.";
+
+"Free queue count unavailable" = "Free queue count unavailable";
+
+"Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept." = "Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept.";
