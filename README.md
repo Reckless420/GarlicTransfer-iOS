@@ -25,6 +25,10 @@
 </p>
 
 <p align="center">
+  <a href="https://ko-fi.com/G3D32BVGRW"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support jxz4y on Ko-fi"></a>
+</p>
+
+<p align="center">
   <a href="#installation">Installation</a> · <a href="#features">Features</a> · <a href="#getting-started">Getting started</a> · <a href="#credits">Credits</a>
 </p>
 
@@ -162,10 +166,6 @@ Report bugs through [GitHub Issues](https://github.com/jxz4y/GarlicTransfer-iOS/
 Licensed under [GPL-3.0](LICENSE). Bundled components retain their respective licenses and source notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Game covers, artwork, logos and trademarks belong to their respective owners. GarlicTransfer iOS is an unofficial community project and is not affiliated with Sony Interactive Entertainment.
-
-<p align="center">
-  <a href="https://ko-fi.com/G3D32BVGRW"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support jxz4y on Ko-fi"></a>
-</p>
 
 <details>
 <summary><strong>Building from source</strong></summary>
