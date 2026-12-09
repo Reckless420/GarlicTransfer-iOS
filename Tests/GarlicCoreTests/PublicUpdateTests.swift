@@ -319,7 +319,7 @@ final class PublicUpdateTests:XCTestCase {
     func testActionsChannelRequests()throws {
         let main=ActionsUpdateCheck.runsPath(channel:.main)
         let candidate=ActionsUpdateCheck.runsPath(channel:.candidate)
-        XCTAssertEqual(main,"actions/runs?branch=dev&per_page=30")
+        XCTAssertEqual(main,"actions/runs?branch=developer&per_page=30")
         XCTAssertEqual(candidate,"actions/runs?branch=release%2Fpublic-candidate")
         XCTAssertNotEqual(main,candidate)
     }
@@ -338,11 +338,11 @@ final class PublicUpdateTests:XCTestCase {
         ]])
         XCTAssertEqual(try ActionsUpdateCheck.eligibleRunIDs(data,channel:.candidate),[451,449,448])
         let devData=try JSONSerialization.data(withJSONObject:["workflow_runs":[
-            run(910,910,".github/workflows/ios.yml","dev"),
+            run(910,910,".github/workflows/ios.yml","developer"),
             run(911,911,".github/workflows/ios.yml","main"),
-            run(912,912,".github/workflows/other.yml","dev"),
-            run(913,913,".github/workflows/ios.yml","dev","workflow_dispatch"),
-            run(914,914,".github/workflows/ios.yml","dev","push","failure")
+            run(912,912,".github/workflows/other.yml","developer"),
+            run(913,913,".github/workflows/ios.yml","developer","workflow_dispatch"),
+            run(914,914,".github/workflows/ios.yml","developer","push","failure")
         ]])
         XCTAssertEqual(try ActionsUpdateCheck.eligibleRunIDs(devData,channel:.main),[910])
         XCTAssertTrue(ActionsUpdateCheck.runsPath(channel:.candidate).hasPrefix("actions/runs?"))

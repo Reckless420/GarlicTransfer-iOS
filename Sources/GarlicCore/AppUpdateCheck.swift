@@ -931,7 +931,7 @@ public enum ActionsUpdateCheck {
     }
     public static func runsPath(channel:ActionsBuildChannel)->String {
         switch channel {
-        case .main:return "actions/runs?branch=dev&per_page=30"
+        case .main:return "actions/runs?branch=developer&per_page=30"
         // GitHub can omit newly completed runs from combined event/status queries.
         // Fetch the branch listing and enforce eligibility locally instead.
         case .candidate:return "actions/runs?branch=release%2Fpublic-candidate"
@@ -941,7 +941,7 @@ public enum ActionsUpdateCheck {
         guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
         let runs=try JSONDecoder().decode(Runs.self,from:data)
         return runs.workflow_runs.filter { run in
-            guard run.id>0,run.head_branch==(channel == .main ? "dev" : channel.rawValue),run.conclusion=="success",
+            guard run.id>0,run.head_branch==(channel == .main ? "developer" : channel.rawValue),run.conclusion=="success",
                   run.head_repository?.full_name.lowercased()==repo.lowercased(),
                   run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{return false}
             // Repository-wide discovery accepts only automatic builds of the selected branch.
