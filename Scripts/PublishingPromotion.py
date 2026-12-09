@@ -391,6 +391,17 @@ def main():
         status = "Public promotion verified"
     else:
         status = "Promotion preflight passed - no writes" + (" (signature verified)" if signature else " (unsigned rehearsal)")
+    if not live and signature:
+        # Machine-readable evidence for the exact successful signed check.
+        # This is public metadata only and is never a live approval.
+        check_run = os.environ["GITHUB_RUN_ID"]
+        require(numbered(check_run) and check_run != run, "Invalid signed check run")
+        receipt = {"schema": 1, "repository": REPO, "check_run": check_run,
+                   "prepared_run": run, "source": m["source_sha"],
+                   "ipa_sha256": m["sha256"], "signature": signature,
+                   "result": "signed-read-only-passed"}
+        Path("promotion-preflight.json").write_text(
+            json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
         f.write(f"# {status}\n\nTag: {m['tag']}\n\nPrepared run: {run}\n\nIPA: {m['ipa']}\n\nSHA-256: {m['sha256']}\n\n")
     print(status)
