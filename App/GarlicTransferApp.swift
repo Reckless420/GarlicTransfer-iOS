@@ -3869,6 +3869,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         if !model.transferOracleStatusVerified { Button("Configure") { openSettings(model.transferOracleVolunteerBlocked ? .localWorker : .garlicSaves) } }
                     }
                 }
+                .onAppear {showConsoleManagement=false}
+                .onChange(of:model.uploadConsolePaired){_,_ in
+                    // Unpaired consoles always show the setup controls.
+                    // A newly paired console starts with its summary collapsed.
+                    showConsoleManagement=false
+                }
                 if !usesEBT && model.showTransferFreeQueueNotice {
                     panel {FreeQueueNotice(model:model)}
                 }
