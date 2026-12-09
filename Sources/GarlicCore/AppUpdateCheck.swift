@@ -207,6 +207,16 @@ public enum AppUpdateCheck {
         }
         return best
     }
+    /// Match the exact publicly visible signed release, not simply the latest tag.
+    static func publishedReleaseMatches(_ data:Data,prepared:PreparedPublicUpdate,signature:String,keys:[Data])->Bool {
+        guard data.count<=4*1024*1024,let release=try? JSONDecoder().decode(Release.self,from:data),
+              !release.draft,release.tag_name==prepared.tag,
+              let proof=updateSigningProof(release.body ?? ""),proof.source==prepared.source,
+              proof.signature.base64EncodedString()==signature,
+              let build=versionTaggedBuild(release,trustedSigningKeys:keys) else{return false}
+        return build.version==prepared.version && build.runID==prepared.runID &&
+            build.assetName==prepared.filename && build.size==prepared.size && build.digest=="sha256:"+prepared.sha256
+    }
     static func updateSigningKeys(_ data:Data)->[Data] {
         guard data.count<=256,let text=String(data:data,encoding:.utf8) else{return []}
         let lines=text.split(whereSeparator:\.isNewline)
@@ -543,7 +553,7 @@ public enum ActionsUpdateCheck {
             let repository:Repository,head_repository:Repository
         }
         let run=try JSONDecoder().decode(Run.self,from:try await load(root))
-        guard run.id==runID,run.event=="workflow_dispatch",run.path==".github/workflows/ios.yml",
+        guard run.id==runID,run.event=="workflow_dispatch",[".github/workflows/ios.yml",".github/workflows/ios.yml@release/public-candidate"].contains(run.path),
               run.head_branch=="release/public-candidate",run.status=="completed",run.conclusion=="success",
               run.repository.full_name.lowercased()==repo.lowercased(),run.head_repository.full_name.lowercased()==repo.lowercased() else{
             throw WorkerError.invalid("Invalid prepared IPA metadata.")
@@ -604,7 +614,7 @@ public enum ActionsUpdateCheck {
     public enum PublishingRunState:Equatable,Sendable {
         case queued,running,failed,passed
     }
-    public static func publishingRunState(_ data:Data,runID:Int64)throws->PublishingRunState {
+    public static func publishingRunState(_ data:Data,runID:Int64,live:Bool=false)throws->PublishingRunState {
         struct Run:Decodable {
             struct Repository:Decodable {let full_name:String}
             let id:Int64
@@ -614,8 +624,10 @@ public enum ActionsUpdateCheck {
         }
         guard runID>0,data.count<=4*1024*1024,
               let run=try? JSONDecoder().decode(Run.self,from:data),
-              run.id==runID,run.event=="workflow_dispatch",run.path==".github/workflows/ios.yml",
-              run.head_branch=="release/public-candidate",run.run_attempt==1,
+              run.id==runID,run.event=="workflow_dispatch",run.run_attempt==1,
+              run.head_branch==(live ? "main" : "release/public-candidate"),
+              [live ? ".github/workflows/promote-public.yml" : ".github/workflows/ios.yml",
+               live ? ".github/workflows/promote-public.yml@main" : ".github/workflows/ios.yml@release/public-candidate"].contains(run.path),
               run.head_sha.range(of:#"\A[0-9a-f]{40}\z"#,options:.regularExpression) != nil,
               run.repository.full_name.lowercased()==repo.lowercased(),
               run.head_repository.full_name.lowercased()==repo.lowercased() else {
@@ -639,9 +651,9 @@ public enum ActionsUpdateCheck {
         let matches=result.jobs.filter{$0.name==name}
         return matches.count==1 && matches[0].status=="completed" && matches[0].conclusion=="success"
     }
-    public static func publishingRunState(runID:Int64,requiredJob:String,token:String)async throws->PublishingRunState {
+    public static func publishingRunState(runID:Int64,requiredJob:String,token:String,live:Bool=false)async throws->PublishingRunState {
         guard runID>0,!token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}),
-              ["publishing-preview","publishing-rehearsal","promotion-check"].contains(requiredJob) else {
+              (live ? requiredJob=="ipa-release" : ["publishing-preview","publishing-rehearsal","promotion-check"].contains(requiredJob)) else {
             throw WorkerError.invalid("Invalid prepared IPA metadata.")
         }
         let s=session()
@@ -649,7 +661,7 @@ public enum ActionsUpdateCheck {
         let root="actions/runs/\(runID)"
         let (data,response)=try await s.data(for:apiRequest(root,token:token))
         try check(response,stage:"Prepared IPA")
-        let state=try publishingRunState(data,runID:runID)
+        let state=try publishingRunState(data,runID:runID,live:live)
         guard state == .passed else{return state}
         let (jobs,jr)=try await s.data(for:apiRequest(root+"/jobs?filter=latest&per_page=100",token:token))
         try check(jr,stage:"Prepared IPA")
@@ -698,6 +710,86 @@ public enum ActionsUpdateCheck {
         #else
         throw WorkerError.invalid("Invalid prepared IPA metadata.")
         #endif
+    }
+    /// Final publishing uses the existing main workflow, never the RC build
+    /// workflow. The server independently rechecks the gate and exact digest.
+    public static func publicPromotionRequest(_ result:SignedPreparedPreflight,confirmation:String,token:String)throws->URLRequest {
+        let prepared=result.prepared
+        guard result.matches(prepared,signature:result.signature),confirmation=="PUBLISH "+prepared.sha256 else{
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        var request=try dispatchRequest(workflow:"promote-public.yml",inputs:[
+            "prepared_run":String(prepared.runID),"confirmation":confirmation,"update_signature":result.signature
+        ],token:token,ref:"main")
+        request.setValue("2026-03-10",forHTTPHeaderField:"X-GitHub-Api-Version")
+        return request
+    }
+    public static func verifyLivePromotionReadiness(_ result:SignedPreparedPreflight,token:String)async throws {
+        let prepared=result.prepared
+        guard prepared.verifiesWithBundledKeys(signature:result.signature),
+              try await preparedUpdate(runID:prepared.runID,token:token)==prepared,
+              try await signedPromotionResult(prepared:prepared,signature:result.signature,checkRunID:result.checkRunID,token:token)==result else{
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        struct Gate:Decodable {let name:String;let value:String}
+        let (gate,gr)=try await s.data(for:apiRequest("actions/variables/ENABLE_PUBLIC_PROMOTION",token:token))
+        guard (gr as? HTTPURLResponse)?.statusCode==200,gate.count<=65536,
+              let value=try? JSONDecoder().decode(Gate.self,from:gate),
+              value.name=="ENABLE_PUBLIC_PROMOTION",value.value=="true" else{
+            throw WorkerError.invalid("Live promotion is locked or could not be verified.")
+        }
+        struct Compare:Decodable {
+            struct Commit:Decodable {let sha:String}
+            let status:String;let base_commit:Commit
+        }
+        let (comparison,cr)=try await s.data(for:apiRequest("compare/\(prepared.source)...main?per_page=1",token:token))
+        guard (cr as? HTTPURLResponse)?.statusCode==200,comparison.count<=4*1024*1024,
+              let result=try? JSONDecoder().decode(Compare.self,from:comparison),
+              result.base_commit.sha==prepared.source,["ahead","identical"].contains(result.status) else{
+            throw WorkerError.invalid("Prepared source must be contained in main before publication.")
+        }
+    }
+    public static func dispatchPublicPromotion(_ result:SignedPreparedPreflight,confirmation:String,token:String)async throws->Int64 {
+        let request=try publicPromotionRequest(result,confirmation:confirmation,token:token)
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (data,response)=try await s.data(for:request)
+        guard (response as? HTTPURLResponse)?.statusCode==200 else{
+            throw WorkerError.invalid("Could not confirm the release request. Check GitHub Actions before retrying.")
+        }
+        return try dispatchedRunID(data)
+    }
+    public static func verifyPublishedRelease(_ prepared:PreparedPublicUpdate,signature:String)async throws {
+        guard prepared.verifiesWithBundledKeys(signature:signature),
+              let file=Bundle.main.url(forResource:"UpdateSigningKeys",withExtension:"txt"),
+              let keyData=try? Data(contentsOf:file) else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        let keys=AppUpdateCheck.updateSigningKeys(keyData)
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        func load(_ path:String)async throws->Data {
+            var request=URLRequest(url:URL(string:"https://api.github.com/repos/\(repo)/\(path)")!,cachePolicy:.reloadIgnoringLocalCacheData)
+            request.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")
+            request.setValue("no-cache",forHTTPHeaderField:"Cache-Control")
+            let (data,response)=try await s.data(for:request)
+            guard (response as? HTTPURLResponse)?.statusCode==200,data.count<=4*1024*1024 else{
+                throw WorkerError.invalid("Public release could not be verified.")
+            }
+            return data
+        }
+        let release=try await load("releases/tags/"+prepared.tag)
+        guard AppUpdateCheck.publishedReleaseMatches(release,prepared:prepared,signature:signature,keys:keys) else{
+            throw WorkerError.invalid("Public release could not be verified.")
+        }
+        struct Ref:Decodable {
+            struct Object:Decodable {let type:String;let sha:String}
+            let ref:String;let object:Object
+        }
+        let tag=try JSONDecoder().decode(Ref.self,from:try await load("git/ref/tags/"+prepared.tag))
+        guard tag.ref=="refs/tags/"+prepared.tag,tag.object.type=="commit",tag.object.sha==prepared.source else{
+            throw WorkerError.invalid("Public release could not be verified.")
+        }
     }
     private static func check(_ response:URLResponse,stage:String)throws {
         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
