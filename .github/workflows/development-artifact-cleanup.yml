@@ -3,7 +3,7 @@ on:
   workflow_run:
     workflows: ["Build GarlicTransfer iOS"]
     types: [completed]
-    branches: [main, dev, release/public-candidate]
+    branches: [main, developer, release/public-candidate]
 concurrency:
   group: garlic-dev-cleanup-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
@@ -75,7 +75,7 @@ jobs:
               run = json.load(f)["workflow_run"]
           repo = os.environ["GITHUB_REPOSITORY"]
           branch = run.get("head_branch")
-          if (branch not in ("main", "dev", "release/public-candidate")
+          if (branch not in ("main", "developer", "release/public-candidate")
                   or run.get("head_repository", {}).get("full_name", "").lower() != repo.lower()
                   or run.get("event") != "push" or run.get("conclusion") != "success"
                   or type(run.get("workflow_id")) is not int or run["workflow_id"] <= 0):

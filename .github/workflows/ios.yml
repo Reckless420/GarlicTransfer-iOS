@@ -53,7 +53,7 @@ on:
           - 'prerelease'
           - 'stable'
   push:
-    branches: [main, dev, release/public-candidate]
+    branches: [main, developer, release/public-candidate]
     paths-ignore:
       - '**.md'
 # New pushes supersede development builds only. Explicit dispatches, including
@@ -92,7 +92,7 @@ jobs:
           path: publishing-preview/
           if-no-files-found: error
   native-helper:
-    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')) || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only && inputs.experimental_helper && inputs.release_type == 'none')
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/developer')) || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only && inputs.experimental_helper && inputs.release_type == 'none')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
