@@ -169,13 +169,14 @@ private enum UpdateTokenStore {
     @Published private(set) var lastPreparationRunID=Int64(UserDefaults.standard.string(forKey:"lastPublicPreparationRun") ?? "")
     @Published private(set) var preparedIPA:URL?
     @Published private(set) var signedPreflight:SignedPreparedPreflight?
+    @Published private(set) var approvedPreflight:SignedPreparedPreflight?
     private func rememberPreparation(_ run:Int64) {
         lastPreparationRunID=run
         UserDefaults.standard.set(String(run),forKey:"lastPublicPreparationRun")
     }
     func invalidatePreparedApproval() {
-        signedPreflight=nil
-        if publishMessage=="Signed promotion preflight passed. Nothing was published." {publishMessage=""}
+        signedPreflight=nil;approvedPreflight=nil
+        if ["Signed promotion preflight passed. Nothing was published.","Exact tested IPA approved. Live publishing is locked."].contains(publishMessage) {publishMessage=""}
     }
     @Published private(set) var publishMessage=""
     private var permissionTask:Task<Void,Never>?
@@ -199,6 +200,7 @@ private enum UpdateTokenStore {
         permissionFingerprint=fingerprint
         publishingAccessCheckedAt=Date()
         canPublish=result == .allowed
+        if !canPublish {invalidatePreparedApproval()}
         switch result {
         case .allowed:publishingAccessMessage="Publishing access verified"
         case .denied:publishingAccessMessage="Publishing access not granted"
@@ -356,7 +358,7 @@ private enum UpdateTokenStore {
     func downloadPreparedIPA(_ prepared:PreparedPublicUpdate) {
         guard !busy,developerAccessGranted,canPublish,preparedUpdate==prepared,
               let token=UpdateTokenStore.load(),permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{return}
-        preparedIPA=nil;downloading=true;downloadProgress=nil;publishMessage="Downloading IPA…"
+        preparedIPA=nil;approvedPreflight=nil;downloading=true;downloadProgress=nil;publishMessage="Downloading IPA…"
         let generation=readGeneration
         downloadTask=Task { [weak self] in
             guard let self else{return}
@@ -377,6 +379,41 @@ private enum UpdateTokenStore {
                 self.publishMessage="Prepared IPA verified. Download and test the exact IPA."
             } catch {
                 self.publishMessage=Task.isCancelled ? "Download cancelled." : (error is WorkerError ? error.localizedDescription : "Unable to download IPA. Check your connection or browse GitHub builds.")
+            }
+        }
+    }
+    func approveTestedIPA(_ prepared:PreparedPublicUpdate,signature:String) {
+        guard !busy,developerAccessGranted,canPublish,preparedUpdate==prepared,
+              let result=signedPreflight,result.matches(prepared,signature:signature),
+              let file=preparedIPA,let token=UpdateTokenStore.load(),
+              permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{return}
+        approvedPreflight=nil;publishing=true
+        let generation=readGeneration
+        Task { [weak self] in
+            guard let self else{return}
+            defer{self.publishing=false}
+            do {
+                // Files exports are editable. Recheck the exact original bytes
+                // and package identity immediately before recording approval.
+                try await Task.detached(priority:.utility) {
+                    let info=try file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+                    guard info.isRegularFile==true,info.isSymbolicLink != true,
+                          Int64(info.fileSize ?? 0)==prepared.size else{
+                        throw WorkerError.invalid("Invalid prepared IPA metadata.")
+                    }
+                    let data=try Data(contentsOf:file,options:.mappedIfSafe)
+                    guard Int64(data.count)==prepared.size,
+                          SHA256.hash(data:data).map({String(format:"%02x",$0)}).joined()==prepared.sha256 else{
+                        throw WorkerError.invalid("Invalid prepared IPA metadata.")
+                    }
+                    _=try SaveOwner.validateRawUpdateIPA(data,expected:prepared.version)
+                }.value
+                guard self.developerAccessGranted,self.canPublish,self.readGeneration==generation,
+                      UpdateTokenStore.load()==token,self.preparedUpdate==prepared,self.signedPreflight==result else{return}
+                self.approvedPreflight=result
+                self.publishMessage="Exact tested IPA approved. Live publishing is locked."
+            } catch {
+                self.publishMessage=error is WorkerError ? error.localizedDescription : "Invalid prepared IPA metadata."
             }
         }
     }
@@ -976,6 +1013,7 @@ private struct UpdateSigningDocument:FileDocument {
     @ObservedObject var monitor:UpdateMonitor
     @State private var runInput=""
     @State private var signature=""
+    @State private var confirmTestedIPA=false
     @State private var exporting=false
     @State private var exportError=false
     @State private var document=UpdateSigningDocument(data:Data())
@@ -1023,6 +1061,19 @@ private struct UpdateSigningDocument:FileDocument {
                     monitor.verifyPreparedUpdate(prepared,signature:cleanSignature)
                 } label:{Label("Verify signature and rehearse",systemImage:"checkmark.shield")}
                     .disabled(monitor.busy || cleanSignature.utf8.count != 88)
+                if let preflight=monitor.signedPreflight,preflight.matches(prepared,signature:cleanSignature) {
+                    Label("Signed preflight verified",systemImage:"checkmark.shield").foregroundStyle(.green)
+                    if monitor.approvedPreflight==preflight {
+                        Label("Tested IPA approved",systemImage:"checkmark.circle").foregroundStyle(.green)
+                    } else {
+                        Button {confirmTestedIPA=true} label:{Label("Approve tested IPA",systemImage:"checkmark.seal")}
+                            .disabled(monitor.busy || monitor.preparedIPA==nil)
+                            .confirmationDialog("Approve this exact tested IPA?",isPresented:$confirmTestedIPA,titleVisibility:.visible) {
+                                Button("Approve tested IPA"){monitor.approveTestedIPA(prepared,signature:cleanSignature)}
+                                Button("Cancel",role:.cancel){}
+                            } message:{Text("Confirm you physically tested the original IPA with this SHA-256. This does not publish anything.") + Text("\n\n"+prepared.sha256)}
+                    }
+                }
             }
         }
         .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"update-signing.txt"){result in
