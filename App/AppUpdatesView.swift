@@ -111,7 +111,7 @@ private enum UpdateTokenStore {
         revokeDeveloperState()
     }
     private func revokeDeveloperState() {
-        preparedUpdate=nil
+        preparedUpdate=nil;publishingRunID=nil
         supporterPreviewEnabled=false
         supporterPreviewPlan = .monthly
         supporterPreviewDays=18
@@ -165,6 +165,7 @@ private enum UpdateTokenStore {
     @Published private(set) var canPublish=false
     @Published private(set) var publishing=false
     @Published private(set) var preparedUpdate:PreparedPublicUpdate?
+    @Published private(set) var publishingRunID:Int64?
     @Published private(set) var publishMessage=""
     private var permissionTask:Task<Void,Never>?
     private var permissionGeneration=0
@@ -234,23 +235,60 @@ private enum UpdateTokenStore {
             }
         }
     }
+    // Poll only the run returned by our authenticated dispatch. No automatic
+    // retry of a mutation, no selection of a recent or similarly named run.
+    private func waitForPublishingRun(_ runID:Int64,job:String,token:String,generation:Int)async throws {
+        for _ in 0..<180 {
+            try Task.checkCancellation()
+            guard readGeneration==generation,UpdateTokenStore.load()==token else{throw CancellationError()}
+            await refreshReadAccess()
+            guard readGeneration==generation,developerAccessGranted,UpdateTokenStore.load()==token else{throw CancellationError()}
+            let state=try await ActionsUpdateCheck.publishingRunState(runID:runID,requiredJob:job,token:token)
+            guard readGeneration==generation,developerAccessGranted,UpdateTokenStore.load()==token else{throw CancellationError()}
+            switch state {
+            case .queued:publishMessage="Publishing workflow queued."
+            case .running:publishMessage="Publishing workflow running."
+            case .passed:return
+            case .failed:throw WorkerError.invalid("Publishing workflow failed or was cancelled.")
+            }
+            try await Task.sleep(for:.seconds(10))
+        }
+        throw WorkerError.invalid("Could not confirm the release request. Check GitHub Actions before retrying.")
+    }
     func publish(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false) {
         guard !busy,developerAccessGranted,canPublish,preview != prepare else{return}
         guard let token=UpdateTokenStore.load(),!token.isEmpty else{resetPublishingAccess();return}
         guard permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{resetPublishingAccess();refreshPublishingAccess();return}
         // The real dispatch is itself an authenticated Actions write request.
         // Never trust a cached permission to bypass GitHub authorization.
+        if prepare {preparedUpdate=nil}
+        publishingRunID=nil
+        let generation=readGeneration
         publishing=true;publishMessage=preview ? "Requesting publishing preview…" : "Preparing public IPA…"
         Task { [weak self] in
             guard let self else{return}
             defer{self.publishing=false}
             do {
-                try await ActionsUpdateCheck.dispatchPublicRelease(type,draft:draft,preview:preview,prepare:prepare,token:token)
+                let run=try await ActionsUpdateCheck.dispatchPublicRelease(type,draft:draft,preview:preview,prepare:prepare,token:token)
+                guard self.readGeneration==generation,self.developerAccessGranted,UpdateTokenStore.load()==token else{return}
+                self.publishingRunID=run
                 self.rememberPublishingAccess(.allowed,fingerprint:Data(SHA256.hash(data:Data(token.utf8))))
-                self.publishMessage=preview ? "Preview requested. Open GitHub Actions for the proposed release and README changes." : "Preparation requested. Download and test the IPA after CI passes. Nothing will be published."
+                try await self.waitForPublishingRun(run,job:preview ? "publishing-preview" : "publishing-rehearsal",token:token,generation:generation)
+                if prepare {
+                    let prepared=try await ActionsUpdateCheck.preparedUpdate(runID:run,token:token)
+                    guard self.readGeneration==generation,self.developerAccessGranted,UpdateTokenStore.load()==token else{return}
+                    guard prepared.version==draft.version,
+                          (prepared.tag=="v"+draft.version.version)==(type == .stable) else {
+                        throw WorkerError.invalid("Invalid prepared IPA metadata.")
+                    }
+                    self.preparedUpdate=prepared
+                    self.publishMessage="Prepared IPA verified. Download and test the exact IPA."
+                } else {
+                    self.publishMessage="Publishing preview completed."
+                }
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
-                self.resetPublishingAccess()
+                if self.publishingRunID==nil {self.resetPublishingAccess()}
                 self.tokenMessage=self.publishMessage
             }
         }
@@ -278,17 +316,20 @@ private enum UpdateTokenStore {
         guard prepared.verifiesWithBundledKeys(signature:signature) else {
             publishMessage="Invalid update signature.";return
         }
-        publishing=true;publishMessage=""
+        publishing=true;publishMessage="";publishingRunID=nil
         let generation=readGeneration
         Task { [weak self] in
             guard let self else{return}
             defer{self.publishing=false}
             do {
-                try await ActionsUpdateCheck.dispatchSignedPromotionCheck(runID:prepared.runID,signature:signature,token:token)
+                let run=try await ActionsUpdateCheck.dispatchSignedPromotionCheck(runID:prepared.runID,signature:signature,token:token)
                 guard self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
-                self.publishMessage="Signed verification requested. Check GitHub Actions for the result. Nothing was published."
+                self.publishingRunID=run
+                try await self.waitForPublishingRun(run,job:"promotion-check",token:token,generation:generation)
+                guard self.preparedUpdate==prepared,self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
+                self.publishMessage="Signed promotion preflight passed. Nothing was published."
             } catch {
-                self.publishMessage="Could not confirm the release request. Check GitHub Actions before retrying."
+                self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
             }
         }
     }
@@ -749,7 +790,8 @@ private enum UpdateTokenStore {
                     .disabled(true)
                 Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
-                Link(destination:URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
+                Link(destination:URL(string:monitor.publishingRunID.map{"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\($0)"} ?? "https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
+                if monitor.publishing {ProgressView()}
                 }
             }
             }
@@ -925,7 +967,11 @@ private struct UpdateSigningDocument:FileDocument {
             if case .failure=result {exportError=true}
         }
         .onChange(of:runInput){_,_ in signature=""}
-        .onChange(of:monitor.preparedUpdate){_,_ in signature=""}
+        .onChange(of:monitor.preparedUpdate){_,value in
+            signature=""
+            if let value {runInput=String(value.runID)}
+        }
+        .onAppear {if let prepared=monitor.preparedUpdate {runInput=String(prepared.runID)}}
     }
 }
 
