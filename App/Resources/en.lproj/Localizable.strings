@@ -1567,3 +1567,27 @@
 "Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key." = "Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key.";
 "Ed25519 signature" = "Ed25519 signature";
 "Verify signature and rehearse" = "Verify signature and rehearse";
+
+// Secure public publishing
+"Publishing workflow queued." = "Publishing workflow queued.";
+"Publishing workflow running." = "Publishing workflow running.";
+"Publishing workflow failed or was cancelled." = "Publishing workflow failed or was cancelled.";
+"Prepared IPA verified. Download and test the exact IPA." = "Prepared IPA verified. Download and test the exact IPA.";
+"Publishing preview completed." = "Publishing preview completed.";
+"Signed promotion preflight passed. Nothing was published." = "Signed promotion preflight passed. Nothing was published.";
+"Exact tested IPA approved." = "Exact tested IPA approved.";
+"Signed preflight verified" = "Signed preflight verified";
+"Tested IPA approved" = "Tested IPA approved";
+"Approve tested IPA" = "Approve tested IPA";
+"Approve this exact tested IPA?" = "Approve this exact tested IPA?";
+"Confirm you physically tested the original IPA with this SHA-256. This does not publish anything." = "Confirm you physically tested the original IPA with this SHA-256. This does not publish anything.";
+"Live promotion is locked or could not be verified." = "Live promotion is locked or could not be verified.";
+"Prepared source must be contained in main before publication." = "Prepared source must be contained in main before publication.";
+"Public release could not be verified." = "Public release could not be verified.";
+"Previous publication must be reconciled in GitHub Actions." = "Previous publication must be reconciled in GitHub Actions.";
+"Public release verified." = "Public release verified.";
+"Check publication result" = "Check publication result";
+"Enter PUBLISH followed by the exact SHA-256. The owner must enable live promotion and the prepared source must be on main." = "Enter PUBLISH followed by the exact SHA-256. The owner must enable live promotion and the prepared source must be on main.";
+"Publication confirmation" = "Publication confirmation";
+"Publish this exact IPA?" = "Publish this exact IPA?";
+"This requests a public release only if every server-side gate passes." = "This requests a public release only if every server-side gate passes.";
