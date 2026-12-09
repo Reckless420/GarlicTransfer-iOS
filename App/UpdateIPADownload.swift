@@ -71,7 +71,7 @@ enum UpdateIPADownload {
                 throw WorkerError.invalid("Invalid prepared IPA metadata.")
             }
             let directory=root.appendingPathComponent("Prepared-\(build.runID)",isDirectory:true)
-            try fm.createDirectory(at:directory,withIntermediateDirectories:false)
+            if !fm.fileExists(atPath:directory.path) {try fm.createDirectory(at:directory,withIntermediateDirectories:false)}
             let info=try directory.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
             guard info.isDirectory==true,info.isSymbolicLink != true else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
             let target=directory.appendingPathComponent(build.assetName)
