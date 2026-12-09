@@ -716,9 +716,10 @@ private enum UpdateTokenStore {
             Section("Version") {
                 LabeledContent("Installed") {
                     Text(AppBuild.display).foregroundStyle(installedColor)
-                        .contentShape(Rectangle())
-                        .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 }
+                .frame(maxWidth:.infinity,alignment:.leading)
+                .contentShape(Rectangle())
+                .onTapGesture(count:7) {monitor.unlockDeveloperUpdates()}
                 // When the developer menu is hidden, authorized users can
                 // still select an update source here. The open developer
                 // menu already contains this picker; do not duplicate it.
