@@ -444,9 +444,7 @@ jobs:
               fields = [{"name": "Branch", "value": branch[:100], "inline": True}]
               if distribution != "Pending":
                   fields.append({"name": "Distribution", "value": distribution, "inline": True})
-          # Testers receive the existing green Build completed embed only, and
-          # only after a successful device build and IPA packaging. Do not send
-          # starts, failures, cancellations, previews or publication notices.
+          # Testers receive only successful device build and IPA packaging notifications.
           if event["action"] == "completed" and status == "success" and title == "✅ Build completed" and build_ok and packaged:
               ids.extend(tester_ids)
           if not ids:

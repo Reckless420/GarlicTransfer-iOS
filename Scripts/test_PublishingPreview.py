@@ -2,6 +2,12 @@ import unittest
 from PublishingPreview import validate, history, simulate_history, readme_with_history, START, END
 
 class PublishingPreviewTests(unittest.TestCase):
+    def test_public_asset_name(self):
+        from PublishingPreview import public_ipa_name
+        self.assertEqual(public_ipa_name("0.4.23", "503", "stable"), "GarlicTransfer-iOS-0.4.23.ipa")
+        self.assertEqual(public_ipa_name("0.4.23", "503", "prerelease"), "GarlicTransfer-iOS-0.4.23-b503.ipa")
+        self.assertEqual(public_ipa_name("0.4.24", "504", "stable"), "GarlicTransfer-iOS-0.4.24-b504.ipa")
+
     def test_newest_first(self):
         first = history("0.4.23", "367", "Initial features")
         second = history("0.4.23", "368", "Fixed grouping", first)

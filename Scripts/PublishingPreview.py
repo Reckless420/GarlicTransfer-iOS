@@ -22,6 +22,11 @@ def validate(version, build, notes):
     if len(notes.encode()) > 4000 or "<!--" in notes or "-->" in notes:
         raise ValueError("Invalid release notes")
 
+def public_ipa_name(version, build, kind):
+    if kind == "stable" and version == "0.4.23":
+        return f"GarlicTransfer-iOS-{version}.ipa"
+    return f"GarlicTransfer-iOS-{version}-b{build}.ipa"
+
 def bullets(notes):
     lines = []
     for line in notes.splitlines():
@@ -123,6 +128,7 @@ def plan_release(repo, sha, kind, version, build, notes, update_readme, simulate
         notes = notes.encode("utf-8")[:4000].decode("utf-8", errors="ignore")
     previous = re.sub(r"(?m)^<!-- garlic-source:[a-f0-9]{40} -->\n?", "", previous)
     previous = re.sub(r"(?m)^<!-- garlic-promotion-run:[1-9][0-9]* -->\n?", "", previous)
+    previous = re.sub(r"(?m)^<!-- garlic-update-signature:[A-Za-z0-9+/]{86}== -->\n?", "", previous)
     section = tag[1:]
     description = simulate_history(version, build, notes) if simulated else history(section, build, notes, previous)
     description += f"\n\n<!-- garlic-source:{sha} -->\n"
@@ -131,7 +137,7 @@ def plan_release(repo, sha, kind, version, build, notes, update_readme, simulate
     updated = readme_with_history(original, section, description) if update_readme else original
     return {"tag": tag, "current": current, "description": description, "readme": updated,
             "readme_original": original, "readme_sha": readme.get("sha"), "notes": notes,
-            "name": f"GarlicTransfer-iOS-{version}-b{build}.ipa"}
+            "name": public_ipa_name(version, build, kind)}
 
 def main():
     version = os.environ.get("PUBLISH_VERSION", "")
