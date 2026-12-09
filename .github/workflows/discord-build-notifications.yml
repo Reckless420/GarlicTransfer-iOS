@@ -3,7 +3,7 @@ on:
   workflow_run:
     workflows: ["Build GarlicTransfer iOS"]
     types: [in_progress, completed]
-    branches: [main, release/public-candidate]
+    branches: [main, dev, release/public-candidate]
 # Serialize duplicate events for the same build attempt and notification phase.
 concurrency:
   group: garlic-discord-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}-${{ github.event.action }}
