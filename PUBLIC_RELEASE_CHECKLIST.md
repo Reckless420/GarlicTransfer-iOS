@@ -105,3 +105,15 @@ Source publication and a verified binary release are separate milestones. RC #41
 
 ### Large save archive follow-up
 - [ ] Verify the 1 GiB client-side hosted archive ceiling with a disposable large save batch, live server acceptance, result verification, low disk space and cancellation on supported hardware. Preserve the separate native image and local worker limits.
+
+## December 8 — exact in-app publishing candidate
+
+- [x] RC #418 on `3e1a8980f52cdaab4db96d6bcd1cdc267d025b05` passed core tests, localization, native compilation and IPA validation. [CI evidence](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48227825656). Preparation and promotion checks were skipped. The newest physically tested baseline remains #417.
+- [ ] Verify the new app publishing path in native CI and a read-only hardware rehearsal. The app uses GitHub's 2026-03-10 dispatch receipt, follows the exact run and requires successful expected jobs. A remembered preparation ID restores read-only tracking. Raw prepared IPA retrieval revalidates metadata, SHA-256, size and package identity. Signing export stays offline.
+- [ ] Verify the signed preflight raw JSON receipt against the run, source, digest and signature, including tampered, expired, failed and skipped cases. Test invalidation when release fields, signature, selected run or authorization changes.
+- [ ] Verify explicit tested-IPA approval, exact `PUBLISH <SHA-256>` confirmation and rejection when the owner gate is unavailable or false or the prepared source is not contained in main. Reading the gate requires repository Variables read access. Never enable the gate or dispatch a live promotion for this test.
+- [ ] Rehearse restart recovery, ambiguous dispatch, failed or skipped promotion and anonymous exact release verification in a safe test environment. An unresolved publication journal blocks another submission. Manual GitHub reconciliation is required for an unknown or unsuccessful live request. No automatic live retries.
+- [ ] Physical checks: automatic volunteer release, live TCP logs, polling/configuration persistence, seven-tap developer menu, signed update notification, exact IPA export and five-language/accessibility review. The official latest release API returned [v1.7.8](https://github.com/earthonion/garlic-worker/releases/tag/v1.7.8), stable, with a published PS5 ELF digest. This is metadata evidence, not an ELF download or hardware test.
+- [ ] Repository protections remain outstanding: both main and RC reported unprotected and the ruleset list was empty. Confirm owner-controlled gate, private reporting, isolated write rehearsal, GPL source obligations and legal/branding review separately.
+
+No public promotion was dispatched or authorized. No main changes, key rotation or live gate change.
