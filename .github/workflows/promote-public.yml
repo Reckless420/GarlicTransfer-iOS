@@ -10,6 +10,10 @@ on:
         description: PUBLISH followed by a space and the exact prepared IPA SHA-256
         required: true
         type: string
+      update_signature:
+        description: Base64 Ed25519 signature of the exact prepared update-signing.txt
+        required: true
+        type: string
 concurrency:
   group: garlic-public-promotion
   cancel-in-progress: false
@@ -35,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREPARED_RUN: ${{ inputs.prepared_run }}
           PROMOTION_CONFIRMATION: ${{ inputs.confirmation }}
+          UPDATE_SIGNATURE: ${{ inputs.update_signature }}
           PROMOTION_ENABLED: ${{ vars.ENABLE_PUBLIC_PROMOTION }}
           PROMOTION_MODE: live
         run: python3 Scripts/PublishingPromotion.py

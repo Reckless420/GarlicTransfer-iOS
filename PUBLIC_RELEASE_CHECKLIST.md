@@ -16,7 +16,7 @@ This is the standalone iOS distribution repository. The initial upstream iOS con
 - [ ] Review rights for the bundled game-cover URL index and opt-in runtime artwork requests before official upstream distribution. The build can exclude the index with ENABLE_GAME_COVER_INDEX=false.
 - [x] Use pinned GitHub Actions, minimal job permissions and gated, exact-artifact public promotion.
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
-- [x] Run a dedicated secret scanner against the full reachable history. See the December 7 [security audit](SECURITY_AUDIT.md) for the fresh redacted reachable-history scan.
+- [x] Run a dedicated secret scanner against the full reachable history. The December 7 [security audit](SECURITY_AUDIT.md) covers the original history. Gitleaks 8.28.0 scanned 73 additional commits with full redaction, including the signing change, across both advertised branches and the existing tag. The single generic-key match is the public fixture in `PublicUpdateTests.swift`. Git advertised no pull refs.
 - [ ] Confirm remaining branding permissions with the upstream maintainer, including origin and redistribution rights for Angel Garlic and Enhanced Garlic artwork.
 - [ ] Configure branch protection before promotion. December 8 GitHub checks confirmed both main and RC report `protected: false` and the repository rulesets list is empty. Verify private vulnerability reporting, environment approvals and repository secrets separately. Keep the private development archive separate.
 - [x] Initial upstream PR #70 merged. Latest standalone synchronization and any additional branding/distribution permissions remain separate.
@@ -26,25 +26,56 @@ This is the standalone iOS distribution repository. The initial upstream iOS con
 
 - [x] RC run 414 on `fc648f4c32c1c868e02f653542f2526566c110b1` passed the Swift core, localization, IPA validation, renamed personal-helper and native iOS build steps. See [CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48202954778) and [candidate artifact](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48202954778/artifacts/16237925242). Stable preparation, source generation and promotion were skipped. This is not the final schema-2 prepared IPA.
 - [x] Maintainer reported that everything tested on the latest candidate worked on December 8, 2026. The specific device, firmware, operations and edge cases were not enumerated. Retain this evidence and avoid repeating unchanged successful workflows unnecessarily.
-- [ ] Record the exact stable preparation run, raw IPA SHA-256, source commit and focused hardware sign-off. Verify the rebuilt personal helper on hardware if exposed in the release, or restrict it appropriately. Preserve corresponding modified source and build instructions.
-- [ ] Resolve final public IPA filename policy before preparation. Current promotion requires a build-specific asset name; a version-only name requires coordinated workflow/updater/source validation.
+- [ ] Record the exact keyed stable preparation run, raw IPA SHA-256, source commit and focused hardware sign-off. RC #414 is build 502. Use explicit `marketing_version=0.4.23` and a `build_number` above the last allocated build at dispatch. Use `release_type=stable`, `prepare_public_build=true`, `preview_only=false`, and leave the experimental helper off. Use `update_readme=false` so the approved integration can reconcile both README versions without a stale prepared README write.
+- [x] Maintainer selected `GarlicTransfer-iOS-0.4.23.ipa`. Packaging, preview, rehearsal and promotion use that exact name for stable 0.4.23. The checksum label, manifest, source aliases and embedded IPA retain the build identity. A pre-existing asset with the same name or checksum stops preparation for review. Prereleases and other versions keep build-specific preparation names.
+- [x] RC #414 personal helper provenance checked. The helper ELF and manifest inside the validated IPA match the [helper CI artifact](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48202954778/artifacts/16236442813). The corresponding code matches the pinned upstream tree at `dad7aa1d01efaa408ffa85910e44985a1c5a0b11` except for the `GarlicLocal.elf` process name. The artifact contains the modified source, matching GPL text, provenance and a generated test cache. Keep exact source and rebuild instructions publicly available independently of expiring CI artifacts.
 
 - [x] Successful Swift core tests and native iOS build on clean candidate source `6268da7`. See [native CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394) and [validated 0.4.23 build 446](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394/artifacts/16036716619).
 - [x] Physical testing confirmed an Ethernet-connected PS5 with an iPhone on Wi-Fi.
 - [ ] USB-C Ethernet on iPhone and iPad remains untested. Validate device-side Ethernet separately before claiming support.
 - [ ] On the exact candidate IPA, verify the “Locating PS5…” heading and the Upload Saves waiting label and spinner.
-- [ ] Test clean installation, data-preserving upgrades, pairing, downloads, decrypt, encrypt, resign, supported uploads, destination selection, group deletion, interrupted queue recovery and actual supporter status using disposable backups.
+- [ ] Install the exact prepared IPA on supported devices and confirm a data-preserving upgrade from a tested prior RC. Reuse reported working scenarios and add focused evidence for changed Home and accessibility paths, exposed personal helper workflows, and verified public IPA and signer handoffs. Use disposable backups for transfer and job recovery tests.
 - [ ] Run the GarlicSaves review checks in [the roadmap](RELEASE_ROADMAP.md#independent-review-of-the-garlicsaves-follow-up) on the exact IPA. Verify confirmed revocation stops hosted processing, clears affected local job records while retaining saved inputs and results, and permits fresh authorization for new jobs. Verify timed-out result and queue checkpoint recovery with valid credentials. Cross-installation job recovery is not a release gate.
 - [ ] Recheck the [build 357 device findings](RELEASE_ROADMAP.md#physical-testing-follow-up-for-0423-build-357) on the exact candidate IPA. Cover resign grouping and batch controls, hosted progress and Privacy Mode, default batch encryption with developer access off, and both upload confirmations.
 - [x] Experimental helper host tests passed locally. The matching source cross-compiled with the pinned SDK in [native helper CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47683044852/job/146188259311).
 - [ ] Verify variable-size original CoW on hardware using a separate opt-in build and disposable backups. Include growth, shrink, capacity rejection and in-game loading.
 - [ ] Verify that transferred saves work in-game. Local JB Worker, ReRegion and LiveContainer remain experimental or require additional testing.
-- [ ] Verify anonymous public update checks, IPA checksum validation and signer handoffs. Resolve the independent update signature and enforcement decision in [the security audit](SECURITY_AUDIT.md).
+- [ ] Verify anonymous signed update checks, rejection of unsigned and tampered metadata, raw IPA checksum and identity validation, and signer handoffs. A release must carry a valid signature before promotion. See the signing steps below.
 - [ ] Publish the exact tested, ad-hoc signed stable IPA, SHA-256 checksum and stable sideload sources from the reviewed source commit after explicit digest approval.
 
 GitHub Actions builds candidate IPAs without publishing. Live promotion stays disabled until explicitly approved and requires a separate main-branch dispatch confirming the exact prepared IPA digest.
 
-Source publication and a verified binary release are separate milestones. The candidate has passed native CI. Physical hardware validation and release approval remain open.
+Source publication and a verified binary release are separate milestones. RC #414 passed native CI. The signing changes require native CI and focused verification of the prepared IPA.
+
+### Offline release signing
+
+- [x] Pin the owner-provided Ed25519 public key in `App/Resources/UpdateSigningKeys.txt`. OpenSSL validated the DER key. Its SHA-256 fingerprint is `c5822f1f4318d79327207ba3c042cad2894112013bfd5c7be4c8fa34a082cdeb`. Preparation checks that the packaged IPA contains the same pin.
+
+- [ ] Confirm offline key retention. For new keys or normal rotation, run these commands with OpenSSL 3 on a trusted machine. Use a strong passphrase, keep the encrypted PEM outside the checkout, make an encrypted backup and store the passphrase separately.
+
+  ```sh
+  umask 077
+  openssl genpkey -algorithm ED25519 -aes-256-cbc -out garlic-update-key.pem
+  openssl pkey -in garlic-update-key.pem -pubout -outform DER | openssl base64 -A
+  ```
+
+  Put only the public Base64 output in `App/Resources/UpdateSigningKeys.txt`, one key per line, by reviewed RC commit. Verify the fingerprint on the maintainer's machine. The exact stable IPA must contain this pin. GitHub receives public keys and signatures only.
+
+- [ ] Verify the schema-2 rehearsal and raw IPA independently. Compare `openssl dgst -sha256 GarlicTransfer-iOS-0.4.23.ipa` with `manifest.json` and line 11 of `update-signing.txt` in the rehearsal. Check the tag, version, build, run, commit, filename and byte count in the signing text against the tested IPA and CI. Sign that exact file after focused device sign-off.
+
+  ```sh
+  openssl pkeyutl -sign -rawin -inkey garlic-update-key.pem -in update-signing.txt -out update-signature.bin
+  openssl base64 -A -in update-signature.bin
+  ```
+
+  Pass the resulting Base64 signature through `promotion_check_signature` with the exact `promotion_check_run` for read-only verification. Following separate integration and publication approvals, pass the same signature through `update_signature` along with the exact run and `PUBLISH <raw IPA SHA-256>`. The updater verifies the signature, then verifies the downloaded raw IPA digest and package identity. External signer URL handoffs and third-party sideload feeds remain supported. Their fetches and installation are controlled by the receiving apps. Use the locally verified IPA for verified-byte handoff.
+
+- [ ] Keep a tested backup and record recovery ownership. To rotate normally, release a build containing both the old and new public pins while the old signing key is still trusted. Use the new key once users have the overlapping pin. If the only trusted key is lost or compromised, re-establish trust by independently distributing a new IPA and its fingerprint. An existing app cannot safely learn a replacement key from GitHub release metadata alone.
+
+### Integration and promotion gate
+
+- [ ] Obtain explicit approval before touching `main`. Rehearse a two-parent merge off the reviewed tips. The baseline common ancestor is `79335dc60505cabe707410fa05ec826d64d2b77f`. The dry run identified 15 conflicted paths, concentrated in updater, app, legal/local-helper UI, both privacy copies, five localizations and three Volunteer Worker files. Preserve Development Discord and upstream worker review changes and reconcile experimental UI, privacy and helper code without opening restricted RC functionality. Review both resulting parent diffs and preserve both ancestries.
+- [ ] After approved integration, verify the exact prepared source is an ancestor of `main`. Review the merged README, rerun read-only signed promotion preflight and verify the release inventory and owner gate. In an isolated repository, verify actual release permissions and GitHub writes before live use. Repository/environment approval and private reporting remain unverified. Leave `ENABLE_PUBLIC_PROMOTION` disabled until explicit publication approval and disable it again after anonymous asset, updater and sideload checks. Preserve the prepared bytes, tag and unrelated assets.
 
 ## Non-blocking experimental follow-up
 

@@ -5,7 +5,7 @@ from PublishingPromotion import Promotion, exact_file, sha
 from PublishingRehearsal import file_record
 
 VERSION = "0.4.23"
-NAME = "GarlicTransfer-iOS-0.4.23-b385.ipa"
+NAME = "GarlicTransfer-iOS-0.4.23.ipa"
 OLD = "GarlicTransfer-iOS-0.4.23-b381.ipa"
 REF = {"type": "commit", "sha": "a"*40}
 FILES = {NAME: (b"new IPA",None), NAME+".sha256": (b"checksum","SHA-256 checksum (build 385, run 300)"),

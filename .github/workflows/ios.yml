@@ -39,6 +39,10 @@ on:
         description: Check a completed prepared IPA run ID without publishing
         type: string
         required: false
+      promotion_check_signature:
+        description: Optional Base64 Ed25519 signature for the read-only promotion check
+        type: string
+        required: false
       release_type:
         description: Choose how to distribute this build
         type: choice
@@ -319,6 +323,7 @@ jobs:
         id: package
         env:
           PREPARE: ${{ inputs.prepare_public_build }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GarlicTransferIOS.app Payload/
@@ -339,7 +344,10 @@ jobs:
           [[ "$number" == "$GARLIC_BUILD_NUMBER" && "$version" == "$GARLIC_MARKETING_VERSION" ]]
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == "$number" ]]
           artifact="GarlicTransfer-iOS-${version}"
-          if [[ "$PREPARE" == true ]]; then artifact="$artifact-b$number"; fi
+          if [[ "$PREPARE" == true ]]; then
+            filename="$(PYTHONPATH=Scripts python3 -c 'import sys; from PublishingPreview import public_ipa_name; print(public_ipa_name(*sys.argv[1:]))' "$version" "$number" "$RELEASE_TYPE")"
+            artifact="${filename%.ipa}"
+          fi
           if [[ -n "$(find Payload -type l -print)" ]]; then
             echo "::error::Application contains symbolic links before packaging"
             exit 1
@@ -455,4 +463,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PREPARED_RUN: ${{ inputs.promotion_check_run }}
+          UPDATE_SIGNATURE: ${{ inputs.promotion_check_signature }}
         run: python3 Scripts/PublishingPromotion.py

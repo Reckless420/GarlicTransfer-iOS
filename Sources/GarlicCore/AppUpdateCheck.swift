@@ -2,6 +2,9 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 public struct AppBuildVersion:Comparable,Sendable {
     public let version:String
@@ -100,6 +103,7 @@ public enum AppUpdateCheck {
         let draft:Bool
         let prerelease:Bool?
         let name:String?
+        let body:String?
         let assets:[Asset]
         var isPrerelease:Bool {
             prerelease == true || [name ?? "",tag_name].contains {
@@ -108,16 +112,19 @@ public enum AppUpdateCheck {
         }
     }
     /// Only accept release assets generated after the pre-public cleanup.
-    public static func latestPublicBuild(_ data:Data)throws->AvailableAppBuild? {
+    static func latestPublicBuild(_ data:Data,trustedSigningKeys:[Data]?=nil)throws->AvailableAppBuild? {
         guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Update list too large.")}
         let releases=try JSONDecoder().decode([Release].self,from:data)
         var best:AvailableAppBuild?
         var bestVersionTagged:AvailableAppBuild?
         for release in releases where !release.draft {
             if !release.tag_name.hasPrefix("ios-build-") {
-                if let candidate=versionTaggedBuild(release),isPreferred(candidate,over:bestVersionTagged) {bestVersionTagged=candidate}
+                if let candidate=versionTaggedBuild(release,trustedSigningKeys:trustedSigningKeys),isPreferred(candidate,over:bestVersionTagged) {bestVersionTagged=candidate}
                 continue
             }
+            // Historical metadata can be parsed for compatibility tests. The
+            // live public channel always requires an independent signature.
+            guard trustedSigningKeys == nil else{continue}
             let suffix=release.tag_name.dropFirst("ios-build-".count)
             let fields=suffix.components(separatedBy:"-b")
             guard (1...2).contains(fields.count),let run=Int64(fields[0]),run>0,
@@ -155,12 +162,16 @@ public enum AppUpdateCheck {
             (best.version==candidate.version && best.isPrerelease && !candidate.isPrerelease) ||
             (best.version==candidate.version && best.isPrerelease==candidate.isPrerelease && best.runID<candidate.runID)
     }
-    private static func versionTaggedBuild(_ release:Release)->AvailableAppBuild? {
+    private static func versionTaggedBuild(_ release:Release,trustedSigningKeys:[Data]?)->AvailableAppBuild? {
         let tag=release.tag_name
-        guard tag.range(of:#"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$"#,options:.regularExpression) != nil else{return nil}
+        guard tag.range(of:#"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?\z"#,options:.regularExpression) != nil else{return nil}
         let fields=tag.dropFirst().components(separatedBy:"-beta.")
         let isBeta=fields.count==2
         guard (release.prerelease == true)==isBeta else{return nil}
+        let proof=trustedSigningKeys.flatMap { keys in
+            keys.isEmpty ? nil : updateSigningProof(release.body ?? "")
+        }
+        guard trustedSigningKeys == nil || proof != nil else{return nil}
         let base="GarlicTransfer-iOS-\(fields[0])"
         let pattern=#"^SHA-256 checksum \(build ([1-9][0-9]*), run ([1-9][0-9]*)\)$"#
         var best:AvailableAppBuild?
@@ -177,11 +188,61 @@ public enum AppUpdateCheck {
             guard assets.count==1,let asset=assets.first,let digest=asset.digest?.lowercased(),
                   digest.range(of:"^sha256:[0-9a-f]{64}$",options:.regularExpression) != nil else{continue}
             let candidate=AvailableAppBuild(version:version,runID:run,artifactID:asset.id,digest:digest,size:asset.size,assetName:asset.name,tag:tag,isPrerelease:isBeta)
+            if let trustedSigningKeys,let proof,
+               !validUpdateSignature(candidate,source:proof.source,signature:proof.signature,keys:trustedSigningKeys) {continue}
             if isPreferred(candidate,over:best) {best=candidate}
         }
         return best
     }
+    static func updateSigningKeys(_ data:Data)->[Data] {
+        guard data.count<=256,let text=String(data:data,encoding:.utf8) else{return []}
+        let lines=text.split(whereSeparator:\.isNewline)
+        guard (1...4).contains(lines.count) else{return []}
+        let prefix=Data([0x30,0x2a,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x03,0x21,0x00])
+        let keys=lines.compactMap { line -> Data? in
+            guard let der=Data(base64Encoded:String(line)),der.count==44,der.starts(with:prefix),
+                  der.base64EncodedString()==line else{return nil}
+            return Data(der.suffix(32))
+        }
+        return keys.count==lines.count && Set(keys).count==keys.count ? keys : []
+    }
+    private static func updateSigningProof(_ body:String)->(source:String,signature:Data)? {
+        guard body.utf8.count<=256*1024 else{return nil}
+        let lines=body.split(whereSeparator:\.isNewline)
+        func marker(_ name:String)->String? {
+            let prefix="<!-- garlic-\(name):"
+            let matches=lines.filter{$0.hasPrefix(prefix)}
+            guard matches.count==1,let line=matches.first,line.hasSuffix(" -->") else{return nil}
+            return String(line.dropFirst(prefix.count).dropLast(4))
+        }
+        guard let source=marker("source"),source.range(of:#"\A[0-9a-f]{40}\z"#,options:.regularExpression) != nil,
+              let encoded=marker("update-signature"),encoded.utf8.count==88,
+              let signature=Data(base64Encoded:encoded),signature.count==64,signature.base64EncodedString()==encoded else{return nil}
+        return (source,signature)
+    }
+    private static func validUpdateSignature(_ build:AvailableAppBuild,source:String,signature:Data,keys:[Data])->Bool {
+        #if canImport(CryptoKit)
+        guard let digest=build.digest else{return false}
+        // Keep the exact ASCII field order and final newline in sync with UpdateSigning.py.
+        let fields=["garlictransfer-ios-update-v1","jxz4y/GarlicTransfer-iOS","dev.garlictransfer.ios",build.tag,
+                    build.version.version,String(build.version.build),String(build.runID),source,build.assetName,
+                    String(build.size),String(digest.dropFirst("sha256:".count))]
+        let message=Data((fields.joined(separator:"\n")+"\n").utf8)
+        return keys.contains { raw in
+            guard let key=try? Curve25519.Signing.PublicKey(rawRepresentation:raw) else{return false}
+            return key.isValidSignature(signature,for:message)
+        }
+        #else
+        return false
+        #endif
+    }
     public static func latest()async throws->AvailableAppBuild? {
+        guard let keyFile=Bundle.main.url(forResource:"UpdateSigningKeys",withExtension:"txt"),
+              let data=try? Data(contentsOf:keyFile) else {
+            throw WorkerError.invalid("Public updates are not available yet.")
+        }
+        let signingKeys=updateSigningKeys(data)
+        guard !signingKeys.isEmpty else{throw WorkerError.invalid("Public updates are not available yet.")}
         let config=URLSessionConfiguration.ephemeral
         OnlineNetworkSettings.apply(OnlineNetworkSettings.savedProxy,to:config)
         config.timeoutIntervalForRequest=15;config.timeoutIntervalForResource=30
@@ -198,7 +259,7 @@ public enum AppUpdateCheck {
             throw WorkerError.invalid("GitHub rate limit reached. Try again later.")
         }
         guard http.statusCode==200 else{throw WorkerError.invalid("Public update check failed (HTTP \(http.statusCode)).")}
-        return try latestPublicBuild(data)
+        return try latestPublicBuild(data,trustedSigningKeys:signingKeys)
     }
 }
 
