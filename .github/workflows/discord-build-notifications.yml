@@ -3,7 +3,7 @@ on:
   workflow_run:
     workflows: ["Build GarlicTransfer iOS"]
     types: [in_progress, completed]
-    branches: [main, developer, release/public-candidate]
+    branches: [main, developer, release-candidate]
 # Serialize duplicate events for the same build attempt and notification phase.
 concurrency:
   group: garlic-discord-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}-${{ github.event.action }}
@@ -388,7 +388,7 @@ jobs:
               # an actual build number if packaging succeeded.
               packaged = any(s.get("name") == "Ad-hoc sign and package IPA" and s.get("conclusion") == "success" for j in jobs for s in j.get("steps", []))
               prepared_name = None
-              if prepared_job and branch == "release/public-candidate":
+              if prepared_job and branch == "release-candidate":
                   title, color = ("✅ Prepared IPA ready", 0x23A559) if status == "success" and prepared_job.get("conclusion") == "success" else ("❌ Publishing rehearsal failed", 0xED4245)
                   distribution = "Test IPA only - nothing published"
                   expected_version, build_number = None, None

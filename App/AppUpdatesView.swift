@@ -83,7 +83,7 @@ private enum PublicPromotionJournal {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private var prefersActions=UserDefaults.standard.bool(forKey:"updateUseActions")
-    @Published private var actionsChannel=ActionsBuildChannel(rawValue:UserDefaults.standard.string(forKey:"updateActionsChannel") ?? "") ?? .main
+    @Published private var actionsChannel=ActionsBuildChannel.persisted(UserDefaults.standard.string(forKey:"updateActionsChannel") ?? "")
     enum UpdateSource:String,Hashable {
         case publicReleases, main, candidate
         var label:String {
@@ -345,7 +345,7 @@ private enum PublicPromotionJournal {
                 }
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
-                if self.publishingRunID==nil {self.resetPublishingAccess()}
+                // A rejected candidate request is not proof of revoked publishing permission.
                 self.tokenMessage=self.publishMessage
             }
         }

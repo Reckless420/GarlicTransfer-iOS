@@ -66,8 +66,8 @@ def load_prepared(run_id, fetch=gh, fetch_bytes=download_archive):
     root = f"repos/{REPO}/actions/runs/{run_id}"
     run = fetch(root)
     require(str(run["id"]) == run_id and run.get("event") == "workflow_dispatch"
-            and run.get("path") in (".github/workflows/ios.yml", ".github/workflows/ios.yml@release/public-candidate")
-            and run.get("head_branch") == "release/public-candidate"
+            and run.get("head_branch") in ("release-candidate", "release/public-candidate")
+            and run.get("path") in (".github/workflows/ios.yml", ".github/workflows/ios.yml@" + run["head_branch"])
             and run.get("conclusion") == "success" and run.get("status") == "completed"
             and run.get("repository", {}).get("full_name", "").lower() == REPO.lower()
             and run.get("head_repository", {}).get("full_name", "").lower() == REPO.lower()

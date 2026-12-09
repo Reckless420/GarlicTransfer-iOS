@@ -238,7 +238,7 @@ final class PublicUpdateTests:XCTestCase {
         }
         let request=try ActionsUpdateCheck.signedPromotionCheckRequest(runID:42,signature:signature,token:"synthetic-token")
         let body=try XCTUnwrap(JSONSerialization.jsonObject(with:try XCTUnwrap(request.httpBody)) as? [String:Any])
-        XCTAssertEqual(body["ref"] as? String,"release/public-candidate")
+        XCTAssertEqual(body["ref"] as? String,"release-candidate")
         let inputs=try XCTUnwrap(body["inputs"] as? [String:String])
         XCTAssertEqual(inputs["promotion_check_run"],"42")
         XCTAssertEqual(inputs["promotion_check_signature"],signature)
@@ -254,7 +254,7 @@ final class PublicUpdateTests:XCTestCase {
             var changed=receipt;changed[key]=value
             XCTAssertThrowsError(try ActionsUpdateCheck.dispatchedRunID(json(changed)))
         }
-        var run:[String:Any]=["id":51,"event":"workflow_dispatch","path":".github/workflows/ios.yml","head_branch":"release/public-candidate","head_sha":String(repeating:"a",count:40),"run_attempt":1,"status":"queued","repository":["full_name":"jxz4y/GarlicTransfer-iOS"],"head_repository":["full_name":"jxz4y/GarlicTransfer-iOS"]]
+        var run:[String:Any]=["id":51,"event":"workflow_dispatch","path":".github/workflows/ios.yml","head_branch":"release-candidate","head_sha":String(repeating:"a",count:40),"run_attempt":1,"status":"queued","repository":["full_name":"jxz4y/GarlicTransfer-iOS"],"head_repository":["full_name":"jxz4y/GarlicTransfer-iOS"]]
         XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51),.queued)
         run["status"]="in_progress"
         XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51),.running)
@@ -266,6 +266,14 @@ final class PublicUpdateTests:XCTestCase {
         }
         run["path"]=".github/workflows/promote-public.yml@main";run["head_branch"]="main"
         XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51,live:true),.passed)
+        XCTAssertThrowsError(try ActionsUpdateCheck.publishingRunState(json(run),runID:51))
+        run["run_attempt"]=2
+        XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51,live:true),.passed)
+        run["run_attempt"]=0
+        XCTAssertThrowsError(try ActionsUpdateCheck.publishingRunState(json(run),runID:51,live:true))
+        run["run_attempt"]=1;run["head_branch"]="release/public-candidate";run["path"]=".github/workflows/ios.yml@release/public-candidate"
+        XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51),.passed)
+        run["path"]=".github/workflows/ios.yml@release-candidate"
         XCTAssertThrowsError(try ActionsUpdateCheck.publishingRunState(json(run),runID:51))
         let job=["name":"ipa-release","status":"completed","conclusion":"success"]
         XCTAssertTrue(ActionsUpdateCheck.publishingJobPassed(try json(["total_count":1,"jobs":[job]]),name:"ipa-release"))
@@ -303,12 +311,12 @@ final class PublicUpdateTests:XCTestCase {
         let draft=try XCTUnwrap(PublicPublishingDraft(version:"0.4.23",build:"369",notes:"Fixed queue display",updateREADME:true))
         let request=try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:true,token:"synthetic-token")
         let body=try XCTUnwrap(JSONSerialization.jsonObject(with:try XCTUnwrap(request.httpBody)) as? [String:Any])
-        XCTAssertEqual(body["ref"] as? String,"release/public-candidate")
+        XCTAssertEqual(body["ref"] as? String,"release-candidate")
         XCTAssertEqual((body["inputs"] as? [String:String])?["preview_only"],"true")
         XCTAssertEqual((body["inputs"] as? [String:String])?["prepare_public_build"],"false")
         let preparation=try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:false,prepare:true,token:"synthetic-token")
         let prepared=try XCTUnwrap(JSONSerialization.jsonObject(with:try XCTUnwrap(preparation.httpBody)) as? [String:Any])
-        XCTAssertEqual(prepared["ref"] as? String,"release/public-candidate")
+        XCTAssertEqual(prepared["ref"] as? String,"release-candidate")
         XCTAssertEqual((prepared["inputs"] as? [String:String])?["prepare_public_build"],"true")
         XCTAssertThrowsError(try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:false,token:"synthetic-token"))
         XCTAssertThrowsError(try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:true,prepare:true,token:"synthetic-token"))
@@ -320,21 +328,24 @@ final class PublicUpdateTests:XCTestCase {
         let main=ActionsUpdateCheck.runsPath(channel:.main)
         let candidate=ActionsUpdateCheck.runsPath(channel:.candidate)
         XCTAssertEqual(main,"actions/runs?branch=developer&per_page=30")
-        XCTAssertEqual(candidate,"actions/runs?branch=release%2Fpublic-candidate")
+        XCTAssertEqual(candidate,"actions/runs?branch=release-candidate")
         XCTAssertNotEqual(main,candidate)
+        XCTAssertEqual(ActionsBuildChannel.persisted("release/public-candidate"),.candidate)
+        XCTAssertEqual(ActionsBuildChannel.persisted("release-candidate"),.candidate)
     }
     func testCandidateDiscoveryFiltersAndOrdersRepositoryRuns()throws {
-        func run(_ id:Int,_ number:Int,_ path:String=".github/workflows/ios.yml",_ branch:String="release/public-candidate",_ event:String="push",_ conclusion:String="success",_ repo:String="jxz4y/GarlicTransfer-iOS")->[String:Any] {
+        func run(_ id:Int,_ number:Int,_ path:String=".github/workflows/ios.yml",_ branch:String="release-candidate",_ event:String="push",_ conclusion:String="success",_ repo:String="jxz4y/GarlicTransfer-iOS")->[String:Any] {
             ["id":id,"run_number":number,"path":path,"head_branch":branch,"event":event,"conclusion":conclusion,"head_repository":["full_name":repo],"head_sha":String(repeating:"a",count:40)]
         }
         let data=try JSONSerialization.data(withJSONObject:["workflow_runs":[
             run(448,360),run(449,361),run(451,363),run(900,900,".github/workflows/other.yml"),
             run(901,901,".github/workflows/ios.yml","main"),
-            run(902,902,".github/workflows/ios.yml","release/public-candidate","workflow_dispatch"),
-            run(903,903,".github/workflows/ios.yml","release/public-candidate","push","failure"),
-            run(904,904,".github/workflows/ios.yml","release/public-candidate","push","success","other/repo"),
-            run(905,905,".github/workflows/ios.yml","release/public-candidate","push","cancelled"),
-            run(906,906,".github/workflows/ios.yml","release/public-candidate","push","")
+            run(907,907,".github/workflows/ios.yml","release/public-candidate"),
+            run(902,902,".github/workflows/ios.yml","release-candidate","workflow_dispatch"),
+            run(903,903,".github/workflows/ios.yml","release-candidate","push","failure"),
+            run(904,904,".github/workflows/ios.yml","release-candidate","push","success","other/repo"),
+            run(905,905,".github/workflows/ios.yml","release-candidate","push","cancelled"),
+            run(906,906,".github/workflows/ios.yml","release-candidate","push","")
         ]])
         XCTAssertEqual(try ActionsUpdateCheck.eligibleRunIDs(data,channel:.candidate),[451,449,448])
         let devData=try JSONSerialization.data(withJSONObject:["workflow_runs":[
