@@ -239,6 +239,59 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertNil(inputs["confirmation"])
         XCTAssertThrowsError(try ActionsUpdateCheck.signedPromotionCheckRequest(runID:42,signature:"bad",token:"synthetic-token"))
     }
+    func testDispatchReceiptAndExactWorkflowIdentity()throws {
+        let receipt=["workflow_run_id":51,"run_url":"https://api.github.com/repos/jxz4y/GarlicTransfer-iOS/actions/runs/51","html_url":"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/51"] as [String:Any]
+        func json(_ object:Any)throws->Data {try JSONSerialization.data(withJSONObject:object)}
+        XCTAssertEqual(try ActionsUpdateCheck.dispatchedRunID(json(receipt)),51)
+        for (key,value) in [("workflow_run_id",0 as Any),("html_url","https://github.com/other/repo/actions/runs/51"),("run_url","https://api.github.com/repos/jxz4y/GarlicTransfer-iOS/actions/runs/52")] {
+            var changed=receipt;changed[key]=value
+            XCTAssertThrowsError(try ActionsUpdateCheck.dispatchedRunID(json(changed)))
+        }
+        var run:[String:Any]=["id":51,"event":"workflow_dispatch","path":".github/workflows/ios.yml","head_branch":"release/public-candidate","head_sha":String(repeating:"a",count:40),"run_attempt":1,"status":"queued","repository":["full_name":"jxz4y/GarlicTransfer-iOS"],"head_repository":["full_name":"jxz4y/GarlicTransfer-iOS"]]
+        XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51),.queued)
+        run["status"]="in_progress"
+        XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51),.running)
+        run["status"]="completed";run["conclusion"]="success"
+        XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51),.passed)
+        for (key,value) in [("id",52 as Any),("event","push"),("head_branch","main"),("run_attempt",2),("path",".github/workflows/other.yml")] {
+            var changed=run;changed[key]=value
+            XCTAssertThrowsError(try ActionsUpdateCheck.publishingRunState(json(changed),runID:51))
+        }
+        run["path"]=".github/workflows/promote-public.yml@main";run["head_branch"]="main"
+        XCTAssertEqual(try ActionsUpdateCheck.publishingRunState(json(run),runID:51,live:true),.passed)
+        XCTAssertThrowsError(try ActionsUpdateCheck.publishingRunState(json(run),runID:51))
+        let job=["name":"ipa-release","status":"completed","conclusion":"success"]
+        XCTAssertTrue(ActionsUpdateCheck.publishingJobPassed(try json(["total_count":1,"jobs":[job]]),name:"ipa-release"))
+        XCTAssertFalse(ActionsUpdateCheck.publishingJobPassed(try json(["total_count":2,"jobs":[job,job]]),name:"ipa-release"))
+        XCTAssertFalse(ActionsUpdateCheck.publishingJobPassed(try json(["total_count":1,"jobs":[["name":"ipa-release","status":"completed","conclusion":"skipped"]]]),name:"ipa-release"))
+    }
+
+    func testSignedPromotionReceiptAndConfirmationAreExact()throws {
+        let fields=["garlictransfer-ios-update-v1","jxz4y/GarlicTransfer-iOS","dev.garlictransfer.ios","v0.4.23","0.4.23","503","42",String(repeating:"b",count:40),"GarlicTransfer-iOS-0.4.23.ipa","1024",String(repeating:"a",count:64)]
+        let prepared=try XCTUnwrap(PreparedPublicUpdate.parse(Data((fields.joined(separator:"\n")+"\n").utf8)))
+        let signature="pDLKax/ZqELCA9vaM2V1Dlw7rszYAWp8MpdEiYdZEBJlhshMGlnnCgbfvTJbtJhGn0kG8KxgIRVfQTcgzm0vBg=="
+        let receipt:[String:Any]=["schema":1,"repository":"jxz4y/GarlicTransfer-iOS","check_run":"51","prepared_run":"42","source":prepared.source,"ipa_sha256":prepared.sha256,"signature":signature,"result":"signed-read-only-passed"]
+        func parse(_ row:[String:Any])throws->SignedPreparedPreflight? {
+            ActionsUpdateCheck.signedPromotionReceipt(try JSONSerialization.data(withJSONObject:row),prepared:prepared,signature:signature,checkRunID:51)
+        }
+        let verified=try XCTUnwrap(parse(receipt))
+        XCTAssertTrue(verified.matches(prepared,signature:signature))
+        XCTAssertFalse(verified.matches(prepared,signature:"changed"))
+        for (key,value) in [("schema",2 as Any),("repository","other/repo"),("check_run","52"),("prepared_run","43"),("source",String(repeating:"c",count:40)),("ipa_sha256",String(repeating:"b",count:64)),("signature","other"),("result","unsigned")] {
+            var changed=receipt;changed[key]=value
+            XCTAssertNil(try parse(changed))
+        }
+        let request=try ActionsUpdateCheck.publicPromotionRequest(verified,confirmation:"PUBLISH "+prepared.sha256,token:"synthetic-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField:"X-GitHub-Api-Version"),"2026-03-10")
+        XCTAssertTrue(request.url?.path.hasSuffix("/promote-public.yml/dispatches")==true)
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:try XCTUnwrap(request.httpBody)) as? [String:Any])
+        XCTAssertEqual(body["ref"] as? String,"main")
+        let inputs=try XCTUnwrap(body["inputs"] as? [String:String])
+        XCTAssertEqual(inputs,["prepared_run":"42","confirmation":"PUBLISH "+prepared.sha256,"update_signature":signature])
+        XCTAssertThrowsError(try ActionsUpdateCheck.publicPromotionRequest(verified,confirmation:"PUBLISH "+String(repeating:"b",count:64),token:"synthetic-token"))
+        XCTAssertThrowsError(try ActionsUpdateCheck.publicPromotionRequest(verified,confirmation:"publish "+prepared.sha256,token:"synthetic-token"))
+    }
+
     func testPublicPublishingPreviewRequest()throws {
         let draft=try XCTUnwrap(PublicPublishingDraft(version:"0.4.23",build:"369",notes:"Fixed queue display",updateREADME:true))
         let request=try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:true,token:"synthetic-token")
