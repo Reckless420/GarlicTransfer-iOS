@@ -655,6 +655,50 @@ public enum ActionsUpdateCheck {
         try check(jr,stage:"Prepared IPA")
         return publishingJobPassed(jobs,name:requiredJob) ? .passed : .failed
     }
+    public static func signedPromotionReceipt(_ data:Data,prepared:PreparedPublicUpdate,signature:String,checkRunID:Int64)->SignedPreparedPreflight? {
+        struct Receipt:Decodable {
+            let schema:Int
+            let repository:String,check_run:String,prepared_run:String,source:String,ipa_sha256:String,signature:String,result:String
+        }
+        guard data.count<=4096,checkRunID>0,checkRunID != prepared.runID,
+              signature.utf8.count==88,let raw=Data(base64Encoded:signature),raw.count==64,raw.base64EncodedString()==signature,
+              let receipt=try? JSONDecoder().decode(Receipt.self,from:data),
+              receipt.schema==1,receipt.repository==repo,receipt.check_run==String(checkRunID),
+              receipt.prepared_run==String(prepared.runID),receipt.source==prepared.source,
+              receipt.ipa_sha256==prepared.sha256,receipt.signature==signature,
+              receipt.result=="signed-read-only-passed" else{return nil}
+        return SignedPreparedPreflight(prepared:prepared,signature:signature,checkRunID:checkRunID)
+    }
+    public static func signedPromotionResult(prepared:PreparedPublicUpdate,signature:String,checkRunID:Int64,token:String)async throws->SignedPreparedPreflight {
+        guard try await publishingRunState(runID:checkRunID,requiredJob:"promotion-check",token:token) == .passed else{
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (data,response)=try await s.data(for:apiRequest("actions/runs/\(checkRunID)/artifacts?per_page=100",token:token))
+        try check(response,stage:"Prepared IPA")
+        struct Listed:Decodable {let total_count:Int;let artifacts:[Artifacts.Artifact]}
+        guard data.count<=4*1024*1024,let list=try? JSONDecoder().decode(Listed.self,from:data),
+              list.total_count==list.artifacts.count,list.total_count<100,
+              Set(list.artifacts.map(\.name)).count==list.artifacts.count,
+              let item=list.artifacts.first(where:{$0.name=="promotion-preflight.json"}),!item.expired,item.id>0,
+              item.size_in_bytes>0,item.size_in_bytes<=4096,
+              let digest=item.digest,digest.range(of:#"\Asha256:[0-9a-f]{64}\z"#,options:.regularExpression) != nil else{
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        let url=try await artifactDownloadURL(id:item.id,token:token)
+        let (receipt,download)=try await s.data(for:URLRequest(url:url))
+        #if canImport(CryptoKit)
+        guard (download as? HTTPURLResponse)?.statusCode==200,Int64(receipt.count)==item.size_in_bytes,
+              "sha256:"+SHA256.hash(data:receipt).map({String(format:"%02x",$0)}).joined()==digest,
+              let result=signedPromotionReceipt(receipt,prepared:prepared,signature:signature,checkRunID:checkRunID) else{
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        return result
+        #else
+        throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        #endif
+    }
     private static func check(_ response:URLResponse,stage:String)throws {
         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
         guard http.statusCode==200 else {
