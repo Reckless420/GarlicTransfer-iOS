@@ -340,6 +340,7 @@ final class PublicUpdateTests:XCTestCase {
         let devData=try JSONSerialization.data(withJSONObject:["workflow_runs":[
             run(910,910,".github/workflows/ios.yml","developer"),
             run(911,911,".github/workflows/ios.yml","main"),
+            run(915,915,".github/workflows/ios.yml","dev"),
             run(912,912,".github/workflows/other.yml","developer"),
             run(913,913,".github/workflows/ios.yml","developer","workflow_dispatch"),
             run(914,914,".github/workflows/ios.yml","developer","push","failure")

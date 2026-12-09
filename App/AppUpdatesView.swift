@@ -89,7 +89,7 @@ private enum PublicPromotionJournal {
         var label:String {
             switch self {
             case .publicReleases:return "Public releases"
-            case .main:return "GitHub Actions"
+            case .main:return "Developer"
             case .candidate:return "Release Candidate"
             }
         }
@@ -742,7 +742,7 @@ private enum PublicPromotionJournal {
                 let result:AvailableAppBuild?
                 if actions {
                     guard let token=UpdateTokenStore.load(),!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
-                    self.message="Checking GitHub Actions…"
+                    self.message=channel == .main ? "Checking developer builds…" : "Checking GitHub Actions…"
                     result=try await ActionsUpdateCheck.latest(token:token,channel:channel)
                 } else {result=try await AppUpdateCheck.latest()}
                 try Task.checkCancellation()
@@ -889,7 +889,7 @@ private enum PublicPromotionJournal {
     private var updateSourcePicker:some View {
         Picker("Source",selection:Binding(get:{monitor.selectedSource},set:{monitor.setUpdateSource($0)})) {
             Text("Public releases").tag(UpdateMonitor.UpdateSource.publicReleases)
-            Text("GitHub Actions").tag(UpdateMonitor.UpdateSource.main)
+            Text("Developer").tag(UpdateMonitor.UpdateSource.main)
             Text("Release Candidate").tag(UpdateMonitor.UpdateSource.candidate)
         }.disabled(monitor.busy)
     }
