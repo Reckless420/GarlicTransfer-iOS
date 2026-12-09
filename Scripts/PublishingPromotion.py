@@ -239,7 +239,7 @@ class Promotion:
         self.pre = manifest["kind"] == "prerelease"
         self.old = manifest["release_snapshot"]
         self.baseline = self.old["assets"]
-        self.title = f"GarlicTransfer iOS {manifest['version']} ({manifest['build']})" + (" - Prerelease" if self.pre else "")
+        self.title = f"GarlicTransfer iOS {manifest['version']}" + (" - Prerelease" if self.pre else "")
         self.body = description.rstrip() + f"\n\n<!-- garlic-promotion-run:{self.run} -->\n"
         if signature:
             self.body += f"<!-- garlic-update-signature:{signature} -->\n"
