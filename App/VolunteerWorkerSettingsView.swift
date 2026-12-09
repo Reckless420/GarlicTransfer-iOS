@@ -230,7 +230,7 @@ private struct VolunteerConfigDocument:FileDocument {
                     LabeledContent("Connection mode",value:"HTTP")
                     LabeledContent("Kill-switch port",value:"8088")
                     Text("Draft settings are saved on this device until applied.").garlicFont(.caption).foregroundStyle(.secondary)
-                    Stepper(value:$pollInterval,in:30...600,step:30) {
+                    Stepper(value:$pollInterval,in:1...600,step:1) {
                         LabeledContent("Polling interval (seconds)",value:String(config.pollInterval))
                     }.disabled(blocked)
                     Stepper(value:$httpWorkers,in:1...8) {
@@ -339,7 +339,7 @@ private struct VolunteerConfigDocument:FileDocument {
                             .disabled(blocked)
                         Button("Restore worker defaults"){editedConfigText=VolunteerWorkerConfig().settingsText}.disabled(blocked)
                     } footer:{
-                        Text("Polling interval must be 30 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor.")
+                        Text("Polling interval must be 1 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor.")
                     }.listRowBackground(palette.card)
                     if validatedEdit==nil {
                         Section {

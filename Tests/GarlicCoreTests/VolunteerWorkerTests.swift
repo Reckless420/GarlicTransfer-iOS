@@ -62,11 +62,28 @@ final class VolunteerWorkerTests:XCTestCase {
         let config=VolunteerWorkerConfig()
         XCTAssertEqual(config.settingsText,"serverHost=garlicsaves.com\nserverPort=80\nconnectionMode=http\npollInterval=60\nhttpConcurrentWorkers=1\nkillPort=8088\n")
         let bounded=VolunteerWorkerConfig(pollInterval:0,httpWorkers:99)
-        XCTAssertEqual(bounded.pollInterval,30)
+        XCTAssertEqual(bounded.pollInterval,1)
         XCTAssertEqual(bounded.httpWorkers,8)
         XCTAssertEqual(VolunteerWorkerConfig(pollInterval:999,httpWorkers:0).pollInterval,600)
         XCTAssertEqual(VolunteerWorkerConfig(pollInterval:999,httpWorkers:0).httpWorkers,1)
         XCTAssertFalse(config.settingsText.contains("workerKey"))
+    }
+    func testOneSecondPollingWithEightHTTPWorkers()throws {
+        let fast=VolunteerWorkerConfig(pollInterval:1,httpWorkers:8)
+        XCTAssertEqual(fast.pollInterval,1)
+        XCTAssertEqual(fast.httpWorkers,8)
+        XCTAssertEqual(try VolunteerWorkerConfig.editedSettings(fast.settingsText),fast)
+        let existing=Data("serverHost=garlicsaves.com\nserverPort=80\nworkerKey=example-test-key\npollInterval=1\nhttpConcurrentWorkers=8\n".utf8)
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(existing),fast)
+        let merged=try fast.mergedExisting(Data("workerKey=example-test-key\npollInterval=60\nhttpConcurrentWorkers=1\n".utf8))
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(merged),fast)
+        XCTAssertTrue(String(decoding:merged,as:UTF8.self).contains("workerKey=example-test-key"))
+        XCTAssertEqual(try VolunteerWorkerConfig.existingSettings(fast.newConfiguration(workerKey:"example-test-key")),fast)
+        for invalid in [0,601] {
+            let text=fast.settingsText.replacingOccurrences(of:"pollInterval=1\n",with:"pollInterval=\(invalid)\n")
+            XCTAssertThrowsError(try VolunteerWorkerConfig.editedSettings(text))
+            XCTAssertThrowsError(try VolunteerWorkerConfig.existingSettings(Data((text+"workerKey=example-test-key\n").utf8)))
+        }
     }
     func testExistingConfigurationMergePreservesWorkerKeyAndOtherSettings()throws {
         let original=Data("workerKey=example-test-key\n# keep\nconcurrentWorkers=3\nhttpConcurrentWorkers=1\npollInterval=60\nworkDir=/data/garlic/work\n".utf8)
