@@ -301,6 +301,54 @@ public struct PublicPublishingDraft:Sendable {
     }
 }
 
+/// Exact canonical signing file from a successful preparation. No private key.
+public struct PreparedPublicUpdate:Equatable,Sendable {
+    public let metadata:Data
+    public let version:AppBuildVersion
+    public let runID:Int64
+    public let source:String
+    public let tag:String
+    public let filename:String
+    public let size:Int64
+    public let sha256:String
+    public static func parse(_ data:Data)->Self? {
+        guard data.count<=4096,let text=String(data:data,encoding:.ascii),text.hasSuffix("\n") else{return nil}
+        let fields=text.dropLast().components(separatedBy:"\n")
+        func matches(_ value:String,_ pattern:String)->Bool {value.range(of:pattern,options:.regularExpression) != nil}
+        guard fields.count==11,fields[0]=="garlictransfer-ios-update-v1",
+              fields[1]=="jxz4y/GarlicTransfer-iOS",fields[2]=="dev.garlictransfer.ios",
+              let build=Int(fields[5]),build>=108,build<=999999999,String(build)==fields[5],
+              let version=AppBuildVersion(version:fields[4],build:build),version.version==fields[4],fields[4].utf8.count<=29,
+              let run=Int64(fields[6]),run>0,String(run)==fields[6],
+              matches(fields[7],#"\A[0-9a-f]{40}\z"#),
+              let size=Int64(fields[9]),size>0,size<=128*1024*1024,String(size)==fields[9],
+              matches(fields[10],#"\A[0-9a-f]{64}\z"#) else{return nil}
+        let stable=fields[3]=="v"+version.version
+        let betaPrefix="v"+version.version+"-beta."
+        guard stable || (fields[3].hasPrefix(betaPrefix) && matches(String(fields[3].dropFirst(betaPrefix.count)),#"\A[1-9][0-9]*\z"#)) else{return nil}
+        let name=stable && version.version=="0.4.23" ? version.ipaFilename : "GarlicTransfer-iOS-\(version.version)-b\(build).ipa"
+        guard fields[8]==name else{return nil}
+        return Self(metadata:data,version:version,runID:run,source:fields[7],tag:fields[3],filename:name,size:size,sha256:fields[10])
+    }
+    public func verifies(signature:String,keys:[Data])->Bool {
+        #if canImport(CryptoKit)
+        guard signature.utf8.count==88,let raw=Data(base64Encoded:signature),raw.count==64,raw.base64EncodedString()==signature else{return false}
+        return keys.contains { data in
+            guard let key=try? Curve25519.Signing.PublicKey(rawRepresentation:data) else{return false}
+            return key.isValidSignature(raw,for:metadata)
+        }
+        #else
+        return false
+        #endif
+    }
+    public func verifiesWithBundledKeys(signature:String)->Bool {
+        guard let file=Bundle.main.url(forResource:"UpdateSigningKeys",withExtension:"txt"),
+              let data=try? Data(contentsOf:file) else{return false}
+        return verifies(signature:signature,keys:AppUpdateCheck.updateSigningKeys(data))
+    }
+    public var runPage:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\(runID)")!}
+}
+
 public enum ActionsBuildChannel:String,Hashable,Sendable {
     case main
     case candidate="release/public-candidate"
@@ -439,6 +487,79 @@ public enum ActionsUpdateCheck {
             throw WorkerError.invalid("Publishing access denied. Grant Actions read and write access to GarlicTransfer-iOS.")
         case 422:throw WorkerError.invalid("GitHub rejected the release request. Check the workflow on main.")
         default:throw WorkerError.invalid("Could not confirm release request (HTTP \(http.statusCode)). Check Actions before retrying.")
+        }
+    }
+    public static func preparedUpdate(runID:Int64,token:String)async throws->PreparedPublicUpdate {
+        guard runID>0,!token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else{throw WorkerError.invalid("Invalid prepared run ID.")}
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let root="actions/runs/\(runID)"
+        func load(_ path:String)async throws->Data {
+            let (data,response)=try await s.data(for:apiRequest(path,token:token))
+            try check(response,stage:"Prepared IPA")
+            guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+            return data
+        }
+        struct Run:Decodable {
+            struct Repository:Decodable {let full_name:String}
+            let id:Int64
+            let event:String,path:String,head_branch:String,head_sha:String,status:String,conclusion:String?
+            let repository:Repository,head_repository:Repository
+        }
+        let run=try JSONDecoder().decode(Run.self,from:try await load(root))
+        guard run.id==runID,run.event=="workflow_dispatch",run.path==".github/workflows/ios.yml",
+              run.head_branch=="release/public-candidate",run.status=="completed",run.conclusion=="success",
+              run.repository.full_name.lowercased()==repo.lowercased(),run.head_repository.full_name.lowercased()==repo.lowercased() else{
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        struct Jobs:Decodable {
+            struct Job:Decodable {let name:String,conclusion:String?}
+            let total_count:Int
+            let jobs:[Job]
+        }
+        let jobs=try JSONDecoder().decode(Jobs.self,from:try await load(root+"/jobs?filter=latest&per_page=100"))
+        guard jobs.total_count==jobs.jobs.count,jobs.total_count<100,
+              ["build","publishing-rehearsal"].allSatisfy({ name in
+                  let matches=jobs.jobs.filter{$0.name==name}
+                  return matches.count==1 && matches[0].conclusion=="success"
+              }) else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        struct Listed:Decodable {
+            let total_count:Int
+            let artifacts:[Artifacts.Artifact]
+        }
+        let list=try JSONDecoder().decode(Listed.self,from:try await load(root+"/artifacts?per_page=100"))
+        guard list.total_count==list.artifacts.count,list.total_count<100,
+              Set(list.artifacts.map(\.name)).count==list.artifacts.count,
+              let item=list.artifacts.first(where:{$0.name=="update-signing.txt"}),!item.expired,item.id>0,
+              item.size_in_bytes>0,item.size_in_bytes<=4096,
+              let digest=item.digest,digest.range(of:#"\Asha256:[0-9a-f]{64}\z"#,options:.regularExpression) != nil,
+              list.artifacts.contains(where:{$0.name=="publishing-rehearsal" && !$0.expired}) else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        let url=try await artifactDownloadURL(id:item.id,token:token)
+        // The storage request carries no GitHub token or cookies and follows no redirects.
+        let (data,response)=try await s.data(for:URLRequest(url:url))
+        guard (response as? HTTPURLResponse)?.statusCode==200,Int64(data.count)==item.size_in_bytes,
+              let prepared=PreparedPublicUpdate.parse(data),prepared.runID==runID,prepared.source==run.head_sha else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        #if canImport(CryptoKit)
+        let actual="sha256:"+SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
+        guard actual==digest,
+              list.artifacts.contains(where:{$0.name==prepared.filename && !$0.expired && $0.id>0 && $0.size_in_bytes==prepared.size && $0.digest=="sha256:"+prepared.sha256}) else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        return prepared
+        #else
+        throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        #endif
+    }
+    public static func signedPromotionCheckRequest(runID:Int64,signature:String,token:String)throws->URLRequest {
+        guard runID>0,signature.utf8.count==88,let raw=Data(base64Encoded:signature),raw.count==64,
+              raw.base64EncodedString()==signature else{throw WorkerError.invalid("Invalid update signature.")}
+        return try dispatchRequest(workflow:"ios.yml",inputs:["promotion_check_run":String(runID),"promotion_check_signature":signature,"release_type":"none","update_readme":"false"],token:token,ref:"release/public-candidate")
+    }
+    public static func dispatchSignedPromotionCheck(runID:Int64,signature:String,token:String)async throws {
+        let request=try signedPromotionCheckRequest(runID:runID,signature:signature,token:token)
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let (_,response)=try await s.data(for:request)
+        guard let http=response as? HTTPURLResponse,[200,204].contains(http.statusCode) else{
+            throw WorkerError.invalid("Could not confirm the release request. Check GitHub Actions before retrying.")
         }
     }
     private static func check(_ response:URLResponse,stage:String)throws {

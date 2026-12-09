@@ -51,6 +51,9 @@ Source publication and a verified binary release are separate milestones. RC #41
 
 ### Offline release signing
 
+- [ ] Test the new developer-only prepared release handoff: create a fresh schema-2 preparation with the raw `update-signing.txt` artifact, enter its Actions run ID, verify the displayed version and raw IPA SHA-256, export the exact signing file, sign offline and paste only the Base64 signature. The app checks the signature with its bundled public pins and requests a read-only signed promotion preflight. Confirm the result in Actions. This stage does not enable live promotion, change the main branch or establish final IPA approval. Older preparations without the raw signing artifact require the existing manual workflow.
+
+
 - [x] Pin the owner-provided Ed25519 public key in `App/Resources/UpdateSigningKeys.txt`. OpenSSL validated the DER key. Its SHA-256 fingerprint is `c5822f1f4318d79327207ba3c042cad2894112013bfd5c7be4c8fa34a082cdeb`. Preparation checks that the packaged IPA contains the same pin.
 
 - [ ] Confirm offline key retention. For new keys or normal rotation, run these commands with OpenSSL 3 on a trusted machine. Use a strong passphrase, keep the encrypted PEM outside the checkout, make an encrypted backup and store the passphrase separately.

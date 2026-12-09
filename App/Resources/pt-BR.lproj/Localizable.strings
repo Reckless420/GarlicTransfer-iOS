@@ -1552,3 +1552,18 @@
 "Later" = "Mais tarde";
 
 "The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically." = "A versão estável mais recente do worker é baixada a cada inicialização autorizada. Workers em execução não são reiniciados automaticamente.";
+
+"Invalid prepared run ID." = "ID da execução preparada inválido.";
+"Invalid prepared IPA metadata." = "Metadados do IPA preparado inválidos.";
+"Invalid update signature." = "Assinatura de atualização inválida.";
+"Signed verification requested. Check GitHub Actions for the result. Nothing was published." = "Verificação assinada solicitada. Confira o resultado no GitHub Actions. Nada foi publicado.";
+"Prepared release" = "Versão preparada";
+"Prepared run ID" = "ID da execução preparada";
+"Load prepared IPA" = "Carregar IPA preparado";
+"SHA-256" = "SHA-256";
+"View prepared IPA" = "Ver IPA preparado";
+"Export signing file" = "Exportar arquivo de assinatura";
+"Could not export signing file." = "Não foi possível exportar o arquivo de assinatura.";
+"Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key." = "Assine offline o arquivo exportado exato após testar o IPA. Cole apenas a assinatura Base64, nunca sua chave privada.";
+"Ed25519 signature" = "Assinatura Ed25519";
+"Verify signature and rehearse" = "Verificar assinatura e ensaiar";

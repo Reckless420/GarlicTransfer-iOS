@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Security
 import CryptoKit
+import UniformTypeIdentifiers
 import GarlicCore
 
 enum AppBuild {
@@ -110,6 +111,7 @@ private enum UpdateTokenStore {
         revokeDeveloperState()
     }
     private func revokeDeveloperState() {
+        preparedUpdate=nil
         supporterPreviewEnabled=false
         supporterPreviewPlan = .monthly
         supporterPreviewDays=18
@@ -162,6 +164,7 @@ private enum UpdateTokenStore {
     }
     @Published private(set) var canPublish=false
     @Published private(set) var publishing=false
+    @Published private(set) var preparedUpdate:PreparedPublicUpdate?
     @Published private(set) var publishMessage=""
     private var permissionTask:Task<Void,Never>?
     private var permissionGeneration=0
@@ -249,6 +252,43 @@ private enum UpdateTokenStore {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
                 self.resetPublishingAccess()
                 self.tokenMessage=self.publishMessage
+            }
+        }
+    }
+    func loadPreparedUpdate(runID:Int64) {
+        guard !busy,developerAccessGranted,canPublish,runID>0,
+              let token=UpdateTokenStore.load(),permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{return}
+        preparedUpdate=nil;publishing=true;publishMessage=""
+        let generation=readGeneration
+        Task { [weak self] in
+            guard let self else{return}
+            defer{self.publishing=false}
+            do {
+                let prepared=try await ActionsUpdateCheck.preparedUpdate(runID:runID,token:token)
+                guard self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
+                self.preparedUpdate=prepared
+            } catch {
+                self.publishMessage=error is WorkerError ? error.localizedDescription : "Invalid prepared IPA metadata."
+            }
+        }
+    }
+    func verifyPreparedUpdate(_ prepared:PreparedPublicUpdate,signature:String) {
+        guard !busy,developerAccessGranted,canPublish,preparedUpdate==prepared,
+              let token=UpdateTokenStore.load(),permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{return}
+        guard prepared.verifiesWithBundledKeys(signature:signature) else {
+            publishMessage="Invalid update signature.";return
+        }
+        publishing=true;publishMessage=""
+        let generation=readGeneration
+        Task { [weak self] in
+            guard let self else{return}
+            defer{self.publishing=false}
+            do {
+                try await ActionsUpdateCheck.dispatchSignedPromotionCheck(runID:prepared.runID,signature:signature,token:token)
+                guard self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
+                self.publishMessage="Signed verification requested. Check GitHub Actions for the result. Nothing was published."
+            } catch {
+                self.publishMessage="Could not confirm the release request. Check GitHub Actions before retrying."
             }
         }
     }
@@ -704,6 +744,7 @@ private enum UpdateTokenStore {
                     } message:{
                         Text("Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.")
                     }
+                PreparedPublishingControls(monitor:monitor)
                 Button {} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
                     .disabled(true)
                 Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -825,6 +866,68 @@ private enum UpdateTokenStore {
     }
 }
 
+
+private struct UpdateSigningDocument:FileDocument {
+    static var readableContentTypes:[UTType] { [.plainText] }
+    let data:Data
+    init(data:Data){self.data=data}
+    init(configuration:ReadConfiguration)throws {
+        guard let data=configuration.file.regularFileContents,data.count<=4096 else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        self.data=data
+    }
+    func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper {FileWrapper(regularFileWithContents:data)}
+}
+
+@MainActor private struct PreparedPublishingControls:View {
+    @ObservedObject var monitor:UpdateMonitor
+    @State private var runInput=""
+    @State private var signature=""
+    @State private var exporting=false
+    @State private var exportError=false
+    @State private var document=UpdateSigningDocument(data:Data())
+    private var runID:Int64? {
+        guard let run=Int64(runInput),run>0,String(run)==runInput else{return nil}
+        return run
+    }
+    private var cleanSignature:String {signature.trimmingCharacters(in:.whitespacesAndNewlines)}
+    var body:some View {
+        Group {
+            Text("Prepared release").garlicFont(.headline)
+            TextField("Prepared run ID",text:$runInput)
+                .keyboardType(.numberPad).autocorrectionDisabled().disabled(monitor.busy)
+            Button {
+                guard let runID else{return}
+                signature="";monitor.loadPreparedUpdate(runID:runID)
+            } label:{Label("Load prepared IPA",systemImage:"shippingbox")}
+                .disabled(monitor.busy || runID==nil)
+            if let prepared=monitor.preparedUpdate,prepared.runID==runID {
+                LabeledContent("Version",value:prepared.version.version+" ("+String(prepared.version.build)+")")
+                LabeledContent("SHA-256") {
+                    Text(prepared.sha256).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+                }
+                Link(destination:prepared.runPage){Label("View prepared IPA",systemImage:"safari")}
+                Button {
+                    document=UpdateSigningDocument(data:prepared.metadata)
+                    exportError=false;exporting=true
+                } label:{Label("Export signing file",systemImage:"square.and.arrow.up")}
+                    .disabled(monitor.busy)
+                if exportError {Text("Could not export signing file.").foregroundStyle(.red)}
+                Text("Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key.").garlicFont(.caption).foregroundStyle(.secondary)
+                TextField("Ed25519 signature",text:$signature)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(monitor.busy)
+                Button {
+                    monitor.verifyPreparedUpdate(prepared,signature:cleanSignature)
+                } label:{Label("Verify signature and rehearse",systemImage:"checkmark.shield")}
+                    .disabled(monitor.busy || cleanSignature.utf8.count != 88)
+            }
+        }
+        .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"update-signing.txt"){result in
+            if case .failure=result {exportError=true}
+        }
+        .onChange(of:runInput){_,_ in signature=""}
+        .onChange(of:monitor.preparedUpdate){_,_ in signature=""}
+    }
+}
 
 /// The notice only presents metadata from the existing verified public updater.
 /// Downloads and signing-app handoffs remain in AppUpdatesView.

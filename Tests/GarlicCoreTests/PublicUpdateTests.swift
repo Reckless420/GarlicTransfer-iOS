@@ -208,6 +208,37 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertEqual(result.assetName,"GarlicTransfer-iOS-0.4.23-b369.ipa")
         XCTAssertTrue(result.isNewer(than:try XCTUnwrap(AppBuildVersion(version:"0.4.23",build:367))))
     }
+    func testPreparedSigningMetadataAndReadOnlyDispatch()throws {
+        let fields=["garlictransfer-ios-update-v1","jxz4y/GarlicTransfer-iOS","dev.garlictransfer.ios","v0.4.23","0.4.23","503","42",String(repeating:"b",count:40),"GarlicTransfer-iOS-0.4.23.ipa","1024",String(repeating:"a",count:64)]
+        let data=Data((fields.joined(separator:"\n")+"\n").utf8)
+        let prepared=try XCTUnwrap(PreparedPublicUpdate.parse(data))
+        XCTAssertEqual(prepared.metadata,data)
+        XCTAssertEqual(prepared.runID,42)
+        XCTAssertEqual(prepared.version.build,503)
+        let signature="pDLKax/ZqELCA9vaM2V1Dlw7rszYAWp8MpdEiYdZEBJlhshMGlnnCgbfvTJbtJhGn0kG8KxgIRVfQTcgzm0vBg=="
+        #if canImport(CryptoKit)
+        let keys=AppUpdateCheck.updateSigningKeys(Data("MCowBQYDK2VwAyEAqpvzkqhIrvOXNwhSNGJiwNsWH4sRsUiZTRLMfq2XLuU=\n".utf8))
+        XCTAssertTrue(prepared.verifies(signature:signature,keys:keys))
+        XCTAssertFalse(prepared.verifies(signature:signature,keys:[]))
+        var changed=fields;changed[5]="504"
+        let other=try XCTUnwrap(PreparedPublicUpdate.parse(Data((changed.joined(separator:"\n")+"\n").utf8)))
+        XCTAssertFalse(other.verifies(signature:signature,keys:keys))
+        #endif
+        XCTAssertNil(PreparedPublicUpdate.parse(Data(data.dropLast())))
+        for (index,value) in [(1,"other/repo"),(2,"other.bundle"),(6,"0"),(8,"../file.ipa"),(10,"bad")] {
+            var changed=fields;changed[index]=value
+            XCTAssertNil(PreparedPublicUpdate.parse(Data((changed.joined(separator:"\n")+"\n").utf8)))
+        }
+        let request=try ActionsUpdateCheck.signedPromotionCheckRequest(runID:42,signature:signature,token:"synthetic-token")
+        let body=try XCTUnwrap(JSONSerialization.jsonObject(with:try XCTUnwrap(request.httpBody)) as? [String:Any])
+        XCTAssertEqual(body["ref"] as? String,"release/public-candidate")
+        let inputs=try XCTUnwrap(body["inputs"] as? [String:String])
+        XCTAssertEqual(inputs["promotion_check_run"],"42")
+        XCTAssertEqual(inputs["promotion_check_signature"],signature)
+        XCTAssertEqual(inputs["release_type"],"none")
+        XCTAssertNil(inputs["confirmation"])
+        XCTAssertThrowsError(try ActionsUpdateCheck.signedPromotionCheckRequest(runID:42,signature:"bad",token:"synthetic-token"))
+    }
     func testPublicPublishingPreviewRequest()throws {
         let draft=try XCTUnwrap(PublicPublishingDraft(version:"0.4.23",build:"369",notes:"Fixed queue display",updateREADME:true))
         let request=try ActionsUpdateCheck.publicReleaseRequest(.stable,draft:draft,preview:true,token:"synthetic-token")

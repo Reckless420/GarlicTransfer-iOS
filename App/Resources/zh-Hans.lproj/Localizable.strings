@@ -1552,3 +1552,18 @@
 "Later" = "稍后";
 
 "The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically." = "每次获准启动时都会下载最新稳定版工作程序。正在运行的工作程序不会自动重启。";
+
+"Invalid prepared run ID." = "准备运行 ID 无效。";
+"Invalid prepared IPA metadata." = "准备的 IPA 元数据无效。";
+"Invalid update signature." = "更新签名无效。";
+"Signed verification requested. Check GitHub Actions for the result. Nothing was published." = "已请求签名验证。请在 GitHub Actions 中查看结果。未发布任何内容。";
+"Prepared release" = "已准备的版本";
+"Prepared run ID" = "准备运行 ID";
+"Load prepared IPA" = "加载已准备的 IPA";
+"SHA-256" = "SHA-256";
+"View prepared IPA" = "查看已准备的 IPA";
+"Export signing file" = "导出签名文件";
+"Could not export signing file." = "无法导出签名文件。";
+"Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key." = "测试 IPA 后离线签署导出的原始文件。仅粘贴 Base64 签名，切勿粘贴私钥。";
+"Ed25519 signature" = "Ed25519 签名";
+"Verify signature and rehearse" = "验证签名并预演";

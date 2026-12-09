@@ -1552,3 +1552,18 @@
 "Later" = "Later";
 
 "The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically." = "The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically.";
+
+"Invalid prepared run ID." = "Invalid prepared run ID.";
+"Invalid prepared IPA metadata." = "Invalid prepared IPA metadata.";
+"Invalid update signature." = "Invalid update signature.";
+"Signed verification requested. Check GitHub Actions for the result. Nothing was published." = "Signed verification requested. Check GitHub Actions for the result. Nothing was published.";
+"Prepared release" = "Prepared release";
+"Prepared run ID" = "Prepared run ID";
+"Load prepared IPA" = "Load prepared IPA";
+"SHA-256" = "SHA-256";
+"View prepared IPA" = "View prepared IPA";
+"Export signing file" = "Export signing file";
+"Could not export signing file." = "Could not export signing file.";
+"Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key." = "Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key.";
+"Ed25519 signature" = "Ed25519 signature";
+"Verify signature and rehearse" = "Verify signature and rehearse";
