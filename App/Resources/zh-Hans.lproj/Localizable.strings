@@ -1540,3 +1540,13 @@
 "Unlock a save" = "解锁存档";
 "Prepare a save" = "准备存档";
 "Change save region" = "更改存档区域";
+
+"Disconnected" = "已断开连接";
+"Connecting to worker…" = "正在连接 Worker…";
+"Worker log stream unavailable" = "Worker 日志流不可用";
+"Listening for worker logs" = "正在监听 Worker 日志";
+"Disconnect log stream" = "断开日志流";
+"Connect to log stream" = "连接日志流";
+"Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet." = "实时日志需要 Worker v1.7.7 或更新版本。请使用可信的专用网络。日志流未加密且未经身份验证。切勿将 9089 端口暴露到互联网。";
+"Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing." = "仅显示新日志。最近 200 行保留在内存中，显示前会遮蔽敏感信息。共享前请检查。";
+"Live Worker Logs" = "Worker 实时日志";

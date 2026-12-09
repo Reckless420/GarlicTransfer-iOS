@@ -1540,3 +1540,13 @@
 "Unlock a save" = "Déverrouiller une sauvegarde";
 "Prepare a save" = "Préparer une sauvegarde";
 "Change save region" = "Changer la région";
+
+"Disconnected" = "Déconnecté";
+"Connecting to worker…" = "Connexion au worker…";
+"Worker log stream unavailable" = "Flux de journaux du worker indisponible";
+"Listening for worker logs" = "Écoute des journaux du worker";
+"Disconnect log stream" = "Déconnecter le flux de journaux";
+"Connect to log stream" = "Connecter le flux de journaux";
+"Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet." = "Les journaux en direct nécessitent le worker v1.7.7 ou ultérieur. Utilisez un réseau privé de confiance. Le flux n’est ni chiffré ni authentifié. N’exposez jamais le port 9089 à Internet.";
+"Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing." = "Seuls les nouveaux journaux sont affichés. Les 200 dernières lignes restent en mémoire et les données sensibles sont masquées avant affichage. Vérifiez-les avant le partage.";
+"Live Worker Logs" = "Journaux du worker en direct";

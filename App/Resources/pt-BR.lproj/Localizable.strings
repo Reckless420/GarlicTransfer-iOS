@@ -1540,3 +1540,13 @@
 "Unlock a save" = "Desbloquear um save";
 "Prepare a save" = "Preparar um save";
 "Change save region" = "Alterar região do save";
+
+"Disconnected" = "Desconectado";
+"Connecting to worker…" = "Conectando ao worker…";
+"Worker log stream unavailable" = "Fluxo de logs do worker indisponível";
+"Listening for worker logs" = "Recebendo logs do worker";
+"Disconnect log stream" = "Desconectar fluxo de logs";
+"Connect to log stream" = "Conectar ao fluxo de logs";
+"Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet." = "Os logs ao vivo exigem o worker v1.7.7 ou posterior. Use uma rede privada confiável. O fluxo não é criptografado nem autenticado. Nunca exponha a porta 9089 à internet.";
+"Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing." = "Apenas novos logs são exibidos. As últimas 200 linhas ficam na memória e os dados sensíveis são ocultados antes da exibição. Revise antes de compartilhar.";
+"Live Worker Logs" = "Logs do worker ao vivo";

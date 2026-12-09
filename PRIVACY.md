@@ -62,6 +62,8 @@ Submit Feedback opens a GitHub issue draft in your browser. Bug report drafts in
 
 Activity history is kept for three hours by default, or until you clear it if you choose that setting. Upload and volunteer histories each retain up to 500 entries and have separate clear controls.
 
+Live Worker Logs connects to TCP port 9089 on the configured private-network PS5 only when you request it. The upstream stream is unencrypted and unauthenticated. New log lines are redacted before display and up to 200 lines remain in memory, cleared when leaving the screen or backgrounding the app. Copying logs is optional and may expose other private information. Never expose this port to the internet.
+
 Diagnostic reports may contain visible device, configuration or tester-supplied information. Review and redact reports before sharing. Never post save archives, credentials or account metadata in public issues.
 
 ## Privacy Mode

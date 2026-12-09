@@ -1540,3 +1540,13 @@
 "Unlock a save" = "Unlock a save";
 "Prepare a save" = "Prepare a save";
 "Change save region" = "Change save region";
+
+"Disconnected" = "Disconnected";
+"Connecting to worker…" = "Connecting to worker…";
+"Worker log stream unavailable" = "Worker log stream unavailable";
+"Listening for worker logs" = "Listening for worker logs";
+"Disconnect log stream" = "Disconnect log stream";
+"Connect to log stream" = "Connect to log stream";
+"Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet." = "Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet.";
+"Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing." = "Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing.";
+"Live Worker Logs" = "Live Worker Logs";

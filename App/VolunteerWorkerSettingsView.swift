@@ -80,6 +80,9 @@ import GarlicCore
                     NavigationLink {VolunteerWorkerLogView(model:model)} label:{
                         Label("Volunteer Worker Logs",systemImage:"terminal")
                     }
+                    NavigationLink {WorkerLiveLogView(model:model)} label:{
+                        Label("Live Worker Logs",systemImage:"waveform.path")
+                    }
                 }
                 Section("Before contributing") {
                     Text("Use a trusted private network. Check that your PS5 uses the GarlicSaves server, port 8088 for emergency stop and compatible firmware. The loader uses port 9021. Never expose these ports to the internet.")
@@ -203,7 +206,7 @@ private struct VolunteerConfigDocument:FileDocument {
     @State private var editedConfigText=""
     private var validatedEdit:VolunteerWorkerConfig? {try? VolunteerWorkerConfig.editedSettings(editedConfigText)}
     private var validFTPPort:UInt16? {
-        guard let port=UInt16(exactly:ftpPort),port>0,![9021,9022,9023,9024,8088].contains(ftpPort) else{return nil}
+        guard let port=UInt16(exactly:ftpPort),port>0,![9021,9022,9023,9024,8088,9089].contains(ftpPort) else{return nil}
         return port
     }
     private func requestFTP(apply:Bool,newKey:Bool=false) {
