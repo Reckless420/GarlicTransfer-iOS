@@ -24,6 +24,13 @@ final class PublicUpdateTests:XCTestCase {
             try AppUpdateCheck.latestPublicBuild(JSONSerialization.data(withJSONObject:rows),trustedSigningKeys:pins ?? keys)
         }
         XCTAssertEqual(try parse([release()])?.version.build,503)
+        let fields=["garlictransfer-ios-update-v1","jxz4y/GarlicTransfer-iOS","dev.garlictransfer.ios","v0.4.23","0.4.23","503","42",String(repeating:"b",count:40),name,"1024",String(repeating:"a",count:64)]
+        let prepared=try XCTUnwrap(PreparedPublicUpdate.parse(Data((fields.joined(separator:"\n")+"\n").utf8)))
+        XCTAssertTrue(AppUpdateCheck.publishedReleaseMatches(try JSONSerialization.data(withJSONObject:release()),prepared:prepared,signature:signature,keys:keys))
+        XCTAssertFalse(AppUpdateCheck.publishedReleaseMatches(try JSONSerialization.data(withJSONObject:release(run:43)),prepared:prepared,signature:signature,keys:keys))
+        var draft=release();draft["draft"]=true
+        XCTAssertFalse(AppUpdateCheck.publishedReleaseMatches(try JSONSerialization.data(withJSONObject:draft),prepared:prepared,signature:signature,keys:keys))
+        XCTAssertFalse(AppUpdateCheck.publishedReleaseMatches(try JSONSerialization.data(withJSONObject:release()),prepared:prepared,signature:"wrong",keys:keys))
         XCTAssertNil(try parse([release()],pins:[]))
         XCTAssertNil(try parse([release()],pins:[Data(repeating:0,count:32)]))
         XCTAssertEqual(try parse([release(build:504),release()])?.version.build,503)
