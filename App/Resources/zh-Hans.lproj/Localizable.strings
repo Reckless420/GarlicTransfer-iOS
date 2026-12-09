@@ -1567,3 +1567,27 @@
 "Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key." = "测试 IPA 后离线签署导出的原始文件。仅粘贴 Base64 签名，切勿粘贴私钥。";
 "Ed25519 signature" = "Ed25519 签名";
 "Verify signature and rehearse" = "验证签名并预演";
+
+// Secure public publishing
+"Publishing workflow queued." = "发布工作流已排队。";
+"Publishing workflow running." = "发布工作流正在运行。";
+"Publishing workflow failed or was cancelled." = "发布工作流失败或已取消。";
+"Prepared IPA verified. Download and test the exact IPA." = "已验证准备好的 IPA。请下载并测试此确切的 IPA。";
+"Publishing preview completed." = "发布预览已完成。";
+"Signed promotion preflight passed. Nothing was published." = "已通过签名发布预检。未发布任何内容。";
+"Exact tested IPA approved." = "已批准确切的测试 IPA。";
+"Signed preflight verified" = "已验证签名预检";
+"Tested IPA approved" = "已批准测试 IPA";
+"Approve tested IPA" = "批准测试 IPA";
+"Approve this exact tested IPA?" = "批准这个确切的测试 IPA？";
+"Confirm you physically tested the original IPA with this SHA-256. This does not publish anything." = "请确认已在实体设备上测试具有此 SHA-256 的原始 IPA。此操作不会发布任何内容。";
+"Live promotion is locked or could not be verified." = "正式发布已锁定或无法验证。";
+"Prepared source must be contained in main before publication." = "发布前，准备好的源代码提交必须包含在 main 中。";
+"Public release could not be verified." = "无法验证公开版本。";
+"Previous publication must be reconciled in GitHub Actions." = "必须在 GitHub Actions 中核对上一次发布。";
+"Public release verified." = "已验证公开版本。";
+"Check publication result" = "检查发布结果";
+"Enter PUBLISH followed by the exact SHA-256. The owner must enable live promotion and the prepared source must be on main." = "输入 PUBLISH，后接确切的 SHA-256。所有者必须启用正式发布，且准备好的源代码必须位于 main 中。";
+"Publication confirmation" = "发布确认";
+"Publish this exact IPA?" = "发布此确切的 IPA？";
+"This requests a public release only if every server-side gate passes." = "只有通过服务器端所有发布条件，才会请求公开发布。";
