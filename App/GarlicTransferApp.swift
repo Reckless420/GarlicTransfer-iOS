@@ -6176,10 +6176,10 @@ private struct HandoffDraft: Identifiable {
                         priorityLink
                     }
                 } else {
-                    HStack(alignment:.center,spacing:8) {
-                        description.layoutPriority(1)
-                        Spacer(minLength:0)
-                        priorityLink.fixedSize(horizontal:false,vertical:true)
+                    HStack(alignment:.center,spacing:12) {
+                        description.frame(maxWidth:.infinity,alignment:.leading)
+                        priorityLink.fixedSize(horizontal:true,vertical:false)
+                            .layoutPriority(1)
                     }
                 }
             } else {
