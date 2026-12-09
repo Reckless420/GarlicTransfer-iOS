@@ -1532,3 +1532,13 @@
 "New free jobs are paused. Your saves and accepted jobs are kept." = "Les nouvelles tâches gratuites sont en pause. Vos sauvegardes et les tâches acceptées sont conservées.";
 "Jobs may take longer than usual." = "Les tâches peuvent prendre plus de temps que d’habitude.";
 "Space is available for new free jobs." = "La file peut accueillir de nouvelles tâches gratuites.";
+
+// Home action sections
+"Transfer saves" = "Transférer les sauvegardes";
+"Manage saves" = "Gérer les sauvegardes";
+"Download" = "Télécharger";
+"From your PS5" = "Depuis votre PS5";
+"To your PS5" = "Vers votre PS5";
+"Unlock a save" = "Déverrouiller une sauvegarde";
+"Prepare a save" = "Préparer une sauvegarde";
+"Change save region" = "Changer la région";

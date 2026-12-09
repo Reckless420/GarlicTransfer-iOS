@@ -3462,6 +3462,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @State private var showGarlicSavesStats=false
     @State private var showManual = false
     @State private var showConsoleList=false
+    @State private var showConsoleManagement=false
     @State private var consoleToForget:LocatedConsole?
     @State private var accountEditor: AccountDraft?
     @State private var deleteAccount: SavedPSNAccount?
@@ -3767,9 +3768,57 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             .onChange(of:model.selectedConsole?.info.hostID){_,host in if host==nil {showConsoleList=true}}
         }
     }
+    private var consoleSummary:some View {
+        HStack(alignment:.center,spacing:12) {
+            Image(systemName:"gamecontroller.fill").font(.system(size:usesEBT ? 30 : 26)).foregroundStyle(accent).accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:4) {
+                Text(model.selectedConsole.map{ConsoleInfo.privacyDisplayName($0.info.name,enabled:privacyMode)} ?? model.localized(model.searching ? "Locating PS5…" : "Find your PS5")).garlicFont(.headline)
+                Text(model.localized(model.selectedConsole.map{ConsoleApprovalStore.exists($0.info.hostID) ? "Paired" : "Discovered, not paired"} ?? "Not connected"))
+                    .garlicFont(.caption).foregroundStyle(model.uploadConsolePaired ? Color.green : Color.secondary)
+                if let selected=model.selectedConsole {
+                    Text((usesEBT && !privacyMode ? selected.ip+" • " : "")+model.localized("Firmware \(JBFirmware(selected.info.firmware)?.description ?? model.localized("Unknown"))"))
+                        .garlicFont(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength:4)
+            if model.searching {ProgressView()}
+            else if usesEBT {Image(systemName:"wifi").foregroundStyle(accent)}
+        }
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .contentShape(Rectangle())
+        .contextMenu {if let selected=model.selectedConsole {consoleActions(selected)}}
+    }
+    @ViewBuilder private var consoleManagementControls:some View {
+        if !usesEBT,let selected=model.selectedConsole,!privacyMode {
+            Text(verbatim:selected.ip).garlicFont(.caption).foregroundStyle(.secondary)
+        }
+        Button { model.discover() } label: {
+            Label(LocalizedStringKey(model.searching ? "Searching…" : "Locate PS5"),systemImage:"magnifyingglass").frame(maxWidth:.infinity)
+        }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(!model.canManageConsoles)
+        .contextMenu {
+            Button("Search all PS5s"){model.discover(fullSearch:true)}
+                .disabled(!model.canManageConsoles)
+        }
+        consoleSwitcher
+        DisclosureGroup("Enter IP manually",isExpanded:$showManual) {
+            PrivacyTextField("192.168.x.x",text:$model.consoleIP).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+            Button("Check address") { model.discover(manual:true) }.disabled(!model.canManageConsoles)
+        }.garlicFont(.subheadline)
+        if usesEBT {
+            Divider().overlay(accent.opacity(0.35))
+            EBTSectionTitle(kicker:"CONSOLE SECURITY",title:"Pairing Status",symbol:"shield.checkered")
+        }
+        if model.selectedConsole != nil {
+            Button { model.pairConsole() } label: {
+                Label(LocalizedStringKey(model.pairing ? "Pairing…" : (model.uploadConsolePaired ? "Re-Pair PS5" : "Pair PS5")),systemImage:"link").frame(maxWidth:.infinity)
+            }.buttonStyle(.bordered).tint(buttonColor).disabled(!model.canManageConsoles || !model.transferBackendReady)
+        }
+        if !model.pairingStatus.isEmpty { Text(model.displayStatus(model.pairingStatus,privateMode:privacyMode)).garlicFont(.caption).textSelection(.enabled) }
+        if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }
+    }
     private var home: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:18) {
+            VStack(alignment:.leading,spacing:usesEBT ? 18 : 12) {
                 if usesEBT {
                     EBTBrand(logo:model.activeSkin?.mascot)
                     EBTSectionTitle(kicker:"01 / NETWORK",title:"PS5 Console Connection",symbol:"antenna.radiowaves.left.and.right")
@@ -3783,54 +3832,33 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                     }
                 }
-                if !model.useLocalTransferOracle && model.officialHostedQueue && !model.hasVerifiedPriority {
+                if usesEBT && model.showTransferFreeQueueNotice {
                     panel {FreeQueueNotice(model:model)}
                 }
                 panel {
                     if usesEBT { EBTRadar(searching:model.searching,connected:model.selectedConsole != nil) }
-                    HStack(alignment:.top,spacing:12) {
-                        Image(systemName:"gamecontroller.fill").font(.system(size:30)).foregroundStyle(accent)
-                        VStack(alignment:.leading,spacing:5) {
-                            Text(model.selectedConsole.map{ConsoleInfo.privacyDisplayName($0.info.name,enabled:privacyMode)} ?? model.localized(model.searching ? "Locating PS5…" : "Find your PS5")).garlicFont(.headline)
-                            Text(model.localized(model.selectedConsole.map{ConsoleApprovalStore.exists($0.info.hostID) ? "Paired" : "Discovered, not paired"} ?? "Not connected")).garlicFont(.caption).foregroundStyle(model.selectedConsole == nil ? Color.secondary : Color.green)
-                            if let selected = model.selectedConsole {
-                                Text((privacyMode ? "" : selected.ip+" • ")+model.localized("Firmware \(JBFirmware(selected.info.firmware)?.description ?? model.localized("Unknown"))")).garlicFont(.caption2).foregroundStyle(.secondary)
-                            }
+                    if !usesEBT && model.uploadConsolePaired {
+                        DisclosureGroup(isExpanded:$showConsoleManagement) {
+                            VStack(alignment:.leading,spacing:12) {
+                                consoleManagementControls
+                            }.padding(.top,8)
+                        } label:{
+                            consoleSummary
                         }
-                        Spacer()
-                        if model.searching { ProgressView() } else { Image(systemName:"wifi").foregroundStyle(accent) }
+                        .tint(accent)
+                        .onChange(of:model.pairing){_,active in if active {showConsoleManagement=true}}
+                    } else {
+                        consoleSummary
+                        consoleManagementControls
                     }
-                    .contentShape(Rectangle())
-                    .contextMenu {if let selected=model.selectedConsole {consoleActions(selected)}}
-                    Button { model.discover() } label: {
-                        Label(LocalizedStringKey(model.searching ? "Searching…" : "Locate PS5"),systemImage:"magnifyingglass").frame(maxWidth:.infinity)
-                    }.buttonStyle(.borderedProminent).tint(buttonColor).disabled(!model.canManageConsoles)
-                    .contextMenu {
-                        Button("Search all PS5s"){model.discover(fullSearch:true)}
-                            .disabled(!model.canManageConsoles)
-                    }
-                    consoleSwitcher
-                    DisclosureGroup("Enter IP manually",isExpanded:$showManual) {
-                        PrivacyTextField("192.168.x.x",text:$model.consoleIP).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                        Button("Check address") { model.discover(manual:true) }.disabled(!model.canManageConsoles)
-                    }.garlicFont(.subheadline)
-                    if usesEBT {
-                        Divider().overlay(accent.opacity(0.35))
-                        EBTSectionTitle(kicker:"CONSOLE SECURITY",title:"Pairing Status",symbol:"shield.checkered")
-                    }
-                    if model.selectedConsole != nil {
-                        Button { model.pairConsole() } label: {
-                            Label(LocalizedStringKey(model.pairing ? "Pairing…" : (model.uploadConsolePaired ? "Re-Pair PS5" : "Pair PS5")),systemImage:"link").frame(maxWidth:.infinity)
-                        }.buttonStyle(.bordered).tint(buttonColor).disabled(!model.canManageConsoles || !model.transferBackendReady)
-                    }
-                    if !model.pairingStatus.isEmpty { Text(model.displayStatus(model.pairingStatus,privateMode:privacyMode)).garlicFont(.caption).textSelection(.enabled) }
-                    if model.pairing { Button("Cancel pairing",role:.cancel) {model.cancel()} }
                     Divider()
                     HStack {
                         Image(systemName:model.transferOracleStatusVerified ? "checkmark.shield.fill" : "exclamationmark.circle")
                             .foregroundStyle(model.transferOracleStatusVerified ? Color.green : Color.orange)
                         VStack(alignment:.leading,spacing:3) {
-                            Text("Transfer Oracle").garlicFont(.caption).foregroundStyle(.secondary)
+                            if usesEBT || !model.transferOracleStatusVerified || model.useLocalTransferOracle {
+                                Text("Transfer Oracle").garlicFont(.caption).foregroundStyle(.secondary)
+                            }
                             if model.transferOracleVolunteerBlocked {
                                 Text("Stop the volunteer worker before transferring saves to or from that PS5.").garlicFont(.subheadline)
                             } else {
@@ -3840,6 +3868,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Spacer()
                         if !model.transferOracleStatusVerified { Button("Configure") { openSettings(model.transferOracleVolunteerBlocked ? .localWorker : .garlicSaves) } }
                     }
+                }
+                if !usesEBT && model.showTransferFreeQueueNotice {
+                    panel {FreeQueueNotice(model:model)}
                 }
                 if model.useLocalWorker || model.useLocalTransferOracle {
                     panel {
@@ -3863,14 +3894,29 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                     }
                 }
-                if usesEBT { EBTSectionTitle(kicker:"02 / QUICK ACCESS",title:"Quick Actions",symbol:"bolt.fill") }
-                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:dynamicTypeSize.isAccessibilitySize ? 1 : 2),spacing:12) {
-                    tile("Download Saves",symbol:"arrow.down.to.line",detail:"Transfer saves from your PS5",enabled:model.canDownload) {showDownload=true}
-                    tile("Upload Saves",symbol:"arrow.up.to.line",detail:"Transfer saves to your PS5",enabled:model.canDownload) {showUpload=true}
-                    tile("Decrypt",symbol:"lock.open",detail:"Import save",enabled:!model.busy) { choose(.decrypt) }
-                    tile("Encrypt",symbol:"lock",detail:"Import decrypted ZIP",enabled:!model.busy) { choose(.encrypt) }
-                    tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy) { choose(.resign) }
-                    tile("ReRegion",symbol:"globe",detail:"Convert save regions",enabled:!model.busy) {showRegion=true}
+                if usesEBT {
+                    EBTSectionTitle(kicker:"02 / QUICK ACCESS",title:"Quick Actions",symbol:"bolt.fill")
+                    LazyVGrid(columns:homeActionColumns,spacing:12) {
+                        tile("Download Saves",symbol:"arrow.down.to.line",detail:"Transfer saves from your PS5",enabled:model.canDownload) {showDownload=true}
+                        tile("Upload Saves",symbol:"arrow.up.to.line",detail:"Transfer saves to your PS5",enabled:model.canDownload) {showUpload=true}
+                        tile("Decrypt",symbol:"lock.open",detail:"Import save",enabled:!model.busy) {choose(.decrypt)}
+                        tile("Encrypt",symbol:"lock",detail:"Import decrypted ZIP",enabled:!model.busy) {choose(.encrypt)}
+                        tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy) {choose(.resign)}
+                        tile("ReRegion",symbol:"globe",detail:"Convert save regions",enabled:!model.busy) {showRegion=true}
+                    }
+                } else {
+                    Text("Transfer saves").garlicFont(.headline).accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns:homeActionColumns,spacing:8) {
+                        tile("Download",symbol:"arrow.down.to.line",detail:"From your PS5",enabled:model.canDownload) {showDownload=true}
+                        tile("Upload",symbol:"arrow.up.to.line",detail:"To your PS5",enabled:model.canDownload) {showUpload=true}
+                    }
+                    Text("Manage saves").garlicFont(.headline).accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns:homeActionColumns,spacing:8) {
+                        tile("Decrypt",symbol:"lock.open",detail:"Unlock a save",enabled:!model.busy,compact:true) {choose(.decrypt)}
+                        tile("Encrypt",symbol:"lock",detail:"Prepare a save",enabled:!model.busy,compact:true) {choose(.encrypt)}
+                        tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy,compact:true) {choose(.resign)}
+                        tile("ReRegion",symbol:"globe",detail:"Change save region",enabled:!model.busy,compact:true) {showRegion=true}
+                    }
                 }
                 if usesEBT {
                     Button { tab = .saves } label: { EBTLibraryAction() }.buttonStyle(.plain)
@@ -3897,13 +3943,14 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .toolbar(.hidden,for:.navigationBar)
 
     }
-    private func tile(_ title:String,symbol:String,detail:String,enabled:Bool,action:@escaping () -> Void) -> some View {
+    private var homeActionColumns:[GridItem] {Array(repeating:GridItem(.flexible(),spacing:8),count:dynamicTypeSize.isAccessibilitySize ? 1 : 2)}
+    private func tile(_ title:String,symbol:String,detail:String,enabled:Bool,compact:Bool=false,action:@escaping () -> Void) -> some View {
         Button(action:action) {
-            VStack(spacing:8) {
-                Image(systemName:symbol).font(.system(size:26)).foregroundStyle(enabled ? accent : Color.gray).accessibilityHidden(true)
+            VStack(spacing:usesEBT ? 8 : 5) {
+                Image(systemName:symbol).font(.system(size:compact ? 20 : 26)).foregroundStyle(enabled ? accent : Color.gray).accessibilityHidden(true)
                 Text(LocalizedStringKey(title)).garlicFont(.subheadline,weight:.bold).foregroundStyle(.primary)
                 Text(LocalizedStringKey(detail)).garlicFont(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(.vertical,18).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:114)
+            }.padding(.vertical,usesEBT ? 18 : (compact ? 10 : 14)).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:usesEBT ? 114 : (compact ? 76 : 94))
                 .modifier(EBTCardStyle(enabled:usesEBT && model.paletteColor("card")==nil,fallback:surface,quickAction:true))
         }.buttonStyle(.plain).disabled(!enabled)
             .accessibilityLabel(Text(LocalizedStringKey(title)))

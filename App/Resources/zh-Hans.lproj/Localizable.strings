@@ -1532,3 +1532,13 @@
 "New free jobs are paused. Your saves and accepted jobs are kept." = "新的免费任务已暂停。您的存档和已接受的任务将保留。";
 "Jobs may take longer than usual." = "任务可能比平时耗时更长。";
 "Space is available for new free jobs." = "队列有空间接收新的免费任务。";
+
+// Home action sections
+"Transfer saves" = "传输存档";
+"Manage saves" = "管理存档";
+"Download" = "下载";
+"From your PS5" = "从您的 PS5";
+"To your PS5" = "到您的 PS5";
+"Unlock a save" = "解锁存档";
+"Prepare a save" = "准备存档";
+"Change save region" = "更改存档区域";

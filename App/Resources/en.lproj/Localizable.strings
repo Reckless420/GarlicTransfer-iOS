@@ -1532,3 +1532,13 @@
 "New free jobs are paused. Your saves and accepted jobs are kept." = "New free jobs are paused. Your saves and accepted jobs are kept.";
 "Jobs may take longer than usual." = "Jobs may take longer than usual.";
 "Space is available for new free jobs." = "Space is available for new free jobs.";
+
+// Home action sections
+"Transfer saves" = "Transfer saves";
+"Manage saves" = "Manage saves";
+"Download" = "Download";
+"From your PS5" = "From your PS5";
+"To your PS5" = "To your PS5";
+"Unlock a save" = "Unlock a save";
+"Prepare a save" = "Prepare a save";
+"Change save region" = "Change save region";
