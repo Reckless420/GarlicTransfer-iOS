@@ -83,13 +83,13 @@ private enum PublicPromotionJournal {
     @Published private(set) var hasLegacyToken=UpdateTokenStore.load() != nil
     @Published private(set) var developerUpdatesEnabled=UserDefaults.standard.bool(forKey:"developerUpdatesEnabled")
     @Published private var prefersActions=UserDefaults.standard.bool(forKey:"updateUseActions")
-    @Published private var actionsChannel=ActionsBuildChannel(rawValue:UserDefaults.standard.string(forKey:"updateActionsChannel") ?? "") ?? .main
+    @Published private var actionsChannel=ActionsBuildChannel.persisted(UserDefaults.standard.string(forKey:"updateActionsChannel") ?? "")
     enum UpdateSource:String,Hashable {
         case publicReleases, main, candidate
         var label:String {
             switch self {
             case .publicReleases:return "Public releases"
-            case .main:return "GitHub Actions"
+            case .main:return "Developer"
             case .candidate:return "Release Candidate"
             }
         }
@@ -345,7 +345,7 @@ private enum PublicPromotionJournal {
                 }
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
-                if self.publishingRunID==nil {self.resetPublishingAccess()}
+                // A rejected candidate request is not proof of revoked publishing permission.
                 self.tokenMessage=self.publishMessage
             }
         }
@@ -742,7 +742,7 @@ private enum PublicPromotionJournal {
                 let result:AvailableAppBuild?
                 if actions {
                     guard let token=UpdateTokenStore.load(),!token.isEmpty else{throw WorkerError.invalid("Add an Actions read-only token first.")}
-                    self.message="Checking GitHub Actions…"
+                    self.message=channel == .main ? "Checking developer builds…" : "Checking GitHub Actions…"
                     result=try await ActionsUpdateCheck.latest(token:token,channel:channel)
                 } else {result=try await AppUpdateCheck.latest()}
                 try Task.checkCancellation()
@@ -889,7 +889,7 @@ private enum PublicPromotionJournal {
     private var updateSourcePicker:some View {
         Picker("Source",selection:Binding(get:{monitor.selectedSource},set:{monitor.setUpdateSource($0)})) {
             Text("Public releases").tag(UpdateMonitor.UpdateSource.publicReleases)
-            Text("GitHub Actions").tag(UpdateMonitor.UpdateSource.main)
+            Text("Developer").tag(UpdateMonitor.UpdateSource.main)
             Text("Release Candidate").tag(UpdateMonitor.UpdateSource.candidate)
         }.disabled(monitor.busy)
     }
@@ -998,9 +998,6 @@ private enum PublicPromotionJournal {
                     .onChange(of:releaseNotes){_,_ in monitor.invalidatePreparedApproval()}
                     .onChange(of:releaseType){_,_ in monitor.invalidatePreparedApproval()}
                     .onChange(of:updateREADME){_,_ in monitor.invalidatePreparedApproval()}
-                Button {} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
-                    .disabled(true)
-                Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:monitor.publishingRunID.map{"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\($0)"} ?? "https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
                 if monitor.publishing {ProgressView()}

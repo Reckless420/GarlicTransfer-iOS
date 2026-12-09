@@ -85,6 +85,16 @@ def fixture(existing=True):
     return transport,manifest
 
 class PromotionTests(unittest.TestCase):
+    def test_release_title_omits_build_number(self):
+        for kind, expected in (("stable", "GarlicTransfer iOS 0.4.23"),
+                               ("prerelease", "GarlicTransfer iOS 0.4.23 - Prerelease")):
+            t,m=fixture(False)
+            m["kind"]=kind
+            tx=Promotion(t,m,FILES,DESC,README)
+            self.assertEqual(tx.title,expected)
+            self.assertIn("Latest build: 385",tx.body)
+            self.assertEqual(tx.m["build"],"385")
+
     def test_new_and_replacement(self):
         for existing in (True,False):
             t,m=fixture(existing)

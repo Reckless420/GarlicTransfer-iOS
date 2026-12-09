@@ -1591,3 +1591,5 @@
 "Publication confirmation" = "发布确认";
 "Publish this exact IPA?" = "发布此确切的 IPA？";
 "This requests a public release only if every server-side gate passes." = "只有通过服务器端所有发布条件，才会请求公开发布。";
+"Developer" = "开发者";
+"Checking developer builds…" = "正在检查开发版本…";

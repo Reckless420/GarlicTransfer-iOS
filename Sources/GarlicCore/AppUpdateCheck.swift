@@ -376,7 +376,10 @@ public struct SignedPreparedPreflight:Equatable,Sendable {
 
 public enum ActionsBuildChannel:String,Hashable,Sendable {
     case main
-    case candidate="release/public-candidate"
+    case candidate="release-candidate"
+    public static func persisted(_ value:String)->Self {
+        value=="release/public-candidate" ? .candidate : (Self(rawValue:value) ?? .main)
+    }
 }
 
 /// Optional authenticated Actions channel. The token is only used on api.github.com.
@@ -494,7 +497,7 @@ public enum ActionsUpdateCheck {
     }
     public static func publicReleaseRequest(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false,token:String)throws->URLRequest {
         guard preview != prepare else {throw WorkerError.invalid("Choose preview or prepare. Live publishing is locked.")}
-        return try dispatchRequest(workflow:"ios.yml",inputs:draft.inputs(type:type,preview:preview,prepare:prepare),token:token,ref:"release/public-candidate")
+        return try dispatchRequest(workflow:"ios.yml",inputs:draft.inputs(type:type,preview:preview,prepare:prepare),token:token,ref:"release-candidate")
     }
     /// The current GitHub dispatch API returns the run created by this request.
     /// Never infer identity from the most recent run, version or timestamp.
@@ -553,8 +556,8 @@ public enum ActionsUpdateCheck {
             let repository:Repository,head_repository:Repository
         }
         let run=try JSONDecoder().decode(Run.self,from:try await load(root))
-        guard run.id==runID,run.event=="workflow_dispatch",[".github/workflows/ios.yml",".github/workflows/ios.yml@release/public-candidate"].contains(run.path),
-              run.head_branch=="release/public-candidate",run.status=="completed",run.conclusion=="success",
+        guard run.id==runID,run.event=="workflow_dispatch",["release-candidate","release/public-candidate"].contains(run.head_branch),
+              [".github/workflows/ios.yml",".github/workflows/ios.yml@"+run.head_branch].contains(run.path),run.status=="completed",run.conclusion=="success",
               run.repository.full_name.lowercased()==repo.lowercased(),run.head_repository.full_name.lowercased()==repo.lowercased() else{
             throw WorkerError.invalid("Invalid prepared IPA metadata.")
         }
@@ -598,7 +601,7 @@ public enum ActionsUpdateCheck {
     public static func signedPromotionCheckRequest(runID:Int64,signature:String,token:String)throws->URLRequest {
         guard runID>0,signature.utf8.count==88,let raw=Data(base64Encoded:signature),raw.count==64,
               raw.base64EncodedString()==signature else{throw WorkerError.invalid("Invalid update signature.")}
-        return try dispatchRequest(workflow:"ios.yml",inputs:["promotion_check_run":String(runID),"promotion_check_signature":signature,"release_type":"none","update_readme":"false"],token:token,ref:"release/public-candidate")
+        return try dispatchRequest(workflow:"ios.yml",inputs:["promotion_check_run":String(runID),"promotion_check_signature":signature,"release_type":"none","update_readme":"false"],token:token,ref:"release-candidate")
     }
     public static func dispatchSignedPromotionCheck(runID:Int64,signature:String,token:String)async throws->Int64 {
         var request=try signedPromotionCheckRequest(runID:runID,signature:signature,token:token)
@@ -624,10 +627,11 @@ public enum ActionsUpdateCheck {
         }
         guard runID>0,data.count<=4*1024*1024,
               let run=try? JSONDecoder().decode(Run.self,from:data),
-              run.id==runID,run.event=="workflow_dispatch",run.run_attempt==1,
-              run.head_branch==(live ? "main" : "release/public-candidate"),
+              run.id==runID,run.event=="workflow_dispatch",
+              (live ? run.run_attempt>0 : run.run_attempt==1),
+              (live ? run.head_branch=="main" : ["release-candidate","release/public-candidate"].contains(run.head_branch)),
               [live ? ".github/workflows/promote-public.yml" : ".github/workflows/ios.yml",
-               live ? ".github/workflows/promote-public.yml@main" : ".github/workflows/ios.yml@release/public-candidate"].contains(run.path),
+               live ? ".github/workflows/promote-public.yml@main" : ".github/workflows/ios.yml@"+run.head_branch].contains(run.path),
               run.head_sha.range(of:#"\A[0-9a-f]{40}\z"#,options:.regularExpression) != nil,
               run.repository.full_name.lowercased()==repo.lowercased(),
               run.head_repository.full_name.lowercased()==repo.lowercased() else {
@@ -913,7 +917,7 @@ public enum ActionsUpdateCheck {
         }
         let releaseData=try await load("releases?per_page=100")
         let previous=try changelogSourceSHA(releaseData,version:version,type:type)
-        let recentData=try await load("commits?sha=release%2Fpublic-candidate&per_page=20")
+        let recentData=try await load("commits?sha=release-candidate&per_page=20")
         let recent=try JSONDecoder().decode([ChangelogCommit].self,from:recentData)
         guard let head=recent.first?.sha,head.range(of:"^[a-f0-9]{40}$",options:.regularExpression) != nil else {
             throw WorkerError.invalid("Could not identify the candidate source commit.")
@@ -931,23 +935,21 @@ public enum ActionsUpdateCheck {
     }
     public static func runsPath(channel:ActionsBuildChannel)->String {
         switch channel {
-        case .main:return "actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10"
+        case .main:return "actions/runs?branch=developer&per_page=30"
         // GitHub can omit newly completed runs from combined event/status queries.
         // Fetch the branch listing and enforce eligibility locally instead.
-        case .candidate:return "actions/runs?branch=release%2Fpublic-candidate"
+        case .candidate:return "actions/runs?branch=release-candidate"
         }
     }
     private static func eligibleRuns(_ data:Data,channel:ActionsBuildChannel)throws->[Runs.Run] {
         guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
         let runs=try JSONDecoder().decode(Runs.self,from:data)
         return runs.workflow_runs.filter { run in
-            guard run.id>0,run.head_branch==channel.rawValue,run.conclusion=="success",
+            guard run.id>0,run.head_branch==(channel == .main ? "developer" : channel.rawValue),run.conclusion=="success",
                   run.head_repository?.full_name.lowercased()==repo.lowercased(),
                   run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{return false}
-            // Repository-wide RC discovery must not accept another workflow
-            // or a manually prepared release with user-selected build numbers.
-            if channel == .candidate {return run.event=="push" && run.path==".github/workflows/ios.yml" && (run.run_number ?? 0)>0}
-            return true
+            // Repository-wide discovery accepts only automatic builds of the selected branch.
+            return run.event=="push" && run.path==".github/workflows/ios.yml" && (run.run_number ?? 0)>0
         }.sorted {
             let first=$0.run_number ?? 0,second=$1.run_number ?? 0
             return first==second ? $0.id>$1.id : first>second

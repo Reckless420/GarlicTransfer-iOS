@@ -1591,3 +1591,5 @@
 "Publication confirmation" = "Confirmación de publicación";
 "Publish this exact IPA?" = "¿Publicar este IPA exacto?";
 "This requests a public release only if every server-side gate passes." = "Esto solicita una publicación pública solo si se cumplen todos los controles del servidor.";
+"Developer" = "Desarrollador";
+"Checking developer builds…" = "Comprobando compilaciones de desarrollo…";

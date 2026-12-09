@@ -53,7 +53,7 @@ on:
           - 'prerelease'
           - 'stable'
   push:
-    branches: [main, developer, release/public-candidate]
+    branches: [main, developer, release-candidate]
     paths-ignore:
       - '**.md'
 # New pushes supersede development builds only. Explicit dispatches, including
@@ -109,7 +109,7 @@ jobs:
           path: ${{ runner.temp }}/local-helper/
           if-no-files-found: error
   personal-helper:
-    if: github.ref == 'refs/heads/release/public-candidate' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only))
+    if: github.ref == 'refs/heads/release-candidate' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -148,7 +148,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$PREPARE" == "true" ]]; then
-            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/release/public-candidate && "$KIND" =~ ^(stable|prerelease)$ ]]
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/release-candidate && "$KIND" =~ ^(stable|prerelease)$ ]]
             PYTHONPATH=Scripts python3 -c 'import os; from PublishingPreview import validate; validate(os.environ["PUBLISH_VERSION"], os.environ["PUBLISH_BUILD"], os.environ["RELEASE_NOTES"])'
           elif [[ -n "$PUBLISH_VERSION" || -n "$PUBLISH_BUILD" || "$KIND" == stable || "$KIND" == prerelease ]]; then
             echo "::error::Public publishing requires a separately approved tested IPA promotion. Use preparation on the candidate."
@@ -412,7 +412,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
   publishing-rehearsal:
     # The optional native-helper dependency can be skipped; require an actual successful package instead.
-    if: ${{ always() && !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/public-candidate' && inputs.prepare_public_build && !inputs.preview_only }}
+    if: ${{ always() && !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-candidate' && inputs.prepare_public_build && !inputs.preview_only }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -456,7 +456,7 @@ jobs:
           if-no-files-found: error
 
   promotion-check:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/public-candidate' && inputs.promotion_check_run != ''
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-candidate' && inputs.promotion_check_run != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
