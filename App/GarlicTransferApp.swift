@@ -3776,20 +3776,20 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Text(model.localized(model.selectedConsole.map{ConsoleApprovalStore.exists($0.info.hostID) ? "Paired" : "Discovered, not paired"} ?? "Not connected"))
                     .garlicFont(.caption).foregroundStyle(model.uploadConsolePaired ? Color.green : Color.secondary)
                 if let selected=model.selectedConsole {
-                    Text((usesEBT && !privacyMode ? selected.ip+" • " : "")+model.localized("Firmware \(JBFirmware(selected.info.firmware)?.description ?? model.localized("Unknown"))"))
+                    Text(model.localized("Firmware \(JBFirmware(selected.info.firmware)?.description ?? model.localized("Unknown"))"))
                         .garlicFont(.caption2).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength:4)
             if model.searching {ProgressView()}
-            else if usesEBT {Image(systemName:"wifi").foregroundStyle(accent)}
         }
         .frame(maxWidth:.infinity,alignment:.leading)
         .contentShape(Rectangle())
         .contextMenu {if let selected=model.selectedConsole {consoleActions(selected)}}
     }
     @ViewBuilder private var consoleManagementControls:some View {
-        if !usesEBT,let selected=model.selectedConsole,!privacyMode {
+        if usesEBT { EBTRadar(searching:model.searching,connected:model.selectedConsole != nil) }
+        if let selected=model.selectedConsole,!privacyMode {
             Text(verbatim:selected.ip).garlicFont(.caption).foregroundStyle(.secondary)
         }
         Button { model.discover() } label: {
@@ -3818,10 +3818,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     }
     private var home: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:usesEBT ? 18 : 12) {
+            VStack(alignment:.leading,spacing:12) {
                 if usesEBT {
                     EBTBrand(logo:model.activeSkin?.mascot)
-                    EBTSectionTitle(kicker:"01 / NETWORK",title:"PS5 Console Connection",symbol:"antenna.radiowaves.left.and.right")
                 } else {
                     HStack(spacing:12) {
                         if let data=model.activeSkin?.mascot,let image=UIImage(data:data) {
@@ -3832,12 +3831,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                     }
                 }
-                if usesEBT && model.showTransferFreeQueueNotice {
-                    panel {FreeQueueNotice(model:model)}
-                }
                 panel {
-                    if usesEBT { EBTRadar(searching:model.searching,connected:model.selectedConsole != nil) }
-                    if !usesEBT && model.uploadConsolePaired {
+                    if model.uploadConsolePaired {
                         DisclosureGroup(isExpanded:$showConsoleManagement) {
                             VStack(alignment:.leading,spacing:12) {
                                 consoleManagementControls
@@ -3856,7 +3851,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         Image(systemName:model.transferOracleStatusVerified ? "checkmark.shield.fill" : "exclamationmark.circle")
                             .foregroundStyle(model.transferOracleStatusVerified ? Color.green : Color.orange)
                         VStack(alignment:.leading,spacing:3) {
-                            if usesEBT || !model.transferOracleStatusVerified || model.useLocalTransferOracle {
+                            if !model.transferOracleStatusVerified || model.useLocalTransferOracle {
                                 Text("Transfer Oracle").garlicFont(.caption).foregroundStyle(.secondary)
                             }
                             if model.transferOracleVolunteerBlocked {
@@ -3875,7 +3870,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     // A newly paired console starts with its summary collapsed.
                     showConsoleManagement=false
                 }
-                if !usesEBT && model.showTransferFreeQueueNotice {
+                if model.showTransferFreeQueueNotice {
                     panel {FreeQueueNotice(model:model)}
                 }
                 if model.useLocalWorker || model.useLocalTransferOracle {
@@ -3900,29 +3895,17 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                         }
                     }
                 }
-                if usesEBT {
-                    EBTSectionTitle(kicker:"02 / QUICK ACCESS",title:"Quick Actions",symbol:"bolt.fill")
-                    LazyVGrid(columns:homeActionColumns,spacing:12) {
-                        tile("Download Saves",symbol:"arrow.down.to.line",detail:"Transfer saves from your PS5",enabled:model.canDownload) {showDownload=true}
-                        tile("Upload Saves",symbol:"arrow.up.to.line",detail:"Transfer saves to your PS5",enabled:model.canDownload) {showUpload=true}
-                        tile("Decrypt",symbol:"lock.open",detail:"Import save",enabled:!model.busy) {choose(.decrypt)}
-                        tile("Encrypt",symbol:"lock",detail:"Import decrypted ZIP",enabled:!model.busy) {choose(.encrypt)}
-                        tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy) {choose(.resign)}
-                        tile("ReRegion",symbol:"globe",detail:"Convert save regions",enabled:!model.busy) {showRegion=true}
-                    }
-                } else {
-                    Text("Transfer saves").garlicFont(.headline).accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns:homeActionColumns,spacing:8) {
-                        tile("Download",symbol:"arrow.down.to.line",detail:"From your PS5",enabled:model.canDownload) {showDownload=true}
-                        tile("Upload",symbol:"arrow.up.to.line",detail:"To your PS5",enabled:model.canDownload) {showUpload=true}
-                    }
-                    Text("Manage saves").garlicFont(.headline).accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns:homeActionColumns,spacing:8) {
-                        tile("Decrypt",symbol:"lock.open",detail:"Unlock a save",enabled:!model.busy,compact:true) {choose(.decrypt)}
-                        tile("Encrypt",symbol:"lock",detail:"Prepare a save",enabled:!model.busy,compact:true) {choose(.encrypt)}
-                        tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy,compact:true) {choose(.resign)}
-                        tile("ReRegion",symbol:"globe",detail:"Change save region",enabled:!model.busy,compact:true) {showRegion=true}
-                    }
+                Text("Transfer saves").garlicFont(.headline).foregroundStyle(usesEBT ? accent : Color.primary).accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns:homeActionColumns,spacing:8) {
+                    tile("Download",symbol:"arrow.down.to.line",detail:"From your PS5",enabled:model.canDownload) {showDownload=true}
+                    tile("Upload",symbol:"arrow.up.to.line",detail:"To your PS5",enabled:model.canDownload) {showUpload=true}
+                }
+                Text("Manage saves").garlicFont(.headline).foregroundStyle(usesEBT ? accent : Color.primary).accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns:homeActionColumns,spacing:8) {
+                    tile("Decrypt",symbol:"lock.open",detail:"Unlock a save",enabled:!model.busy,compact:true) {choose(.decrypt)}
+                    tile("Encrypt",symbol:"lock",detail:"Prepare a save",enabled:!model.busy,compact:true) {choose(.encrypt)}
+                    tile("Resign",symbol:"person.crop.circle.badge.checkmark",detail:"Change save owner",enabled:!model.busy,compact:true) {choose(.resign)}
+                    tile("ReRegion",symbol:"globe",detail:"Change save region",enabled:!model.busy,compact:true) {showRegion=true}
                 }
                 if usesEBT {
                     Button { tab = .saves } label: { EBTLibraryAction() }.buttonStyle(.plain)
@@ -3952,11 +3935,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private var homeActionColumns:[GridItem] {Array(repeating:GridItem(.flexible(),spacing:8),count:dynamicTypeSize.isAccessibilitySize ? 1 : 2)}
     private func tile(_ title:String,symbol:String,detail:String,enabled:Bool,compact:Bool=false,action:@escaping () -> Void) -> some View {
         Button(action:action) {
-            VStack(spacing:usesEBT ? 8 : 5) {
+            VStack(spacing:5) {
                 Image(systemName:symbol).font(.system(size:compact ? 20 : 26)).foregroundStyle(enabled ? accent : Color.gray).accessibilityHidden(true)
                 Text(LocalizedStringKey(title)).garlicFont(.subheadline,weight:.bold).foregroundStyle(.primary)
                 Text(LocalizedStringKey(detail)).garlicFont(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(.vertical,usesEBT ? 18 : (compact ? 10 : 14)).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:usesEBT ? 114 : (compact ? 76 : 94))
+            }.padding(.vertical,compact ? 10 : 14).padding(.horizontal,8).frame(maxWidth:.infinity,minHeight:compact ? 76 : 94)
                 .modifier(EBTCardStyle(enabled:usesEBT && model.paletteColor("card")==nil,fallback:surface,quickAction:true))
         }.buttonStyle(.plain).disabled(!enabled)
             .accessibilityLabel(Text(LocalizedStringKey(title)))
