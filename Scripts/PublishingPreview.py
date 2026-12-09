@@ -37,6 +37,38 @@ def bullets(notes):
             lines.append("- " + line)
     return "\n".join(lines) or "- Maintenance and stability improvements."
 
+def generated_notes(messages):
+    """Short, editable public notes. Never infer features from maintenance commits."""
+    ignored = r"^(docs|ci|chore|merge|test|build)(?:[(: ]|$)|\[skip ci\]|^Trigger (?:candidate|development) build|^(?:Integrate verified|Validate exact public release proof|Record |Cover exact run receipts|Accept only exact candidate-qualified|Route CI |Keep UI fix on dev)"
+    rewrites = (
+        (r"^(?:Repair candidate routing and reconcile successful promotion reruns|Fix publication recovery)", "Fixed release publishing and recovery."),
+        (r"^Omit build number from public release titles", "Simplified release titles."),
+        (r"^(?:Rename in-app Actions source to Developer|Use developer branch for Development updates and builds|Route Development builds and updater to dedicated dev branch)", "Improved developer updates."),
+        (r"^Remove obsolete duplicate public update button", "Cleaned up the publishing screen."),
+    )
+    lines, seen = [], set()
+    for message in messages:
+        first = message.splitlines()[0].strip() if message.splitlines() else ""
+        if not first or re.search(ignored, first, re.I):
+            continue
+        first = re.sub(r"^(?:feat|fix|perf|refactor)(?:\([^)]*\))?:\s*", "", first, flags=re.I)
+        first = first.replace("<!--", "").replace("-->", "").strip()
+        for pattern, replacement in rewrites:
+            if re.search(pattern, first, re.I):
+                first = replacement
+                break
+        if not first:
+            continue
+        if len(first) > 120:
+            first = first[:117].rsplit(" ", 1)[0] + "..." if " " in first[:117] else first[:117] + "..."
+        key = first.rstrip(".").casefold()
+        if key not in seen:
+            seen.add(key)
+            lines.append(first)
+        if len(lines) == 6:
+            break
+    return "\n".join(lines) or "Maintenance and stability improvements."
+
 def history(version, build, notes, previous=""):
     entries = list(ENTRY.finditer(previous))
     if previous.strip() and not entries:
@@ -46,7 +78,7 @@ def history(version, build, notes, previous=""):
     tail = previous[entries[0].start():].strip() if entries else ""
     tail = re.sub(r"(?m)^(### Build [0-9]+) — Initial release$", r"\1 - Initial release", tail)
     suffix = "" if entries else " - Initial release"
-    return f"## v{version}\nLatest build: {build}\n\n### Build {build}{suffix}\n{bullets(notes)}" + ("\n\n" + tail if tail else "")
+    return f"## v{version}\nLatest build: {build}\n\n### Build {build}{suffix}\n#### What\'s Changed\n\n{bullets(notes)}" + ("\n\n" + tail if tail else "")
 
 def simulate_history(version, build, notes):
     """Three synthetic builds, with the same formatter used for real history."""
@@ -122,10 +154,7 @@ def plan_release(repo, sha, kind, version, build, notes, update_readme, simulate
             commits = comparison["commits"]
         else:
             commits = fetch(f"repos/{repo}/commits?sha={sha}&per_page=20")
-        messages = [c["commit"]["message"].splitlines()[0] for c in commits if c["commit"]["message"].strip()]
-        notes = "\n".join(m for m in messages if not re.search(r"^(docs|ci|chore|merge|test|build)(?:[(: ]|$)|\[skip ci\]|^Trigger (?:candidate|development) build", m, re.I))
-        # Keep the final notes bounded even with a long comparison.
-        notes = notes.encode("utf-8")[:4000].decode("utf-8", errors="ignore")
+        notes = generated_notes(c["commit"]["message"] for c in commits)
     previous = re.sub(r"(?m)^<!-- garlic-source:[a-f0-9]{40} -->\n?", "", previous)
     previous = re.sub(r"(?m)^<!-- garlic-promotion-run:[1-9][0-9]* -->\n?", "", previous)
     previous = re.sub(r"(?m)^<!-- garlic-update-signature:[A-Za-z0-9+/]{86}== -->\n?", "", previous)

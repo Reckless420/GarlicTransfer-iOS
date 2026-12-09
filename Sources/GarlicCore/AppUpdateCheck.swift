@@ -880,27 +880,33 @@ public enum ActionsUpdateCheck {
             .max{($0.published_at ?? "") < ($1.published_at ?? "")}.flatMap{marker($0.body)}
     }
     public static func editableChangelog(_ messages:[String])->String {
-        var notes=""
+        let ignored=#"^(docs|ci|chore|merge|test|build)(?:[(: ]|$)|\[skip ci\]|^Trigger (?:candidate|development) build|^(?:Integrate verified|Validate exact public release proof|Record |Cover exact run receipts|Accept only exact candidate-qualified|Route CI |Keep UI fix on dev)"#
+        let rewrites:[(String,String)]=[
+            (#"^(?:Repair candidate routing and reconcile successful promotion reruns|Fix publication recovery)"#,"Fixed release publishing and recovery."),
+            (#"^Omit build number from public release titles"#,"Simplified release titles."),
+            (#"^(?:Rename in-app Actions source to Developer|Use developer branch for Development updates and builds|Route Development builds and updater to dedicated dev branch)"#,"Improved developer updates."),
+            (#"^Remove obsolete duplicate public update button"#,"Cleaned up the publishing screen."),
+        ]
+        var lines=[String](),seen=Set<String>()
         for message in messages {
-            let first=String(message.prefix{!$0.isNewline})
-            guard !first.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
-                  first.range(of:#"^(docs|ci|chore|merge|test|build)(?:[(: ]|$)|\[skip ci\]|^Trigger (?:candidate|development) build"#,options:[.regularExpression,.caseInsensitive]) == nil else{continue}
-            // Never let commit messages introduce hidden source markers.
-            let safe=first.replacingOccurrences(of:"<!--",with:"").replacingOccurrences(of:"-->",with:"")
-            let line=(notes.isEmpty ? "" : "\n")+"- "+safe
-            if notes.utf8.count+line.utf8.count>4000 {
-                // Keep valid Unicode and do not silently add partial bullets.
-                if notes.isEmpty {
-                    for character in line {
-                        guard notes.utf8.count+String(character).utf8.count<=4000 else{break}
-                        notes.append(character)
-                    }
-                }
-                break
+            var first=String(message.prefix{!$0.isNewline}).trimmingCharacters(in:.whitespacesAndNewlines)
+            guard !first.isEmpty,first.range(of:ignored,options:[.regularExpression,.caseInsensitive]) == nil else{continue}
+            first=first.replacingOccurrences(of:#"^(?:feat|fix|perf|refactor)(?:\([^)]*\))?:\s*"#,with:"",options:[.regularExpression,.caseInsensitive])
+            first=first.replacingOccurrences(of:"<!--",with:"").replacingOccurrences(of:"-->",with:"").trimmingCharacters(in:.whitespacesAndNewlines)
+            if let rewrite=rewrites.first(where:{first.range(of:$0.0,options:[.regularExpression,.caseInsensitive]) != nil}) {first=rewrite.1}
+            guard !first.isEmpty else{continue}
+            if first.count>120 {
+                let prefix=String(first.prefix(117))
+                first=(prefix.lastIndex(of:" ").map{String(prefix[..<$0])} ?? prefix)+"..."
             }
-            notes+=line
+            let key=first.trimmingCharacters(in:CharacterSet(charactersIn:".")).lowercased()
+            guard seen.insert(key).inserted else{continue}
+            let line="- "+first
+            guard (lines+[line]).joined(separator:"\n").utf8.count<=4000 else{break}
+            lines.append(line)
+            if lines.count==6 {break}
         }
-        return notes.isEmpty ? "- Maintenance and stability improvements." : notes
+        return lines.isEmpty ? "- Maintenance and stability improvements." : lines.joined(separator:"\n")
     }
     public static func generateChangelog(version:String,type:PublicReleaseType,token:String)async throws->String {
         guard let parsed=AppBuildVersion(version:version,build:108),parsed.version==version,version.utf8.count<=29,
