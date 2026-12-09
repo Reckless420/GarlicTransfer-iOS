@@ -344,8 +344,9 @@ private enum UpdateTokenStore {
                 guard self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
                 self.publishingRunID=run
                 try await self.waitForPublishingRun(run,job:"promotion-check",token:token,generation:generation)
+                let result=try await ActionsUpdateCheck.signedPromotionResult(prepared:prepared,signature:signature,checkRunID:run,token:token)
                 guard self.preparedUpdate==prepared,self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
-                self.signedPreflight=SignedPreparedPreflight(prepared:prepared,signature:signature,checkRunID:run)
+                self.signedPreflight=result
                 self.publishMessage="Signed promotion preflight passed. Nothing was published."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
