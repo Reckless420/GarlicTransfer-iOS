@@ -998,9 +998,6 @@ private enum PublicPromotionJournal {
                     .onChange(of:releaseNotes){_,_ in monitor.invalidatePreparedApproval()}
                     .onChange(of:releaseType){_,_ in monitor.invalidatePreparedApproval()}
                     .onChange(of:updateREADME){_,_ in monitor.invalidatePreparedApproval()}
-                Button {} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
-                    .disabled(true)
-                Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
                 if !monitor.publishMessage.isEmpty {Text(localized(monitor.publishMessage)).garlicFont(.caption).foregroundStyle(.secondary)}
                 Link(destination:URL(string:monitor.publishingRunID.map{"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\($0)"} ?? "https://github.com/jxz4y/GarlicTransfer-iOS/actions/workflows/ios.yml")!){Label("View publishing progress",systemImage:"safari")}
                 if monitor.publishing {ProgressView()}
