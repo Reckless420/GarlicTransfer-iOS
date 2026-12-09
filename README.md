@@ -212,6 +212,22 @@ Stable releases use `v<version>` and prereleases use `v<version>-beta.1`, `-beta
 ## Release History
 
 <!-- garlic-release-history:start -->
+## v0.4.24
+Latest build: 529
+
+### Build 529 - Initial release
+#### What's Changed
+
+- Support native resizing of existing game files in original CoW experiment
+- Require resize-capable experimental helper and update iOS encryption guidance
+- Translate variable-size original CoW experiment guidance
+- Align marketing version with 0.4.23 and order Actions updates by build number
+- Add verified official volunteer payload transport and receipt policy
+- Add volunteer consent UI and protect personal jobs from worker conflicts
+
+<!-- garlic-source:d9738731c1f228e86c7d63261a9b7993b25defca -->
+
+
 ## v0.4.23
 Latest build: 509
 
@@ -219,5 +235,4 @@ Latest build: 509
 - Validate exact public release proof and run candidate CI
 
 <!-- garlic-source:e97f8ea29aa6fff9bb0439b06a9cddadd3d68adc -->
-
 <!-- garlic-release-history:end -->
