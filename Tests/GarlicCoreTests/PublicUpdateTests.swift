@@ -52,6 +52,19 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertLessThanOrEqual(long.utf8.count,4000)
         XCTAssertFalse(ActionsUpdateCheck.editableChangelog(["Fix <!-- hidden -->"]).contains("<!--"))
     }
+    func testShortPublicChangelog() {
+        let messages=[
+            "Integrate verified developer publishing fixes and preserve release history",
+            "Repair candidate routing and reconcile successful promotion reruns",
+            "Omit build number from public release titles",
+            "Rename in-app Actions source to Developer",
+            "Use developer branch for Development updates and builds",
+            "Remove obsolete duplicate public update button",
+            "ci: internal"
+        ]
+        XCTAssertEqual(ActionsUpdateCheck.editableChangelog(messages),"- Fixed release publishing and recovery.\n- Simplified release titles.\n- Improved developer updates.\n- Cleaned up the publishing screen.")
+        XCTAssertEqual(ActionsUpdateCheck.editableChangelog((0..<12).map{"Fix issue \($0)"}).split(separator:"\n").count,6)
+    }
     func testChangelogSourceSelection()throws {
         let old=String(repeating:"a",count:40),current=String(repeating:"b",count:40)
         let rows:[[String:Any]]=[
