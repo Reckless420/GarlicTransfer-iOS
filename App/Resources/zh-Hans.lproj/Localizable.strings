@@ -1550,3 +1550,7 @@
 "Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet." = "实时日志需要 Worker v1.7.7 或更新版本。请使用可信的专用网络。日志流未加密且未经身份验证。切勿将 9089 端口暴露到互联网。";
 "Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing." = "仅显示新日志。最近 200 行保留在内存中，显示前会遮蔽敏感信息。共享前请检查。";
 "Live Worker Logs" = "Worker 实时日志";
+
+"A new version of GarlicTransfer is available." = "GarlicTransfer 有新版本可用。";
+"View Update" = "查看更新";
+"Later" = "稍后";

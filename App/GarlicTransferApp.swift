@@ -3456,6 +3456,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     @AppStorage("appFontSelection") private var appFontSelection=AppFontChoice.theme
     @ObservedObject var model: Model
     @ObservedObject private var updates=UpdateMonitor.shared
+    @AppStorage("lastPublicUpdateNotice") private var lastPublicUpdateNotice=""
+    @State private var updateNotice:PublicUpdateNotice?
+    @State private var openUpdaterAfterNotice=false
     @State private var tab: MobileTab = .home
     private enum SettingsPage:Hashable {case updates,garlicSaves,localWorker,accounts,appearance,appIcon,network,diagnostics,language,background,files,experimental,support,credits,fonts,legal}
     @State private var settingsPath:[SettingsPage]=[]
@@ -3537,6 +3540,19 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         let batch=model.batchProgress(model.runningOperation ?? model.operation)
         return batch.isComplete ? QueueBatchProgress(phases:[]) : batch
     }
+    private var canPresentUpdateNotice:Bool {
+        scenePhase == .active && tab == .home && !model.busy && !model.pairing &&
+        !model.searching && !model.publishingFiles && !model.downloading && !model.uploading &&
+        !updates.busy && !updates.wantsActions && !showDownload && !showUpload && !showRegion &&
+        !showBugReport && !showFeedbackOptions && !showGarlicSavesStats &&
+        handoff==nil && accountEditor==nil && consoleToForget==nil && saveDeletion==nil &&
+        !importing && filePickRequest==nil && localPickRequest==nil && importAlert==nil &&
+        queueRemovalIDs.isEmpty && retryQueueID==nil && cancelQueueID==nil
+    }
+    private var pendingUpdateNotice:PublicUpdateNotice? {
+        guard canPresentUpdateNotice else{return nil}
+        return PublicUpdateNotice.make(installed:AppBuild.installed,latest:updates.latest,lastShown:lastPublicUpdateNotice)
+    }
     // Keep large tab and destination view types out of the root SwiftUI
     // metadata graph. Stable tab tags preserve navigation and view identity.
     private var tabRoot:some View {
@@ -3597,6 +3613,27 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .sheet(isPresented:$showRegion) {RegionView(model:model,onQueued:{showRegion=false;model.operation = .encrypt;tab = .activity})}
         .sheet(isPresented:$showUpload) {UploadReviewView(model:model)}
         .sheet(isPresented:$showBugReport) {BugReportView(model:model)}
+        .sheet(item:$updateNotice,onDismiss:{
+            if openUpdaterAfterNotice {
+                openUpdaterAfterNotice=false
+                openSettings(.updates)
+            }
+        }) { notice in
+            PublicUpdateNoticeView(notice:notice,accent:accent,buttonColor:buttonColor,buttonLabelColor:buttonLabelColor,surface:surface,background:background,onViewUpdate:{
+                openUpdaterAfterNotice=true
+                updateNotice=nil
+            },onLater:{updateNotice=nil})
+            .onAppear {lastPublicUpdateNotice=notice.id}
+        }
+        .task(id:pendingUpdateNotice?.id) {
+            guard let notice=pendingUpdateNotice,updateNotice==nil else{return}
+            do {try await Task.sleep(for:.milliseconds(400))} catch{return}
+            guard !Task.isCancelled,pendingUpdateNotice?.id==notice.id,updateNotice==nil else{return}
+            updateNotice=notice
+        }
+        .onChange(of:canPresentUpdateNotice){_,allowed in
+            if !allowed {updateNotice=nil}
+        }
         .sheet(item:$filePickRequest) {request in
             SaveDocumentPicker(folders:false,onPick:{urls in
                 model.reportImportEvent("File picker returned \(urls.count) item(s). Preparing…")

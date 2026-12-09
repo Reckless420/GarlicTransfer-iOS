@@ -305,6 +305,7 @@ private enum UpdateTokenStore {
     private var downloadTask:Task<Void,Never>?
     private var downloadConfirmationTask:Task<Void,Never>?
     private var startupAttempted=false
+    private var lastAutomaticCheck:TimeInterval?
     private var task:Task<Void,Never>?
     private var confirmedDevBuildKey:String? {
         UserDefaults.standard.string(forKey:"confirmedInstalledDevBuild")
@@ -333,10 +334,15 @@ private enum UpdateTokenStore {
         return latest.isNewer(than:installed)
     }
     func checkOnStartup() {
-        guard !startupAttempted else{return}
-        startupAttempted=true
-        // Retire the old separate credential; never replace the selected update token.
-        try? UpdateTokenStore.remove(publishing:true)
+        if !startupAttempted {
+            startupAttempted=true
+            // Retire the old separate credential; never replace the selected update token.
+            try? UpdateTokenStore.remove(publishing:true)
+        }
+        guard !busy else{return}
+        let now=ProcessInfo.processInfo.systemUptime
+        if let lastAutomaticCheck,now-lastAutomaticCheck<900 {return}
+        lastAutomaticCheck=now
         check()
     }
     func removeLegacyToken() {
@@ -815,5 +821,50 @@ private enum UpdateTokenStore {
         } message:{
             Text(LocalizedStringKey(DeviceCopy.text("Use Share IPA or import the downloaded file directly inside your signing app from Files → GarlicTransfer → Updates.")))
         }
+    }
+}
+
+
+/// The notice only presents metadata from the existing verified public updater.
+/// Downloads and signing-app handoffs remain in AppUpdatesView.
+@MainActor struct PublicUpdateNoticeView:View {
+    let notice:PublicUpdateNotice
+    let accent:Color
+    let buttonColor:Color
+    let buttonLabelColor:Color
+    let surface:Color
+    let background:Color
+    let onViewUpdate:()->Void
+    let onLater:()->Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body:some View {
+        ScrollView {
+            VStack(spacing:18) {
+                Image(systemName:"arrow.down.circle.fill")
+                    .font(.system(size:46)).foregroundStyle(accent).accessibilityHidden(true)
+                Text("Update available").garlicFont(.title2,weight:.bold)
+                    .accessibilityAddTraits(.isHeader)
+                Text("A new version of GarlicTransfer is available.")
+                    .garlicFont(.subheadline).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                VStack(spacing:12) {
+                    LabeledContent("Installed",value:notice.installed.version+" ("+String(notice.installed.build)+")")
+                    Divider()
+                    LabeledContent("Latest available",value:notice.latest.version+" ("+String(notice.latest.build)+")")
+                }.garlicFont(.subheadline).padding(16)
+                    .background(surface,in:RoundedRectangle(cornerRadius:14))
+                Button(action:onViewUpdate){
+                    Text("View Update").garlicFont(.headline)
+                        .frame(maxWidth:.infinity,minHeight:44)
+                        .foregroundStyle(buttonLabelColor)
+                        .background(buttonColor,in:RoundedRectangle(cornerRadius:12))
+                }.buttonStyle(.plain)
+                Button("Later",action:onLater)
+                    .garlicFont(.body).frame(minHeight:44).tint(accent)
+            }.frame(maxWidth:480).padding(24)
+                .frame(maxWidth:.infinity)
+        }.background(background.ignoresSafeArea())
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium,.large])
+        .presentationDragIndicator(.visible)
     }
 }

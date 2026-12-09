@@ -105,6 +105,23 @@ final class PublicUpdateTests:XCTestCase {
         XCTAssertEqual(result.tag,"ios-build-3-b109")
         XCTAssertEqual(result.downloadURL.path,"/jxz4y/GarlicTransfer-iOS/releases/download/ios-build-3-b109/GarlicTransfer-iOS-0.4.97.ipa")
     }
+    func testPublicUpdateNoticeOnlyForNewStableRelease()throws {
+        let installed=try XCTUnwrap(AppBuildVersion(version:"0.4.23",build:503))
+        let next=try XCTUnwrap(AppBuildVersion(version:"0.4.24",build:510))
+        func build(_ version:AppBuildVersion,pre:Bool=false,actions:Bool=false,tag:String="v0.4.24")->AvailableAppBuild {
+            AvailableAppBuild(version:version,runID:1,artifactID:2,digest:nil,size:1,assetName:version.ipaFilename,tag:tag,isPrerelease:pre,isActionsArtifact:actions)
+        }
+        let release=build(next)
+        let notice=try XCTUnwrap(PublicUpdateNotice.make(installed:installed,latest:release,lastShown:""))
+        XCTAssertEqual(notice.id,"0.4.24:510")
+        XCTAssertNil(PublicUpdateNotice.make(installed:installed,latest:release,lastShown:notice.id))
+        XCTAssertNotNil(PublicUpdateNotice.make(installed:installed,latest:release,lastShown:"0.4.23:503"))
+        XCTAssertNil(PublicUpdateNotice.make(installed:next,latest:release,lastShown:""))
+        XCTAssertNil(PublicUpdateNotice.make(installed:installed,latest:build(next,pre:true),lastShown:""))
+        XCTAssertNil(PublicUpdateNotice.make(installed:installed,latest:build(next,actions:true),lastShown:""))
+        XCTAssertNil(PublicUpdateNotice.make(installed:installed,latest:build(next,tag:"ios-build-1"),lastShown:""))
+        XCTAssertNil(PublicUpdateNotice.make(installed:installed,latest:nil,lastShown:""))
+    }
     func testInstalledReleaseStatus()throws {
         let digest="sha256:"+String(repeating:"a",count:64)
         func release(_ name:String,_ pre:Bool,_ run:Int)->[String:Any] {

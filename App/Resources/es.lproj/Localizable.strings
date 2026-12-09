@@ -1550,3 +1550,7 @@
 "Live logs require worker v1.7.7 or newer. Use a trusted private network. The stream is unencrypted and unauthenticated. Never expose port 9089 to the internet." = "Los registros en directo requieren el worker v1.7.7 o posterior. Usa una red privada de confianza. El flujo no está cifrado ni autenticado. Nunca expongas el puerto 9089 a Internet.";
 "Only new logs are shown. The last 200 lines stay in memory and are redacted before display. Review before sharing." = "Solo se muestran los registros nuevos. Las últimas 200 líneas permanecen en memoria y se ocultan los datos sensibles antes de mostrarlas. Revísalas antes de compartirlas.";
 "Live Worker Logs" = "Registros del worker en directo";
+
+"A new version of GarlicTransfer is available." = "Hay una nueva versión de GarlicTransfer disponible.";
+"View Update" = "Ver actualización";
+"Later" = "Más tarde";

@@ -60,6 +60,18 @@ public struct AvailableAppBuild:Sendable {
     }
     public var downloadURL:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/releases/download/\(tag)/\(assetName)")!}
 }
+/// Input must come from the signature-verified public update check.
+public struct PublicUpdateNotice:Identifiable,Sendable {
+    public let installed:AppBuildVersion
+    public let latest:AppBuildVersion
+    public var id:String {"\(latest.version):\(latest.build)"}
+    public static func make(installed:AppBuildVersion?,latest:AvailableAppBuild?,lastShown:String)->Self? {
+        guard let installed,let latest,!latest.isActionsArtifact,!latest.isPrerelease,
+              !latest.tag.hasPrefix("ios-build-"),latest.isNewer(than:installed) else{return nil}
+        let notice=Self(installed:installed,latest:latest.version)
+        return notice.id == lastShown ? nil : notice
+    }
+}
 public enum InstalledReleaseStatus:Equatable,Sendable {
     case unknown, newerUnpublished, outdated, prerelease, devBuild, current
     public static func resolve(installed:AppBuildVersion?,latest:AvailableAppBuild?)->Self {
