@@ -117,3 +117,9 @@ Source publication and a verified binary release are separate milestones. RC #41
 - [ ] Repository protections remain outstanding: both main and RC reported unprotected and the ruleset list was empty. Confirm owner-controlled gate, private reporting, isolated write rehearsal, GPL source obligations and legal/branding review separately.
 
 No public promotion was dispatched or authorized. No main changes, key rotation or live gate change.
+
+### CI evidence after implementation batch
+
+- [x] [RC #419](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48229602962) on the earlier checkpoint `3e1a8980f52cdaab4db96d6bcd1cdc267d025b05` completed preparation and publishing rehearsal. GitHub lists the raw IPA, exact signing file, rehearsal archive and stable source artifacts. The [raw IPA](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48229602962/artifacts/16248498885) is 10,636,829 bytes with reported SHA-256 `95f522259916f5f7cf5c50ddf801bb31b9167acc31595c7c9f1898d3e947c689`. This is an older source and is **not** approved for stable publication.
+- [x] [RC #420](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48229895039) completed the read-only publishing preview on that same earlier checkpoint.
+- [ ] [RC #421](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48231470533) is the native verification build for the new publishing controls at `d611be1d215a36bd2416de76287a0efbbea3181d`. In progress at this review. No native pass or physical verification is claimed for this commit.
