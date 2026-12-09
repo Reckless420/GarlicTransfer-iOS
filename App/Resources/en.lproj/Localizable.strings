@@ -1322,7 +1322,6 @@
 "Volunteer worker key" = "Volunteer worker key";
 "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key.";
 "Set up worker on PS5" = "Set up worker on PS5";
-"Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker." = "Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker.";
 "Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker." = "Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker.";
 "I agree to set up the worker" = "I agree to set up the worker";
 "Worker setup" = "Worker setup";
@@ -1350,7 +1349,7 @@
 "Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance." = "Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance.";
 "Manual setup if FTP fails" = "Manual setup if FTP fails";
 "Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app." = "Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app.";
-"Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start." = "Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start.";
+"Keep your key private. Use a trusted local network. Start with a polling interval of 25 seconds and 4 HTTP concurrent workers." = "Keep your key private. Use a trusted local network. Start with a polling interval of 25 seconds and 4 HTTP concurrent workers.";
 "PS5 detected. Checking connection…" = "PS5 detected. Checking connection…";
 "PS5 detected. Ready for volunteer worker setup." = "PS5 detected. Ready for volunteer worker setup.";
 "PS5 detected. Select your console to continue." = "PS5 detected. Select your console to continue.";
@@ -1364,14 +1363,12 @@
 "Enter a valid FTP server port." = "Enter a valid FTP server port.";
 "Paste your volunteer worker key to enable first-time setup." = "Paste your volunteer worker key to enable first-time setup.";
 "Edit configuration" = "Edit configuration";
-"Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately." = "Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately.";
 "Polling interval must be 1 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor." = "Polling interval must be 1 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor.";
 "Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved." = "Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved.";
 "Configuration saved and verified. Changes take effect on the next worker launch." = "Configuration saved and verified. Changes take effect on the next worker launch.";
 "The recorded worker session could not be matched to this PS5. Confirm shutdown before changing its configuration." = "The recorded worker session could not be matched to this PS5. Confirm shutdown before changing its configuration.";
 "You can edit the configuration while the worker is running. Changes take effect the next time it starts." = "You can edit the configuration while the worker is running. Changes take effect the next time it starts.";
 "Stop the worker and confirm shutdown before replacing its worker key." = "Stop the worker and confirm shutdown before replacing its worker key.";
-"For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch." = "For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch.";
 "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker." = "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker.";
 "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted." = "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted.";
 "FTP request blocked. Check the selected PS5 and worker state." = "FTP request blocked. Check the selected PS5 and worker state.";

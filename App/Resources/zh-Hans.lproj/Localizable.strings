@@ -1322,7 +1322,6 @@
 "Volunteer worker key" = "志愿工作节点密钥";
 "Generate a separate worker key on GarlicSaves and paste it here for first-time setup. Do not use your personal API key." = "在 GarlicSaves 生成单独的工作节点密钥并粘贴到这里进行首次设置。不要使用个人 API 密钥。";
 "Set up worker on PS5" = "在 PS5 上设置工作节点";
-"Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker." = "目前仅支持匿名 FTP。普通设置更新保留现有密钥。更改不会启动节点。";
 "Confirm this is your PS5 and all workers are stopped. FTP will create the configuration or back up and update the existing one with your new worker key. The key travels over unencrypted FTP. This does not start the worker." = "确认这是您的 PS5 且所有节点均已停止。FTP 将创建配置，或备份现有配置并更新新密钥。密钥通过未加密 FTP 传输。此操作不会启动节点。";
 "I agree to set up the worker" = "我同意设置工作节点";
 "Worker setup" = "工作节点设置";
@@ -1350,7 +1349,7 @@
 "Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance." = "返回贡献工作节点页面，点击启动志愿工作节点并同意提示。检查 PS5 通知和官方贡献页面。应用记录传输，但无法确认服务器接受状态。";
 "Manual setup if FTP fails" = "FTP 失败时手动设置";
 "Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app." = "从 GarlicSaves 网站复制完整配置，或将导出的设置与生成的密钥一起使用。备份现有配置。使用 FTP 客户端将 config.ini 保存至 PS5 的 /data/garlic/ 目录。然后在应用中启动节点。";
-"Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start." = "请保护密钥并使用可信的本地网络。初次使用建议将轮询间隔设为 60 秒，HTTP 并发节点数设为 1。";
+"Keep your key private. Use a trusted local network. Start with a polling interval of 25 seconds and 4 HTTP concurrent workers." = "请保护密钥并使用可信的本地网络。初次使用建议将轮询间隔设为 25 秒，HTTP 并发节点数设为 4。";
 "PS5 detected. Checking connection…" = "已检测到 PS5，正在检查连接…";
 "PS5 detected. Ready for volunteer worker setup." = "已检测到 PS5，可以设置志愿工作节点。";
 "PS5 detected. Select your console to continue." = "已检测到 PS5。请选择主机以继续。";
@@ -1364,14 +1363,12 @@
 "Enter a valid FTP server port." = "输入有效的 FTP 服务器端口。";
 "Paste your volunteer worker key to enable first-time setup." = "粘贴志愿工作节点密钥以启用首次设置。";
 "Edit configuration" = "编辑配置";
-"Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately." = "以文本方式编辑轮询间隔和 HTTP 并发数，或使用上方控件。更改需另行应用到 PS5。";
 "Polling interval must be 1 to 600 seconds and HTTP workers must be 1 to 8. Server, HTTP mode and emergency stop port stay fixed. Enter worker keys only in the secure key field. Other settings are not supported in this editor." = "轮询间隔必须为 1 至 600 秒，HTTP 并发数必须为 1 至 8。服务器、HTTP 模式和紧急停止端口保持固定。仅在安全密钥字段中输入密钥。此编辑器不支持其他设置。";
 "Check the configuration. Unsupported settings, duplicate keys or invalid values cannot be saved." = "请检查配置。不支持的设置、重复键或无效值无法保存。";
 "Configuration saved and verified. Changes take effect on the next worker launch." = "配置已保存并验证。更改将在下次启动工作节点时生效。";
 "The recorded worker session could not be matched to this PS5. Confirm shutdown before changing its configuration." = "记录的工作节点会话与此 PS5 不匹配。请确认停止后再修改配置。";
 "You can edit the configuration while the worker is running. Changes take effect the next time it starts." = "工作节点运行时可以编辑配置。更改将在下次启动时生效。";
 "Stop the worker and confirm shutdown before replacing its worker key." = "替换工作节点密钥前，请停止节点并确认已停止。";
-"For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch." = "手动设置时，请备份现有配置并合并设置。保留 workerKey 和其他设置。更改将在下次启动时生效。";
 "Confirm this is your PS5. FTP will read the existing configuration over your private network without stopping the worker." = "确认这是您的 PS5。FTP 将通过私有网络读取配置，不会停止工作节点。";
 "Confirm this is your PS5. FTP will back up, save and verify the configuration. Changes take effect on the next worker launch. The worker will not be stopped or restarted." = "确认这是您的 PS5。FTP 将备份、保存并验证配置。更改将在下次启动时生效。不会停止或重启工作节点。";
 "FTP request blocked. Check the selected PS5 and worker state." = "FTP 请求已阻止。请检查所选 PS5 和节点状态。";

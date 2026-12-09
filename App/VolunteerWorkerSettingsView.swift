@@ -284,7 +284,6 @@ private struct VolunteerConfigDocument:FileDocument {
                                 Text("Your draft differs from the last verified PS5 settings. Tap Apply to PS5 to save it.").garlicFont(.caption).foregroundStyle(.orange)
                             }
                         }
-                        Text("Anonymous FTP only for now. Regular settings updates keep the existing worker key. Changes do not start the worker.").garlicFont(.caption).foregroundStyle(.secondary)
                         Text("Configuration backups are stored in /data/garlic/backups. They may contain your worker key. Keep them private. Changes take effect on the next worker launch.").garlicFont(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -296,14 +295,12 @@ private struct VolunteerConfigDocument:FileDocument {
                     } label:{
                         Label("Edit configuration",systemImage:"pencil")
                     }.disabled(blocked)
-                    Text("Edit polling and HTTP workers as text or use the controls above. Changes must be applied to your PS5 separately.").garlicFont(.caption).foregroundStyle(.secondary)
                     Button {UIPasteboard.general.string=config.settingsText} label:{
                         Label("Copy configuration",systemImage:"doc.on.doc")
                     }.disabled(blocked)
                     Button {confirmExport=true} label:{
                         Label("Export configuration",systemImage:"square.and.arrow.up")
                     }.disabled(blocked)
-                    Text("For manual setup, back up the existing console configuration and merge these settings. Keep workerKey and other settings. Changes take effect on the next worker launch.").garlicFont(.caption).foregroundStyle(.secondary)
                     if exportError {Text("Could not export worker configuration.").foregroundStyle(.red)}
                     Link("Official configuration source",destination:URL(string:"https://github.com/earthonion/garlic-worker/blob/v1.7.5/src/config.c")!)
                     DisclosureGroup("How to set up your worker",isExpanded:$showSetupGuide) {
@@ -318,7 +315,7 @@ private struct VolunteerConfigDocument:FileDocument {
                             Text("Return to Contribute as a Worker, tap Start volunteer worker and agree to the consent prompt. Check the PS5 notification and the official contribution page. The app logs delivery but cannot confirm server acceptance.")
                             Text("Manual setup if FTP fails").fontWeight(.semibold)
                             Text("Copy the full config from the GarlicSaves website or use the exported settings with your generated worker key. Back up any existing config. Use an FTP client to save config.ini in /data/garlic/ on your PS5. Then start the worker from the app.")
-                            Text("Keep your key private. Use a trusted local network. Leave the polling interval at 60 seconds and HTTP concurrent workers at 1 to start.").foregroundStyle(.secondary)
+                            Text("Keep your key private. Use a trusted local network. Start with a polling interval of 25 seconds and 4 HTTP concurrent workers.").foregroundStyle(.secondary)
                         }.garlicFont(.caption)
                     }
                 }
