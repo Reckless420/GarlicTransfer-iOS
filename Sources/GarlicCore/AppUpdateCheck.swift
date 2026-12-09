@@ -250,10 +250,10 @@ public enum AppUpdateCheck {
     }
     public static func latest()async throws->AvailableAppBuild? {
         guard let keyFile=Bundle.main.url(forResource:"UpdateSigningKeys",withExtension:"txt"),
-              let data=try? Data(contentsOf:keyFile) else {
+              let keyData=try? Data(contentsOf:keyFile) else {
             throw WorkerError.invalid("Public updates are not available yet.")
         }
-        let signingKeys=updateSigningKeys(data)
+        let signingKeys=updateSigningKeys(keyData)
         guard !signingKeys.isEmpty else{throw WorkerError.invalid("Public updates are not available yet.")}
         let config=URLSessionConfiguration.ephemeral
         OnlineNetworkSettings.apply(OnlineNetworkSettings.savedProxy,to:config)
