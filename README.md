@@ -32,7 +32,7 @@
   <a href="#installation">Installation</a> · <a href="#features">Features</a> · <a href="#getting-started">Getting started</a> · <a href="#credits">Credits</a>
 </p>
 
-> **Release status:** Alpha. This is a standalone native Swift/SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer), pending upstream review. Public IPA downloads and source links become available when the corresponding release is published.
+> **Release status:** Stable 0.4.23 release in preparation. This is a standalone native Swift/SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer), pending upstream review. Public IPA downloads and source links become available when the corresponding release is published.
 
 ## Features
 
@@ -204,7 +204,7 @@ The proposed upstream integration places iOS alongside desktop and Android, subj
 <details>
 <summary><strong>Release packaging and versioning</strong></summary>
 
-Stable releases use `v<version>` and prereleases use `v<version>-beta.1`, `-beta.2` and so on. Stable versions cannot be reused, and existing Git tags are never moved. The IPA filename stays `GarlicTransfer-iOS-<version>.ipa`. Keep the checksum asset and its display label intact: it records the internal build number and Actions run ID for the updater independently of the editable release title and notes. The updated app also accepts legacy `ios-build-` releases as a fallback when no valid version-tagged public release is available. Older installed clients need to install a compatible build manually before they can discover version-tagged public releases.
+Stable releases use `v<version>` and prereleases use `v<version>-beta.1`, `-beta.2` and so on. Existing Git tags are never moved. The gated publication workflow supports a verified newer build under the same managed version tag. Ordinary candidate IPA filenames use `GarlicTransfer-iOS-<version>.ipa`; the current prepared public workflow uses `GarlicTransfer-iOS-<version>-b<build>.ipa`. Keep the checksum asset and its display label intact: it records the internal build number and Actions run ID for the updater independently of the editable release title and notes. The updated app also accepts legacy `ios-build-` releases as a fallback when no valid version-tagged public release is available. Older installed clients need to install a compatible build manually before they can discover version-tagged public releases.
 
 
 </details>
