@@ -111,7 +111,7 @@ private enum UpdateTokenStore {
         revokeDeveloperState()
     }
     private func revokeDeveloperState() {
-        preparedUpdate=nil;publishingRunID=nil
+        preparedUpdate=nil;publishingRunID=nil;preparedIPA=nil;invalidatePreparedApproval()
         supporterPreviewEnabled=false
         supporterPreviewPlan = .monthly
         supporterPreviewDays=18
@@ -166,6 +166,17 @@ private enum UpdateTokenStore {
     @Published private(set) var publishing=false
     @Published private(set) var preparedUpdate:PreparedPublicUpdate?
     @Published private(set) var publishingRunID:Int64?
+    @Published private(set) var lastPreparationRunID=Int64(UserDefaults.standard.string(forKey:"lastPublicPreparationRun") ?? "")
+    @Published private(set) var preparedIPA:URL?
+    @Published private(set) var signedPreflight:SignedPreparedPreflight?
+    private func rememberPreparation(_ run:Int64) {
+        lastPreparationRunID=run
+        UserDefaults.standard.set(String(run),forKey:"lastPublicPreparationRun")
+    }
+    func invalidatePreparedApproval() {
+        signedPreflight=nil
+        if publishMessage=="Signed promotion preflight passed. Nothing was published." {publishMessage=""}
+    }
     @Published private(set) var publishMessage=""
     private var permissionTask:Task<Void,Never>?
     private var permissionGeneration=0
@@ -261,7 +272,7 @@ private enum UpdateTokenStore {
         guard permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{resetPublishingAccess();refreshPublishingAccess();return}
         // The real dispatch is itself an authenticated Actions write request.
         // Never trust a cached permission to bypass GitHub authorization.
-        if prepare {preparedUpdate=nil}
+        if prepare {preparedUpdate=nil;preparedIPA=nil;invalidatePreparedApproval()}
         publishingRunID=nil
         let generation=readGeneration
         publishing=true;publishMessage=preview ? "Requesting publishing preview…" : "Preparing public IPA…"
@@ -272,6 +283,7 @@ private enum UpdateTokenStore {
                 let run=try await ActionsUpdateCheck.dispatchPublicRelease(type,draft:draft,preview:preview,prepare:prepare,token:token)
                 guard self.readGeneration==generation,self.developerAccessGranted,UpdateTokenStore.load()==token else{return}
                 self.publishingRunID=run
+                if prepare {self.rememberPreparation(run)}
                 self.rememberPublishingAccess(.allowed,fingerprint:Data(SHA256.hash(data:Data(token.utf8))))
                 try await self.waitForPublishingRun(run,job:preview ? "publishing-preview" : "publishing-rehearsal",token:token,generation:generation)
                 if prepare {
@@ -293,18 +305,24 @@ private enum UpdateTokenStore {
             }
         }
     }
-    func loadPreparedUpdate(runID:Int64) {
+    func loadPreparedUpdate(runID:Int64,track:Bool=false) {
         guard !busy,developerAccessGranted,canPublish,runID>0,
               let token=UpdateTokenStore.load(),permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{return}
-        preparedUpdate=nil;publishing=true;publishMessage=""
+        preparedUpdate=nil;preparedIPA=nil;invalidatePreparedApproval();publishing=true;publishMessage=""
         let generation=readGeneration
         Task { [weak self] in
             guard let self else{return}
             defer{self.publishing=false}
             do {
+                if track {
+                    self.publishingRunID=runID
+                    try await self.waitForPublishingRun(runID,job:"publishing-rehearsal",token:token,generation:generation)
+                }
                 let prepared=try await ActionsUpdateCheck.preparedUpdate(runID:runID,token:token)
                 guard self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
                 self.preparedUpdate=prepared
+                self.rememberPreparation(runID)
+                self.publishMessage="Prepared IPA verified. Download and test the exact IPA."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Invalid prepared IPA metadata."
             }
@@ -316,7 +334,7 @@ private enum UpdateTokenStore {
         guard prepared.verifiesWithBundledKeys(signature:signature) else {
             publishMessage="Invalid update signature.";return
         }
-        publishing=true;publishMessage="";publishingRunID=nil
+        invalidatePreparedApproval();publishing=true;publishMessage="";publishingRunID=nil
         let generation=readGeneration
         Task { [weak self] in
             guard let self else{return}
@@ -327,9 +345,37 @@ private enum UpdateTokenStore {
                 self.publishingRunID=run
                 try await self.waitForPublishingRun(run,job:"promotion-check",token:token,generation:generation)
                 guard self.preparedUpdate==prepared,self.developerAccessGranted,self.readGeneration==generation,UpdateTokenStore.load()==token else{return}
+                self.signedPreflight=SignedPreparedPreflight(prepared:prepared,signature:signature,checkRunID:run)
                 self.publishMessage="Signed promotion preflight passed. Nothing was published."
             } catch {
                 self.publishMessage=error is WorkerError ? error.localizedDescription : "Could not confirm the release request. Check GitHub Actions before retrying."
+            }
+        }
+    }
+    func downloadPreparedIPA(_ prepared:PreparedPublicUpdate) {
+        guard !busy,developerAccessGranted,canPublish,preparedUpdate==prepared,
+              let token=UpdateTokenStore.load(),permissionFingerprint==Data(SHA256.hash(data:Data(token.utf8))) else{return}
+        preparedIPA=nil;downloading=true;downloadProgress=nil;publishMessage="Downloading IPA…"
+        let generation=readGeneration
+        downloadTask=Task { [weak self] in
+            guard let self else{return}
+            defer{self.downloading=false;self.downloadTask=nil}
+            do {
+                let build=try await ActionsUpdateCheck.preparedDownloadBuild(prepared,token:token)
+                let file=try await UpdateIPADownload.fetch(build:build,token:token,progress:{[weak self] fraction in
+                    await MainActor.run {
+                        guard let self,self.downloading else{return}
+                        self.downloadProgress=fraction
+                        self.publishMessage=fraction==1 ? "Verifying IPA…" : "Downloading IPA…"
+                    }
+                })
+                await self.refreshReadAccess()
+                guard self.developerAccessGranted,self.readGeneration==generation,
+                      UpdateTokenStore.load()==token,self.preparedUpdate==prepared,!Task.isCancelled else{return}
+                self.preparedIPA=file
+                self.publishMessage="Prepared IPA verified. Download and test the exact IPA."
+            } catch {
+                self.publishMessage=Task.isCancelled ? "Download cancelled." : (error is WorkerError ? error.localizedDescription : "Unable to download IPA. Check your connection or browse GitHub builds.")
             }
         }
     }
@@ -786,6 +832,11 @@ private enum UpdateTokenStore {
                         Text("Build the selected version and build number and rehearse publishing. No release, tag or README will be changed.")
                     }
                 PreparedPublishingControls(monitor:monitor)
+                    .onChange(of:publishVersion){_,_ in monitor.invalidatePreparedApproval()}
+                    .onChange(of:publishBuild){_,_ in monitor.invalidatePreparedApproval()}
+                    .onChange(of:releaseNotes){_,_ in monitor.invalidatePreparedApproval()}
+                    .onChange(of:releaseType){_,_ in monitor.invalidatePreparedApproval()}
+                    .onChange(of:updateREADME){_,_ in monitor.invalidatePreparedApproval()}
                 Button {} label:{Label("Push Public Update",systemImage:"arrow.up.circle")}
                     .disabled(true)
                 Text("Publishing is locked during candidate preview testing.").garlicFont(.caption).foregroundStyle(.secondary)
@@ -948,6 +999,16 @@ private struct UpdateSigningDocument:FileDocument {
                     Text(prepared.sha256).font(.system(.caption,design:.monospaced)).textSelection(.enabled)
                 }
                 Link(destination:prepared.runPage){Label("View prepared IPA",systemImage:"safari")}
+                Button {monitor.downloadPreparedIPA(prepared)} label:{Label("Download IPA",systemImage:"arrow.down.circle")}
+                    .disabled(monitor.busy)
+                if let file=monitor.preparedIPA {
+                    ShareLink(item:file){Label("Share IPA",systemImage:"square.and.arrow.up")}
+                        .disabled(monitor.busy)
+                }
+                if monitor.downloading {
+                    if let fraction=monitor.downloadProgress {ProgressView(value:fraction)} else {ProgressView()}
+                    Button("Cancel download"){monitor.cancelDownload()}
+                }
                 Button {
                     document=UpdateSigningDocument(data:prepared.metadata)
                     exportError=false;exporting=true
@@ -966,12 +1027,19 @@ private struct UpdateSigningDocument:FileDocument {
         .fileExporter(isPresented:$exporting,document:document,contentType:.plainText,defaultFilename:"update-signing.txt"){result in
             if case .failure=result {exportError=true}
         }
-        .onChange(of:runInput){_,_ in signature=""}
+        .onChange(of:runInput){_,_ in signature="";monitor.invalidatePreparedApproval()}
+        .onChange(of:signature){_,_ in monitor.invalidatePreparedApproval()}
         .onChange(of:monitor.preparedUpdate){_,value in
             signature=""
             if let value {runInput=String(value.runID)}
         }
-        .onAppear {if let prepared=monitor.preparedUpdate {runInput=String(prepared.runID)}}
+        .onAppear {
+            if let prepared=monitor.preparedUpdate {runInput=String(prepared.runID)}
+            else if let run=monitor.lastPreparationRunID,run>0 {
+                runInput=String(run)
+                monitor.loadPreparedUpdate(runID:run,track:true)
+            }
+        }
     }
 }
 
