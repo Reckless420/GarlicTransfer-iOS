@@ -208,3 +208,16 @@ Stable releases use `v<version>` and prereleases use `v<version>-beta.1`, `-beta
 
 
 </details>
+
+## Release History
+
+<!-- garlic-release-history:start -->
+## v0.4.23
+Latest build: 509
+
+### Build 509 - Initial release
+- Validate exact public release proof and run candidate CI
+
+<!-- garlic-source:e97f8ea29aa6fff9bb0439b06a9cddadd3d68adc -->
+
+<!-- garlic-release-history:end -->
