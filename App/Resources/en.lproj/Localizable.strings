@@ -1524,3 +1524,11 @@
 "%lld / %lld" = "%lld / %lld";
 
 "Delete all saves from this date" = "Delete all saves from this date";
+
+// Compact free queue status
+"Free queue status unavailable" = "Free queue status unavailable";
+"High traffic" = "High traffic";
+"Queue available" = "Queue available";
+"New free jobs are paused. Your saves and accepted jobs are kept." = "New free jobs are paused. Your saves and accepted jobs are kept.";
+"Jobs may take longer than usual." = "Jobs may take longer than usual.";
+"Space is available for new free jobs." = "Space is available for new free jobs.";

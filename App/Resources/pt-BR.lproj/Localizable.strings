@@ -1524,3 +1524,11 @@
 "%lld / %lld" = "%lld / %lld";
 
 "Delete all saves from this date" = "Excluir todos os saves desta data";
+
+// Compact free queue status
+"Free queue status unavailable" = "Status da fila gratuita indisponível";
+"High traffic" = "Tráfego intenso";
+"Queue available" = "Fila disponível";
+"New free jobs are paused. Your saves and accepted jobs are kept." = "Novas tarefas gratuitas estão pausadas. Seus saves e as tarefas aceitas são mantidos.";
+"Jobs may take longer than usual." = "As tarefas podem demorar mais que o normal.";
+"Space is available for new free jobs." = "Há espaço para novas tarefas gratuitas.";

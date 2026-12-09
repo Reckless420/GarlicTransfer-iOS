@@ -1524,3 +1524,11 @@
 "%lld / %lld" = "%lld / %lld";
 
 "Delete all saves from this date" = "删除此日期的所有存档";
+
+// Compact free queue status
+"Free queue status unavailable" = "免费队列状态不可用";
+"High traffic" = "流量较高";
+"Queue available" = "队列可用";
+"New free jobs are paused. Your saves and accepted jobs are kept." = "新的免费任务已暂停。您的存档和已接受的任务将保留。";
+"Jobs may take longer than usual." = "任务可能比平时耗时更长。";
+"Space is available for new free jobs." = "队列有空间接收新的免费任务。";
