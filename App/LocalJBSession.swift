@@ -342,12 +342,53 @@ final class LocalJBSession:@unchecked Sendable {
             catch {throw WorkerError.invalid("\(stage). \(error.localizedDescription)")}
         }}
     }
-    func prepareVolunteerPayload(report:@Sendable (String) async -> Void = {_ in})async throws->Data {
-        let (data,response)=try await URLSession.shared.data(from:VolunteerWorkerRelease.url)
-        guard (response as? HTTPURLResponse)?.statusCode==200 else{throw WorkerError.invalid("Official worker download failed.")}
-        await report("Official worker downloaded.")
+    struct PreparedVolunteerPayload:Sendable {
+        let release:VolunteerWorkerRelease.Payload
+        let bytes:Data
+    }
+    private final class VolunteerDownloadRedirects:NSObject,URLSessionTaskDelegate,@unchecked Sendable {
+        let allowAssetRedirect:Bool
+        init(allowAssetRedirect:Bool){self.allowAssetRedirect=allowAssetRedirect}
+        func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping @Sendable (URLRequest?)->Void) {
+            guard allowAssetRedirect,let url=request.url,url.scheme=="https",
+                  url.user==nil,url.password==nil,url.port==nil,
+                  ["release-assets.githubusercontent.com","objects.githubusercontent.com"].contains(url.host ?? "") else{
+                completionHandler(nil);return
+            }
+            completionHandler(request)
+        }
+    }
+    private static func volunteerDownload(_ url:URL,limit:Int,asset:Bool)async throws->Data {
+        let config=URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest=15;config.timeoutIntervalForResource=60
+        config.urlCache=nil;config.httpCookieStorage=nil;config.urlCredentialStorage=nil
+        config.httpShouldSetCookies=false
+        let session=URLSession(configuration:config,delegate:VolunteerDownloadRedirects(allowAssetRedirect:asset),delegateQueue:nil)
+        defer{session.invalidateAndCancel()}
+        var request=URLRequest(url:url)
+        if !asset {request.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")}
+        let (stream,response)=try await session.bytes(for:request)
+        guard let http=response as? HTTPURLResponse,http.statusCode==200,
+              response.expectedContentLength<=Int64(limit) else{throw WorkerError.invalid("Official worker download failed.")}
+        var data=Data()
+        for try await byte in stream {
+            guard data.count<limit else{throw WorkerError.invalid("Official worker integrity check failed. Nothing was sent to the PS5.")}
+            data.append(byte)
+        }
+        return data
+    }
+    static func latestVolunteerRelease()async throws->VolunteerWorkerRelease.Payload {
+        let url=URL(string:"https://api.github.com/repos/earthonion/garlic-worker/releases/latest")!
+        let data=try await volunteerDownload(url,limit:256*1024,asset:false)
+        guard let release=VolunteerWorkerRelease.latestPayload(data) else{throw WorkerError.invalid("Official worker integrity check failed. Nothing was sent to the PS5.")}
+        return release
+    }
+    func prepareVolunteerPayload(report:@Sendable (String) async -> Void = {_ in})async throws->PreparedVolunteerPayload {
+        let release=try await Self.latestVolunteerRelease()
+        let data=try await Self.volunteerDownload(release.url,limit:release.size,asset:true)
+        await report("Official worker downloaded. "+release.version)
         let digest=SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
-        guard VolunteerWorkerRelease.matchesPayload(size:data.count,digest:digest,hasELFMagic:data.starts(with:[0x7f,0x45,0x4c,0x46])) else{
+        guard release.matchesPayload(size:data.count,digest:digest,hasELFMagic:data.starts(with:[0x7f,0x45,0x4c,0x46])) else{
             throw WorkerError.invalid("Official worker integrity check failed. Nothing was sent to the PS5.")
         }
         await report("Payload size, SHA-256 and ELF header verified.")
@@ -356,14 +397,15 @@ final class LocalJBSession:@unchecked Sendable {
             try requireVolunteerPortsFree()
         }}
         await report("PS5 preflight checks passed.")
-        return data
+        return PreparedVolunteerPayload(release:release,bytes:data)
     }
-    func deliverVolunteerPayload(_ bytes:Data)async throws {
+    func deliverVolunteerPayload(_ prepared:PreparedVolunteerPayload)async throws {
         try await background{[self] in try synchronized{
             try verifyConsole()
             try requireVolunteerPortsFree()
+            let bytes=prepared.bytes
             let digest=SHA256.hash(data:bytes).map{String(format:"%02x",$0)}.joined()
-            guard VolunteerWorkerRelease.matchesPayload(size:bytes.count,digest:digest,hasELFMagic:bytes.starts(with:[0x7f,0x45,0x4c,0x46])) else{throw WorkerError.invalid("Official worker integrity check failed.")}
+            guard prepared.release.matchesPayload(size:bytes.count,digest:digest,hasELFMagic:bytes.starts(with:[0x7f,0x45,0x4c,0x46])) else{throw WorkerError.invalid("Official worker integrity check failed.")}
             let fd=try connect(VolunteerWorkerRelease.loaderPort,deadline:Date().addingTimeInterval(5))
             defer{Darwin.close(fd)}
             try NativePairing.send(fd,data:bytes,deadline:Date().addingTimeInterval(30))

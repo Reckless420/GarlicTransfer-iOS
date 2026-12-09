@@ -14,19 +14,17 @@ import GarlicCore
     @State private var askStart=false
     @State private var askStop=false
     @State private var askClear=false
-    @State private var payloadStatus:VolunteerWorkerRelease.Status = .unknown
+    @State private var latestPayload:VolunteerWorkerRelease.Payload?
     var body:some View {
         List {
             Group {
                 Section("Contribute as a Worker") {
                     Text("Volunteer your own jailbroken PS5 to process GarlicSaves community jobs.")
                     LabeledContent("Official payload") {
-                        Text(VolunteerWorkerRelease.version)
-                            .foregroundStyle(payloadStatus == .current ? Color.green : (payloadStatus == .different ? Color.orange : Color.secondary))
+                        Text(latestPayload?.version ?? "—")
+                            .foregroundStyle(latestPayload != nil ? Color.green : Color.secondary)
                     }
-                    if payloadStatus == .different {
-                        Text("A different official release is available. This app uses its verified pinned payload.").garlicFont(.caption).foregroundStyle(.secondary)
-                    }
+                    Text("The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically.").garlicFont(.caption).foregroundStyle(.secondary)
                     Link("Official worker source",destination:URL(string:"https://github.com/earthonion/garlic-worker")!)
                     Link("GarlicSaves contribution guide",destination:URL(string:"https://garlicsaves.com/contribute")!)
                     DisclosureGroup("Worker setup") {
@@ -91,16 +89,10 @@ import GarlicCore
             }.listRowBackground(palette.card)
         }.garlicListBackground(palette.background).navigationTitle("Contribute as a Worker")
         .task {
-            payloadStatus = .unknown
-            let session=URLSession(configuration:.ephemeral)
-            defer{session.finishTasksAndInvalidate()}
+            latestPayload=nil
             do {
-                var request=URLRequest(url:URL(string:"https://api.github.com/repos/earthonion/garlic-worker/releases/latest")!)
-                request.timeoutInterval=10
-                request.setValue("application/vnd.github+json",forHTTPHeaderField:"Accept")
-                let (data,response)=try await session.data(for:request)
-                guard !Task.isCancelled,(response as? HTTPURLResponse)?.statusCode==200 else{return}
-                payloadStatus=VolunteerWorkerRelease.status(latestReleaseJSON:data)
+                let release=try await LocalJBSession.latestVolunteerRelease()
+                if !Task.isCancelled {latestPayload=release}
             }catch{}
         }
         .confirmationDialog("Start the official volunteer worker?",isPresented:$askStart,titleVisibility:.visible) {

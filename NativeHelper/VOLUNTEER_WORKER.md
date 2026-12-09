@@ -1,8 +1,9 @@
 # Contribute as a Worker
 
 This experimental controller is separate from personal save processing. It
-downloads the official upstream PS5 release v1.7.5 only when the user consents
-to launch, verifies its published byte size and SHA-256, and sends it to the
+downloads the latest stable official upstream PS5 release only when the user consents
+to launch, with v1.7.8 as the reviewed minimum. It verifies the published byte size,
+SHA-256 and ELF header, then sends it to the
 configured JB PS5 on the same private subnet via port 9021. No payload is
 bundled or modified, and no iOS account key or save archive is transmitted
 by the controller. The worker uses its own existing console config or its
@@ -10,7 +11,7 @@ upstream defaults, including its own worker identifier. The user must confirm
 GarlicSaves configuration and stop any existing worker. The app cannot inspect
 the console's config, and does not configure the worker automatically.
 
-The official v1.7.5 source starts its own polling loop and a configurable
+The official worker source starts its own polling loop and a configurable
 TCP kill switch (default 8088). The default connection uses HTTP; the worker
 does not expose authenticated identity, job status, or a graceful shutdown
 API. The app only supports the default kill port. Port checks do not establish
@@ -59,6 +60,8 @@ The key generation button opens the official HTTPS contribution page in a system
 
 The configuration export preview has an Edit configuration action. The text editor accepts the same credential-free settings as the simple controls, including any whole-second polling interval from 30 to 600 and HTTP concurrency 1 to 8. It validates before saving the local draft. Fixed server and stop settings cannot be redirected, and worker keys and unsupported options are rejected. Saving does not write to the PS5. FTP application still requires separate consent. Existing settings can be updated during an app-recorded delivered volunteer session on the same PS5. First-time setup and key replacement still require shutdown. Existing other settings on the console remain preserved.
 
-The pinned v1.7.5 worker loads config.ini once in src/ps5/main.c and uses the loaded values in its polling loops. Editing the existing file does not reload the running process. The app permits FTP reads and polling/concurrency updates during its own matching delivered session without stopping or restarting it. Key replacement, first-time setup, duplicate deployment and personal local operations remain protected. Changes take effect on the next worker launch. No live reload or graceful stop is claimed.
+The reviewed worker loads config.ini once in src/ps5/main.c and uses the loaded values in its polling loops. Editing the existing file does not reload the running process. The app permits FTP reads and polling/concurrency updates during its own matching delivered session without stopping or restarting it. Key replacement, first-time setup, duplicate deployment and personal local operations remain protected. Changes take effect on the next worker launch. No live reload or graceful stop is claimed.
 
 FTP diagnostics distinguish read, unchanged, created and updated results. The UI shows the last verified polling interval and HTTP worker count separately from the editable draft. Logs include requested and verified numerical settings and the failing FTP stage, never the worker key. The upload data socket closes before the final FTP reply. Compatibility with individual PS5 FTP servers still requires testing.
+
+Automatic release selection trusts the official earthonion/garlic-worker GitHub release metadata for newer versions, not an independently signed upstream manifest. Only stable, non-draft, version-tagged PS5 assets with an uploaded state, bounded size, exact official URL and SHA-256 are accepted. The v1.7.8 baseline is still digest-pinned. Lookup or verification failures prevent launch; no stale fallback is used. The running worker is never restarted or killed to update it. Configuration, receipts and explicit launch consent remain unchanged. The personal helper is not affected.

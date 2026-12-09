@@ -1554,3 +1554,5 @@
 "A new version of GarlicTransfer is available." = "GarlicTransfer 有新版本可用。";
 "View Update" = "查看更新";
 "Later" = "稍后";
+
+"The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically." = "每次获准启动时都会下载最新稳定版工作程序。正在运行的工作程序不会自动重启。";

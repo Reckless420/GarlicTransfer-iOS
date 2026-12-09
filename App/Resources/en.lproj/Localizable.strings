@@ -1554,3 +1554,5 @@
 "A new version of GarlicTransfer is available." = "A new version of GarlicTransfer is available.";
 "View Update" = "View Update";
 "Later" = "Later";
+
+"The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically." = "The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically.";

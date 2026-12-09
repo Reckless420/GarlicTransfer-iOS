@@ -1554,3 +1554,5 @@
 "A new version of GarlicTransfer is available." = "Uma nova versão do GarlicTransfer está disponível.";
 "View Update" = "Ver atualização";
 "Later" = "Mais tarde";
+
+"The latest stable worker is downloaded at each approved launch. Running workers are not restarted automatically." = "A versão estável mais recente do worker é baixada a cada inicialização autorizada. Workers em execução não são reiniciados automaticamente.";
