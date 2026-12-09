@@ -32,7 +32,7 @@
   <a href="#installation">Installation</a> · <a href="#features">Features</a> · <a href="#getting-started">Getting started</a> · <a href="#credits">Credits</a>
 </p>
 
-> **Release status:** Stable 0.4.23 release in preparation. This is a standalone native Swift/SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer), pending upstream review. Public IPA downloads and source links become available when the corresponding release is published.
+> **Release status:** Stable 0.4.23 release in preparation. This is a standalone native Swift/SwiftUI port of [GarlicTransfer](https://github.com/earthonion/GarlicTransfer). The initial iOS contribution was merged upstream in [PR #70](https://github.com/earthonion/GarlicTransfer/pull/70); this standalone repository continues to develop and distribute its own builds. Public IPA downloads and source links become available when the corresponding release is published.
 
 ## Features
 
@@ -197,7 +197,7 @@ xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS \
 
 The [CI workflow](.github/workflows/ios.yml) also bundles the GPL local worker and verifies its SHA-256. The release candidate builds the name-only variant from pinned source using `Scripts/BuildRenamedLocalHelper.sh`, verifies the generated manifest and retains corresponding source in the CI helper artifact. Other builds use the original checksum-pinned binary. Application and helper licenses and source notices are bundled. Use the same helper steps for equivalent local builds. No private signing credentials are needed for the ad-hoc signing stage. The local build command above compiles without signing, while CI signs nested code and the app with `codesign --sign -`, verifies the result and packages it. Public releases include the ad-hoc signed IPA and its SHA-256 checksum.
 
-The proposed upstream integration places iOS alongside desktop and Android, subject to maintainer approval.
+The initial upstream integration places iOS alongside desktop and Android. Subsequent standalone changes require a separately reviewed synchronization before claiming upstream parity.
 
 </details>
 
