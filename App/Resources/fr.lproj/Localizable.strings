@@ -1215,7 +1215,6 @@
 "Official payload" = "Payload officiel";
 "Official worker source" = "Source du worker officiel";
 "GarlicSaves contribution guide" = "Guide de contribution GarlicSaves";
-"The worker runs on the PS5, not this device. It can continue when this app is closed. It uses the console's existing worker configuration, or upstream defaults. No personal API key is sent." = "Le worker s’exécute sur la PS5, pas sur cet appareil. Il peut continuer lorsque l’app est fermée. Il utilise la configuration de la console ou les valeurs officielles par défaut. Aucune clé API personnelle n’est envoyée.";
 "Worker controls" = "Commandes du worker";
 "Volunteer session pending shutdown confirmation" = "Session de contribution en attente de confirmation d’arrêt";
 "Check worker port" = "Vérifier le port du worker";

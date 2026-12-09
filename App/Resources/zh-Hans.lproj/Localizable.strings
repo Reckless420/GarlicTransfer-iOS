@@ -1215,7 +1215,6 @@
 "Official payload" = "官方载荷";
 "Official worker source" = "官方工作节点源码";
 "GarlicSaves contribution guide" = "GarlicSaves 贡献指南";
-"The worker runs on the PS5, not this device. It can continue when this app is closed. It uses the console's existing worker configuration, or upstream defaults. No personal API key is sent." = "工作节点在 PS5 上运行，而非此设备。关闭应用后仍可能继续运行。它使用主机现有配置或上游默认配置，不会发送个人 API 密钥。";
 "Worker controls" = "工作节点控制";
 "Volunteer session pending shutdown confirmation" = "贡献会话等待确认停止";
 "Check worker port" = "检查工作节点端口";

@@ -34,8 +34,6 @@ import GarlicCore
                         Text("4. Start the volunteer worker and confirm consent. Check your PS5 notification and GarlicSaves contribution page.")
                         Text("For lower resource use, try a polling interval of 60 or 120 seconds. The worker stops when the console shuts down or enters rest mode. Automatic startup is optional and must be configured on your PS5.")
                     }.garlicFont(.caption)
-                    Text("The worker runs on the PS5, not this device. It can continue when this app is closed. It uses the console's existing worker configuration, or upstream defaults. No personal API key is sent.")
-                        .garlicFont(.caption).foregroundStyle(.secondary)
                 }
                 Section("Worker configuration") {
                     NavigationLink {LocalJBWorkerSettingsView(model:model,volunteerSetup:true)} label:{
