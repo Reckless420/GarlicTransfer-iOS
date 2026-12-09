@@ -1567,3 +1567,27 @@
 "Sign the exact exported file offline after testing the IPA. Paste only the Base64 signature, never your private key." = "Signez hors ligne le fichier exporté exact après avoir testé l’IPA. Collez uniquement la signature Base64, jamais votre clé privée.";
 "Ed25519 signature" = "Signature Ed25519";
 "Verify signature and rehearse" = "Vérifier la signature et simuler";
+
+// Secure public publishing
+"Publishing workflow queued." = "Flux de publication en attente.";
+"Publishing workflow running." = "Flux de publication en cours.";
+"Publishing workflow failed or was cancelled." = "Le flux de publication a échoué ou a été annulé.";
+"Prepared IPA verified. Download and test the exact IPA." = "IPA préparé vérifié. Téléchargez et testez cet IPA exact.";
+"Publishing preview completed." = "Aperçu de publication terminé.";
+"Signed promotion preflight passed. Nothing was published." = "La vérification préalable signée a réussi. Rien n’a été publié.";
+"Exact tested IPA approved." = "IPA exact testé approuvé.";
+"Signed preflight verified" = "Vérification préalable signée validée";
+"Tested IPA approved" = "IPA testé approuvé";
+"Approve tested IPA" = "Approuver l’IPA testé";
+"Approve this exact tested IPA?" = "Approuver cet IPA exact testé ?";
+"Confirm you physically tested the original IPA with this SHA-256. This does not publish anything." = "Confirmez avoir testé sur un appareil l’IPA original avec ce SHA-256. Rien ne sera publié.";
+"Live promotion is locked or could not be verified." = "La publication est verrouillée ou n’a pas pu être vérifiée.";
+"Prepared source must be contained in main before publication." = "Le code source préparé doit être inclus dans main avant publication.";
+"Public release could not be verified." = "La version publique n’a pas pu être vérifiée.";
+"Previous publication must be reconciled in GitHub Actions." = "La publication précédente doit être vérifiée dans GitHub Actions.";
+"Public release verified." = "Version publique vérifiée.";
+"Check publication result" = "Vérifier le résultat de publication";
+"Enter PUBLISH followed by the exact SHA-256. The owner must enable live promotion and the prepared source must be on main." = "Saisissez PUBLISH suivi du SHA-256 exact. Le propriétaire doit autoriser la publication et le code préparé doit être dans main.";
+"Publication confirmation" = "Confirmation de publication";
+"Publish this exact IPA?" = "Publier cet IPA exact ?";
+"This requests a public release only if every server-side gate passes." = "Cela demande une publication publique uniquement si tous les contrôles côté serveur sont satisfaits.";
