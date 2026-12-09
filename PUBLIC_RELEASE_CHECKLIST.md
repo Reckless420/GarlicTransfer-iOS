@@ -1,4 +1,6 @@
-# Public alpha release checklist
+# Stable public release checklist
+
+Target: stable 0.4.23. No public promotion has been approved by this checklist. Historical audit and hardware evidence applies to the identified builds, not automatically to the final prepared IPA.
 
 The source repository is a standalone iOS contribution for upstream review. Historical private development data and builds must not be copied into the public project.
 
@@ -12,13 +14,18 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [x] Preserve the GPL-3.0 license, upstream source attribution and third-party notices.
 - [x] Exclude bundled game cover artwork files and third-party EBT logo artwork from default builds.
 - [ ] Review rights for the bundled game-cover URL index and opt-in runtime artwork requests before official upstream distribution. The build can exclude the index with ENABLE_GAME_COVER_INDEX=false.
-- [x] Use pinned GitHub Actions, minimal job permissions and opt-in alpha release publication.
+- [x] Use pinned GitHub Actions, minimal job permissions and gated, exact-artifact public promotion.
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
 - [x] Run a dedicated secret scanner against the full reachable history. See the December 7 [security audit](SECURITY_AUDIT.md) for the fresh redacted reachable-history scan.
 - [ ] Confirm remaining branding permissions with the upstream maintainer, including origin and redistribution rights for Angel Garlic and Enhanced Garlic artwork.
 - [ ] Confirm and configure branch protection before promotion. The public API reported no active rules for main or the RC. Verify private vulnerability reporting, environment approvals and repository secrets. Keep the private development archive separate.
 
 ## Binary release gate
+
+- [x] RC run 414 on `fc648f4c32c1c868e02f653542f2526566c110b1` passed the Swift core, localization, IPA validation, renamed personal-helper and native iOS build steps. See [CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48202954778) and [candidate artifact](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/48202954778/artifacts/16237925242). Stable preparation, source generation and promotion were skipped. This is not the final schema-2 prepared IPA.
+- [x] Maintainer reported that everything tested on the latest candidate worked on December 8, 2026. The specific device, firmware, operations and edge cases were not enumerated. Retain this evidence and avoid repeating unchanged successful workflows unnecessarily.
+- [ ] Record the exact stable preparation run, raw IPA SHA-256, source commit and focused hardware sign-off. Verify the rebuilt personal helper on hardware if exposed in the release, or restrict it appropriately. Preserve corresponding modified source and build instructions.
+- [ ] Resolve final public IPA filename policy before preparation. Current promotion requires a build-specific asset name; a version-only name requires coordinated workflow/updater/source validation.
 
 - [x] Successful Swift core tests and native iOS build on clean candidate source `6268da7`. See [native CI](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394) and [validated 0.4.23 build 446](https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/47766629394/artifacts/16036716619).
 - [x] Physical testing confirmed an Ethernet-connected PS5 with an iPhone on Wi-Fi.
@@ -31,7 +38,7 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [ ] Verify variable-size original CoW on hardware using a separate opt-in build and disposable backups. Include growth, shrink, capacity rejection and in-game loading.
 - [ ] Verify that transferred saves work in-game. Local JB Worker, ReRegion and LiveContainer remain experimental or require additional testing.
 - [ ] Verify anonymous public update checks, IPA checksum validation and signer handoffs. Resolve the independent update signature and enforcement decision in [the security audit](SECURITY_AUDIT.md).
-- [ ] Publish the tested unsigned alpha IPA and SHA-256 checksum from the reviewed source commit.
+- [ ] Publish the exact tested, ad-hoc signed stable IPA, SHA-256 checksum and stable sideload sources from the reviewed source commit after explicit digest approval.
 
 GitHub Actions builds candidate IPAs without publishing. Live promotion stays disabled until explicitly approved and requires a separate main-branch dispatch confirming the exact prepared IPA digest.
 
