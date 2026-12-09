@@ -1005,10 +1005,10 @@
 "Sony, PlayStation and PS5 are trademarks of their respective owners. This is an unofficial project." = "Sony, PlayStation et PS5 sont des marques de leurs propriétaires respectifs.\nCe projet est non officiel.";
 "Licenses" = "Licences";
 "Third-party notices" = "Mentions de tiers";
-"Local JB Bug Report" = "Rapport de bug JB local";
-"Local JB testing & reports" = "Tests et rapports JB locaux";
+"Worker Bug Report" = "Rapport de bug du worker";
+"Local JB testing" = "Tests JB locaux";
 "Local JB Tester Diagnostics" = "Diagnostics de test JB local";
-"Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here." = "Lancez d’abord les diagnostics de connexion ci-dessus.\nTestez ensuite une copie de sauvegarde ou préparez un rapport ici.";
+"Run the connection diagnostics above first. Then test a disposable save." = "Lancez d’abord les diagnostics de connexion ci-dessus. Testez ensuite une copie de sauvegarde.";
 "App tests & bug report" = "Tests de l’app et rapport de bug";
 "App Tester Diagnostics" = "Diagnostics de test de l’app";
 "Connection check results" = "Résultats de connexion";
@@ -1017,7 +1017,6 @@
 "Local save processing test" = "Test de traitement local des sauvegardes";
 "Select a JB PS5 and verify the worker before testing a save." = "Sélectionnez une PS5 jailbreakée et vérifiez le worker avant de tester une sauvegarde.";
 "Preview and copy your report, then paste it into the GitHub issue. Nothing is submitted automatically." = "Prévisualisez et copiez votre rapport, puis collez-le dans le ticket GitHub.\nRien n’est envoyé automatiquement.";
-"Open Local JB bug report" = "Ouvrir le rapport de bug JB local";
 "Open bug report" = "Ouvrir le rapport de bug";
 "Not tested in this session" = "Non testé durant cette session";
 "Locked" = "Verrouillé";
@@ -1046,7 +1045,6 @@
 "Download and upload still require Sony discovery and console pairing; a worker greeting alone does not authorize transfers." = "Le téléchargement et l’envoi nécessitent toujours la détection Sony et l’appairage de la console. Le message d’accueil du worker ne suffit pas à autoriser les transferts.";
 "Enable automatic deployment under Local worker controls or start the correct local helper manually." = "Activez le déploiement automatique dans les commandes du worker local ou démarrez manuellement le helper local approprié.";
 "Experimental decrypted saves" = "Sauvegardes déchiffrées expérimentales";
-"For a native CoW finalization failure, include activity logs and ask the console owner for the relevant lines of /data/garlic/log.txt. Review logs for private data before sharing." = "En cas d’échec de finalisation CoW native, incluez les journaux d’activité et demandez au propriétaire de la console les lignes pertinentes de /data/garlic/log.txt.\nVérifiez les données privées avant le partage.";
 "Garlic Local Worker (garlic-local-worker.elf) is the separate upstream GarlicTransfer helper bundled with this app. It provides the local Oracle (9022), worker (9023) and shutdown control (9024). You do not need to load the GarlicSaves server worker for local processing." = "Garlic Local Worker (garlic-local-worker.elf) est le helper GarlicTransfer distinct intégré à cette app.\nIl fournit l’Oracle local (9022), le worker (9023) et la commande d’arrêt (9024).\nLe worker serveur GarlicSaves n’est pas nécessaire au traitement local.";
 "Garlic Worker (garlic-worker-ps5.elf) connects to the GarlicSaves server. It does not provide the local worker protocol used by this app." = "Garlic Worker (garlic-worker-ps5.elf) se connecte au serveur GarlicSaves.\nIl ne fournit pas le protocole de worker local utilisé par cette app.";
 "Local helper setup" = "Configuration du helper local";

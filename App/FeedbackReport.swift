@@ -96,16 +96,8 @@ import Darwin
         #endif
     }
 
-    static func localJBIssueURL()->URL? {
-        var components=URLComponents()
-        components.scheme="https"
-        components.host="github.com"
-        components.path="/jxz4y/GarlicTransfer-iOS/issues/new"
-        components.queryItems=[
-            URLQueryItem(name:"template",value:"local_jb_bug_report.md"),
-            URLQueryItem(name:"title",value:"[Local JB] ")
-        ]
-        return components.url
+    static func workerIssueURL()->URL? {
+        URL(string:"https://github.com/earthonion/garlic-worker/issues/new")
     }
 
     static func bugMetadata(backend:String,transferBackend:String,proxyEnabled:Bool)->String {

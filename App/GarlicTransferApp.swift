@@ -4921,8 +4921,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         .navigationTitle(model.localized("Settings"))
         .alert("Submit Feedback",isPresented:$showFeedbackOptions) {
             Button("Bug Report") {showBugReport=true}
-            Button("Local JB Bug Report") {
-                if let url=FeedbackReport.localJBIssueURL(){openURL(url)}
+            Button("Worker Bug Report") {
+                if let url=FeedbackReport.workerIssueURL(){openURL(url)}
             }
             Button("Other") {openFeedback(bug:false)}
             Button("Cancel",role:.cancel) {}

@@ -58,7 +58,7 @@ The app does not include PSN account IDs, worker credentials or save contents in
 
 ## Feedback and diagnostic reports
 
-Submit Feedback opens a GitHub issue draft in your browser. Bug report drafts include your device model, iOS and app versions, build number, Oracle backend and whether the network proxy is enabled. Credentials, account IDs, IP addresses, saves and logs are not automatically attached. GitHub receives the draft URL when you open it.
+Submit Feedback opens a GitHub issue draft in your browser. Bug report drafts include your device model, iOS and app versions, build number, Oracle backend and whether the network proxy is enabled. Credentials, account IDs, IP addresses, saves and logs are not automatically attached. GitHub receives the draft URL when you open it. Worker Bug Report opens the upstream garlic-worker issue form without adding device metadata or logs.
 
 Activity history is kept for three hours by default, or until you clear it if you choose that setting. Upload and volunteer histories each retain up to 500 entries and have separate clear controls.
 

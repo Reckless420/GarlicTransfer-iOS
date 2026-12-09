@@ -247,11 +247,11 @@ import GarlicCore
                 Text(model.localized(privacyMode ? "Hidden in Privacy mode" : model.status)).garlicFont(.caption).foregroundStyle(.secondary)
                 Text("The PS5 must already be jailbroken with a compatible ELF listener. Local save processing is experimental. Only helpers started by the app are stopped automatically.").garlicFont(.caption).foregroundStyle(.secondary)
             }
-            Section("Local JB testing & reports") {
+            Section("Local JB testing") {
                 NavigationLink {TesterDiagnosticsView(model:model,localJB:true)} label:{
                     Label("Local JB Tester Diagnostics",systemImage:"stethoscope")
                 }
-                Text("Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here.").garlicFont(.caption).foregroundStyle(.secondary)
+                Text("Run the connection diagnostics above first. Then test a disposable save.").garlicFont(.caption).foregroundStyle(.secondary)
             }
             } else {
                 Section("Worker configuration") {

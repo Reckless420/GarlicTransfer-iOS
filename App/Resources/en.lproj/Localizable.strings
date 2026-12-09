@@ -1005,10 +1005,10 @@
 "Sony, PlayStation and PS5 are trademarks of their respective owners. This is an unofficial project." = "Sony, PlayStation and PS5 are trademarks of their respective owners.\nThis is an unofficial project.";
 "Licenses" = "Licenses";
 "Third-party notices" = "Third-party notices";
-"Local JB Bug Report" = "Local JB Bug Report";
-"Local JB testing & reports" = "Local JB testing & reports";
+"Worker Bug Report" = "Worker Bug Report";
+"Local JB testing" = "Local JB testing";
 "Local JB Tester Diagnostics" = "Local JB Tester Diagnostics";
-"Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here." = "Run the connection diagnostics above first.\nThen test a disposable save or prepare a bug report here.";
+"Run the connection diagnostics above first. Then test a disposable save." = "Run the connection diagnostics above first. Then test a disposable save.";
 "App tests & bug report" = "App tests & bug report";
 "App Tester Diagnostics" = "App Tester Diagnostics";
 "Connection check results" = "Connection check results";
@@ -1017,7 +1017,6 @@
 "Local save processing test" = "Local save processing test";
 "Select a JB PS5 and verify the worker before testing a save." = "Select a JB PS5 and verify the worker before testing a save.";
 "Preview and copy your report, then paste it into the GitHub issue. Nothing is submitted automatically." = "Preview and copy your report, then paste it into the GitHub issue.\nNothing is submitted automatically.";
-"Open Local JB bug report" = "Open Local JB bug report";
 "Open bug report" = "Open bug report";
 "Not tested in this session" = "Not tested in this session";
 "Locked" = "Locked";
@@ -1046,7 +1045,6 @@
 "Download and upload still require Sony discovery and console pairing; a worker greeting alone does not authorize transfers." = "Download and upload still require Sony discovery and console pairing. A worker greeting alone does not authorize transfers.";
 "Enable automatic deployment under Local worker controls or start the correct local helper manually." = "Enable automatic deployment under Local worker controls or start the correct local helper manually.";
 "Experimental decrypted saves" = "Experimental decrypted saves";
-"For a native CoW finalization failure, include activity logs and ask the console owner for the relevant lines of /data/garlic/log.txt. Review logs for private data before sharing." = "For a native CoW finalization failure, include activity logs and ask the console owner for the relevant lines of /data/garlic/log.txt.\nReview logs for private data before sharing.";
 "Garlic Local Worker (garlic-local-worker.elf) is the separate upstream GarlicTransfer helper bundled with this app. It provides the local Oracle (9022), worker (9023) and shutdown control (9024). You do not need to load the GarlicSaves server worker for local processing." = "Garlic Local Worker (garlic-local-worker.elf) is the separate upstream GarlicTransfer helper bundled with this app.\nIt provides the local Oracle (9022), worker (9023) and shutdown control (9024).\nYou do not need to load the GarlicSaves server worker for local processing.";
 "Garlic Worker (garlic-worker-ps5.elf) connects to the GarlicSaves server. It does not provide the local worker protocol used by this app." = "Garlic Worker (garlic-worker-ps5.elf) connects to the GarlicSaves server.\nIt does not provide the local worker protocol used by this app.";
 "Local helper setup" = "Local helper setup";

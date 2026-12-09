@@ -1005,10 +1005,10 @@
 "Sony, PlayStation and PS5 are trademarks of their respective owners. This is an unofficial project." = "Sony、PlayStation 和 PS5 是各自所有者的商标。\n本项目为非官方项目。";
 "Licenses" = "许可证";
 "Third-party notices" = "第三方声明";
-"Local JB Bug Report" = "本地 JB 错误报告";
-"Local JB testing & reports" = "本地 JB 测试与报告";
+"Worker Bug Report" = "Worker 错误报告";
+"Local JB testing" = "本地 JB 测试";
 "Local JB Tester Diagnostics" = "本地 JB 测试诊断";
-"Run the connection diagnostics above first. Then test a disposable save or prepare a bug report here." = "先运行上方的连接诊断，再测试一次性存档副本或在此准备错误报告。";
+"Run the connection diagnostics above first. Then test a disposable save." = "先运行上方的连接诊断，再测试一次性存档副本。";
 "App tests & bug report" = "应用测试与错误报告";
 "App Tester Diagnostics" = "应用测试诊断";
 "Connection check results" = "连接检查结果";
@@ -1017,7 +1017,6 @@
 "Local save processing test" = "本地存档处理测试";
 "Select a JB PS5 and verify the worker before testing a save." = "测试存档前请选择已越狱 PS5 并验证 Worker。";
 "Preview and copy your report, then paste it into the GitHub issue. Nothing is submitted automatically." = "预览并复制报告，然后粘贴到 GitHub Issue。\n不会自动提交任何内容。";
-"Open Local JB bug report" = "打开本地 JB 错误报告";
 "Open bug report" = "打开错误报告";
 "Not tested in this session" = "本次会话未测试";
 "Locked" = "已锁定";
@@ -1046,7 +1045,6 @@
 "Download and upload still require Sony discovery and console pairing; a worker greeting alone does not authorize transfers." = "下载和上传仍需要 Sony 发现及主机配对。仅收到 worker 握手消息并不授权传输。";
 "Enable automatic deployment under Local worker controls or start the correct local helper manually." = "在本地 worker 控制中启用自动部署，或手动启动正确的本地助手。";
 "Experimental decrypted saves" = "实验性解密存档";
-"For a native CoW finalization failure, include activity logs and ask the console owner for the relevant lines of /data/garlic/log.txt. Review logs for private data before sharing." = "如果原生 CoW 最终处理失败，请附上活动日志，并向主机所有者索取 /data/garlic/log.txt 的相关行。\n共享前请检查日志中的隐私数据。";
 "Garlic Local Worker (garlic-local-worker.elf) is the separate upstream GarlicTransfer helper bundled with this app. It provides the local Oracle (9022), worker (9023) and shutdown control (9024). You do not need to load the GarlicSaves server worker for local processing." = "Garlic Local Worker（garlic-local-worker.elf）是本应用内置的独立上游 GarlicTransfer 助手。\n它提供本地 Oracle（9022）、worker（9023）和关闭控制（9024）。\n本地处理无需加载 GarlicSaves 服务器 worker。";
 "Garlic Worker (garlic-worker-ps5.elf) connects to the GarlicSaves server. It does not provide the local worker protocol used by this app." = "Garlic Worker（garlic-worker-ps5.elf）连接 GarlicSaves 服务器。\n它不提供本应用使用的本地 worker 协议。";
 "Local helper setup" = "本地助手设置";
