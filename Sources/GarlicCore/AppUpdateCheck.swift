@@ -931,7 +931,7 @@ public enum ActionsUpdateCheck {
     }
     public static func runsPath(channel:ActionsBuildChannel)->String {
         switch channel {
-        case .main:return "actions/workflows/ios.yml/runs?branch=main&status=success&per_page=10"
+        case .main:return "actions/runs?branch=dev&per_page=30"
         // GitHub can omit newly completed runs from combined event/status queries.
         // Fetch the branch listing and enforce eligibility locally instead.
         case .candidate:return "actions/runs?branch=release%2Fpublic-candidate"
@@ -941,13 +941,11 @@ public enum ActionsUpdateCheck {
         guard data.count<=4*1024*1024 else{throw WorkerError.invalid("Actions response too large.")}
         let runs=try JSONDecoder().decode(Runs.self,from:data)
         return runs.workflow_runs.filter { run in
-            guard run.id>0,run.head_branch==channel.rawValue,run.conclusion=="success",
+            guard run.id>0,run.head_branch==(channel == .main ? "dev" : channel.rawValue),run.conclusion=="success",
                   run.head_repository?.full_name.lowercased()==repo.lowercased(),
                   run.head_sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{return false}
-            // Repository-wide RC discovery must not accept another workflow
-            // or a manually prepared release with user-selected build numbers.
-            if channel == .candidate {return run.event=="push" && run.path==".github/workflows/ios.yml" && (run.run_number ?? 0)>0}
-            return true
+            // Repository-wide discovery accepts only automatic builds of the selected branch.
+            return run.event=="push" && run.path==".github/workflows/ios.yml" && (run.run_number ?? 0)>0
         }.sorted {
             let first=$0.run_number ?? 0,second=$1.run_number ?? 0
             return first==second ? $0.id>$1.id : first>second

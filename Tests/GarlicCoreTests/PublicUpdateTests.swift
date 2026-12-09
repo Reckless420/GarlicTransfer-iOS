@@ -319,7 +319,7 @@ final class PublicUpdateTests:XCTestCase {
     func testActionsChannelRequests()throws {
         let main=ActionsUpdateCheck.runsPath(channel:.main)
         let candidate=ActionsUpdateCheck.runsPath(channel:.candidate)
-        XCTAssertTrue(main.contains("branch=main&"))
+        XCTAssertEqual(main,"actions/runs?branch=dev&per_page=30")
         XCTAssertEqual(candidate,"actions/runs?branch=release%2Fpublic-candidate")
         XCTAssertNotEqual(main,candidate)
     }
@@ -337,6 +337,14 @@ final class PublicUpdateTests:XCTestCase {
             run(906,906,".github/workflows/ios.yml","release/public-candidate","push","")
         ]])
         XCTAssertEqual(try ActionsUpdateCheck.eligibleRunIDs(data,channel:.candidate),[451,449,448])
+        let devData=try JSONSerialization.data(withJSONObject:["workflow_runs":[
+            run(910,910,".github/workflows/ios.yml","dev"),
+            run(911,911,".github/workflows/ios.yml","main"),
+            run(912,912,".github/workflows/other.yml","dev"),
+            run(913,913,".github/workflows/ios.yml","dev","workflow_dispatch"),
+            run(914,914,".github/workflows/ios.yml","dev","push","failure")
+        ]])
+        XCTAssertEqual(try ActionsUpdateCheck.eligibleRunIDs(devData,channel:.main),[910])
         XCTAssertTrue(ActionsUpdateCheck.runsPath(channel:.candidate).hasPrefix("actions/runs?"))
         let project=Data("MARKETING_VERSION: 0.4.23\nCURRENT_PROJECT_VERSION: 112\nGARLIC_CI_BUILD_OFFSET: 88\n".utf8)
         XCTAssertEqual(ActionsUpdateCheck.versionFromProject(project,runNumber:361)?.build,449)
