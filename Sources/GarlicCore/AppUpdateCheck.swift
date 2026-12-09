@@ -471,14 +471,27 @@ public enum ActionsUpdateCheck {
         guard preview != prepare else {throw WorkerError.invalid("Choose preview or prepare. Live publishing is locked.")}
         return try dispatchRequest(workflow:"ios.yml",inputs:draft.inputs(type:type,preview:preview,prepare:prepare),token:token,ref:"release/public-candidate")
     }
-    public static func dispatchPublicRelease(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false,token:String)async throws {
-        let req=try publicReleaseRequest(type,draft:draft,preview:preview,prepare:prepare,token:token)
+    /// The current GitHub dispatch API returns the run created by this request.
+    /// Never infer identity from the most recent run, version or timestamp.
+    public static func dispatchedRunID(_ data:Data)throws->Int64 {
+        struct Receipt:Decodable {let workflow_run_id:Int64;let run_url:String;let html_url:String}
+        guard data.count<=65536,let receipt=try? JSONDecoder().decode(Receipt.self,from:data),
+              receipt.workflow_run_id>0,
+              receipt.run_url=="https://api.github.com/repos/\(repo)/actions/runs/\(receipt.workflow_run_id)",
+              receipt.html_url=="https://github.com/\(repo)/actions/runs/\(receipt.workflow_run_id)" else {
+            throw WorkerError.invalid("Could not confirm the release request. Check GitHub Actions before retrying.")
+        }
+        return receipt.workflow_run_id
+    }
+    public static func dispatchPublicRelease(_ type:PublicReleaseType,draft:PublicPublishingDraft,preview:Bool,prepare:Bool=false,token:String)async throws->Int64 {
+        var req=try publicReleaseRequest(type,draft:draft,preview:preview,prepare:prepare,token:token)
+        req.setValue("2026-03-10",forHTTPHeaderField:"X-GitHub-Api-Version")
         let s=session()
         defer{s.invalidateAndCancel()}
-        let (_,response)=try await s.data(for:req)
+        let (data,response)=try await s.data(for:req)
         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response. Check Actions before retrying.")}
         switch http.statusCode {
-        case 200,204:return
+        case 200:return try dispatchedRunID(data)
         case 401:throw WorkerError.invalid("Publishing token rejected. Check whether it has expired.")
         case 403,404:
             if http.value(forHTTPHeaderField:"X-RateLimit-Remaining")=="0" || http.value(forHTTPHeaderField:"Retry-After") != nil {
@@ -553,14 +566,70 @@ public enum ActionsUpdateCheck {
               raw.base64EncodedString()==signature else{throw WorkerError.invalid("Invalid update signature.")}
         return try dispatchRequest(workflow:"ios.yml",inputs:["promotion_check_run":String(runID),"promotion_check_signature":signature,"release_type":"none","update_readme":"false"],token:token,ref:"release/public-candidate")
     }
-    public static func dispatchSignedPromotionCheck(runID:Int64,signature:String,token:String)async throws {
-        let request=try signedPromotionCheckRequest(runID:runID,signature:signature,token:token)
+    public static func dispatchSignedPromotionCheck(runID:Int64,signature:String,token:String)async throws->Int64 {
+        var request=try signedPromotionCheckRequest(runID:runID,signature:signature,token:token)
+        request.setValue("2026-03-10",forHTTPHeaderField:"X-GitHub-Api-Version")
         let s=session()
         defer{s.invalidateAndCancel()}
-        let (_,response)=try await s.data(for:request)
-        guard let http=response as? HTTPURLResponse,[200,204].contains(http.statusCode) else{
+        let (data,response)=try await s.data(for:request)
+        guard (response as? HTTPURLResponse)?.statusCode==200 else{
             throw WorkerError.invalid("Could not confirm the release request. Check GitHub Actions before retrying.")
         }
+        return try dispatchedRunID(data)
+    }
+    public enum PublishingRunState:Equatable,Sendable {
+        case queued,running,failed,passed
+    }
+    public static func publishingRunState(_ data:Data,runID:Int64)throws->PublishingRunState {
+        struct Run:Decodable {
+            struct Repository:Decodable {let full_name:String}
+            let id:Int64
+            let event:String,path:String,head_branch:String,head_sha:String,status:String,conclusion:String?
+            let repository:Repository,head_repository:Repository
+            let run_attempt:Int
+        }
+        guard runID>0,data.count<=4*1024*1024,
+              let run=try? JSONDecoder().decode(Run.self,from:data),
+              run.id==runID,run.event=="workflow_dispatch",run.path==".github/workflows/ios.yml",
+              run.head_branch=="release/public-candidate",run.run_attempt==1,
+              run.head_sha.range(of:#"\A[0-9a-f]{40}\z"#,options:.regularExpression) != nil,
+              run.repository.full_name.lowercased()==repo.lowercased(),
+              run.head_repository.full_name.lowercased()==repo.lowercased() else {
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        switch run.status {
+        case "queued","requested","waiting","pending":return .queued
+        case "in_progress":return .running
+        case "completed":return run.conclusion=="success" ? .passed : .failed
+        default:throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+    }
+    public static func publishingJobPassed(_ data:Data,name:String)->Bool {
+        struct Jobs:Decodable {
+            struct Job:Decodable {let name:String;let status:String;let conclusion:String?}
+            let total_count:Int
+            let jobs:[Job]
+        }
+        guard data.count<=4*1024*1024,let result=try? JSONDecoder().decode(Jobs.self,from:data),
+              result.total_count==result.jobs.count,result.total_count<100 else{return false}
+        let matches=result.jobs.filter{$0.name==name}
+        return matches.count==1 && matches[0].status=="completed" && matches[0].conclusion=="success"
+    }
+    public static func publishingRunState(runID:Int64,requiredJob:String,token:String)async throws->PublishingRunState {
+        guard runID>0,!token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}),
+              ["publishing-preview","publishing-rehearsal","promotion-check"].contains(requiredJob) else {
+            throw WorkerError.invalid("Invalid prepared IPA metadata.")
+        }
+        let s=session()
+        defer{s.invalidateAndCancel()}
+        let root="actions/runs/\(runID)"
+        let (data,response)=try await s.data(for:apiRequest(root,token:token))
+        try check(response,stage:"Prepared IPA")
+        let state=try publishingRunState(data,runID:runID)
+        guard state == .passed else{return state}
+        let (jobs,jr)=try await s.data(for:apiRequest(root+"/jobs?filter=latest&per_page=100",token:token))
+        try check(jr,stage:"Prepared IPA")
+        return publishingJobPassed(jobs,name:requiredJob) ? .passed : .failed
     }
     private static func check(_ response:URLResponse,stage:String)throws {
         guard let http=response as? HTTPURLResponse else{throw WorkerError.invalid("Invalid GitHub response.")}
