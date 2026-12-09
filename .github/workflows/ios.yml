@@ -472,3 +472,10 @@ jobs:
           PREPARED_RUN: ${{ inputs.promotion_check_run }}
           UPDATE_SIGNATURE: ${{ inputs.promotion_check_signature }}
         run: python3 Scripts/PublishingPromotion.py
+      - name: Upload signed read-only verification receipt
+        if: inputs.promotion_check_signature != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: promotion-preflight.json
+          archive: false
+          if-no-files-found: error
