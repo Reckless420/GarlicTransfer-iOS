@@ -2,7 +2,7 @@
 
 Target: stable 0.4.23. No public promotion has been approved by this checklist. Historical audit and hardware evidence applies to the identified builds, not automatically to the final prepared IPA.
 
-The source repository is a standalone iOS contribution for upstream review. Historical private development data and builds must not be copied into the public project.
+This is the standalone iOS distribution repository. The initial upstream iOS contribution was merged in [GarlicTransfer PR #70](https://github.com/earthonion/GarlicTransfer/pull/70) on December 6, 2026. Latest standalone synchronization is separate. Historical private development data and builds must not be copied into the public project.
 
 ## Public source gate
 
@@ -18,7 +18,9 @@ The source repository is a standalone iOS contribution for upstream review. Hist
 - [ ] Verify that all public commit author and committer identities are intentional. Review the history of replaced examples and sanitize any private identifiers before making the repository public.
 - [x] Run a dedicated secret scanner against the full reachable history. See the December 7 [security audit](SECURITY_AUDIT.md) for the fresh redacted reachable-history scan.
 - [ ] Confirm remaining branding permissions with the upstream maintainer, including origin and redistribution rights for Angel Garlic and Enhanced Garlic artwork.
-- [ ] Confirm and configure branch protection before promotion. The public API reported no active rules for main or the RC. Verify private vulnerability reporting, environment approvals and repository secrets. Keep the private development archive separate.
+- [ ] Configure branch protection before promotion. December 8 GitHub checks confirmed both main and RC report `protected: false` and the repository rulesets list is empty. Verify private vulnerability reporting, environment approvals and repository secrets separately. Keep the private development archive separate.
+- [x] Initial upstream PR #70 merged. Latest standalone synchronization and any additional branding/distribution permissions remain separate.
+- [x] December 8 distribution preflight: release list empty, `v0.4.23` tag absent, `promote-public.yml` workflow active. This does not establish owner gate state or live promotion authorization. Recheck at publication.
 
 ## Binary release gate
 
