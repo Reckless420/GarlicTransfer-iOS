@@ -48,7 +48,8 @@ public struct AvailableAppBuild:Sendable {
     public var isPrerelease:Bool = false
     public var isActionsArtifact:Bool = false
     public var rawIPAArtifactID:Int64? = nil
-    public var supportsDirectSigner:Bool {!isActionsArtifact || rawIPAArtifactID != nil}
+    public var isRawPreparedArtifact:Bool = false
+    public var supportsDirectSigner:Bool {!isRawPreparedArtifact && (!isActionsArtifact || rawIPAArtifactID != nil)}
     /// Actions build numbers increase independently of marketing version.
     /// Public releases retain semantic version ordering.
     public func isNewer(than installed:AppBuildVersion)->Bool {
@@ -503,6 +504,14 @@ public enum ActionsUpdateCheck {
         }
     }
     public static func preparedUpdate(runID:Int64,token:String)async throws->PreparedPublicUpdate {
+        try await preparedArtifacts(runID:runID,token:token).0
+    }
+    public static func preparedDownloadBuild(_ prepared:PreparedPublicUpdate,token:String)async throws->AvailableAppBuild {
+        let (verified,build)=try await preparedArtifacts(runID:prepared.runID,token:token)
+        guard verified==prepared else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        return build
+    }
+    private static func preparedArtifacts(runID:Int64,token:String)async throws->(PreparedPublicUpdate,AvailableAppBuild) {
         guard runID>0,!token.isEmpty,token.utf8.count<=512,token.utf8.allSatisfy({(33...126).contains($0)}) else{throw WorkerError.invalid("Invalid prepared run ID.")}
         let s=session()
         defer{s.invalidateAndCancel()}
@@ -555,8 +564,9 @@ public enum ActionsUpdateCheck {
         #if canImport(CryptoKit)
         let actual="sha256:"+SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()
         guard actual==digest,
-              list.artifacts.contains(where:{$0.name==prepared.filename && !$0.expired && $0.id>0 && $0.size_in_bytes==prepared.size && $0.digest=="sha256:"+prepared.sha256}) else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
-        return prepared
+              let raw=list.artifacts.first(where:{$0.name==prepared.filename && !$0.expired && $0.id>0 && $0.size_in_bytes==prepared.size && $0.digest=="sha256:"+prepared.sha256}) else{throw WorkerError.invalid("Invalid prepared IPA metadata.")}
+        let build=AvailableAppBuild(version:prepared.version,runID:prepared.runID,artifactID:raw.id,digest:raw.digest,size:raw.size_in_bytes,assetName:prepared.filename,tag:prepared.tag,isPrerelease:prepared.tag != "v"+prepared.version.version,isActionsArtifact:true,isRawPreparedArtifact:true)
+        return (prepared,build)
         #else
         throw WorkerError.invalid("Invalid prepared IPA metadata.")
         #endif
