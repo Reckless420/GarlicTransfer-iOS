@@ -33,6 +33,40 @@ final class SaveGameGroupingTests:XCTestCase {
         let long=SaveGameGrouping.regionResultFilename(label:String(repeating:"🎮",count:100),target:"PPSA54321",operation:.resign)!
         XCTAssertLessThan(long.utf8.count,255)
     }
+    func testGroupMenuIdentityAndAvailabilityAfterDeletingEarlierDates() {
+        let first=Set((0..<8).map{_ in UUID()})
+        let second=Set((0..<8).map{_ in UUID()})
+        let third=Set((0..<4).map{_ in UUID()})
+        let all=first.union(second).union(third)
+        func state(_ key:String,_ ids:Set<UUID>,_ eligible:Set<UUID>,_ deletable:Set<UUID>,busy:Bool=false)->SaveGroupActionState {
+            SaveGroupActionState(key:key,ids:ids,eligible:eligible,deletable:deletable,queueEnabled:!busy,deleteEnabled:!busy)
+        }
+        let initial=state("first",first,all,all)
+        let next=state("second",second,second.union(third),second.union(third))
+        let remaining=state("third",third,third,third)
+        XCTAssertEqual(initial.queueCount,8)
+        XCTAssertEqual(next.queueCount,8)
+        XCTAssertEqual(remaining.queueCount,4)
+        XCTAssertNotEqual(initial,next)
+        XCTAssertNotEqual(next,remaining)
+        XCTAssertTrue(remaining.canQueue)
+        XCTAssertTrue(remaining.canDelete)
+        let busy=state("third",third,third,third,busy:true)
+        XCTAssertNotEqual(remaining,busy)
+        XCTAssertFalse(busy.canQueue)
+        XCTAssertFalse(busy.canDelete)
+        let protected=state("third",third,[],[])
+        XCTAssertNotEqual(remaining,protected)
+        XCTAssertEqual(protected.queueCount,0)
+        XCTAssertFalse(protected.canQueue)
+        XCTAssertFalse(protected.canDelete)
+        let partlyProtected=state("third",third,third,Set(third.dropFirst()))
+        XCTAssertTrue(partlyProtected.canQueue)
+        XCTAssertFalse(partlyProtected.canDelete)
+        let empty=state("third",[],third,third)
+        XCTAssertFalse(empty.canDelete)
+        XCTAssertFalse(empty.canQueue)
+    }
     func testTitleLineage() {
         let parent=[3:2,2:1,4:3,5:6,6:5]
         let original=[1:"ppsa00001"]

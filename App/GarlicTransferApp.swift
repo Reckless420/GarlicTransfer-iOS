@@ -4032,16 +4032,20 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     private func downloadExpansionKey(_ game:String,_ owner:String,_ download:String)->String {
         "original-download:"+game+":"+owner+":"+download
     }
+    private func saveGroupActions(_ key:String,ids:Set<UUID>,eligible:Set<UUID>=[],queueEnabled:Bool=false)->SaveGroupActionState {
+        SaveGroupActionState(key:key,ids:ids,eligible:eligible,deletable:model.deletableSaveIDs,queueEnabled:queueEnabled,deleteEnabled:model.canManageSaves)
+    }
     @ViewBuilder private func originalOwnerDownloads(game:String,owner:OriginalOwnerGroup,visibleIDs:Set<UUID>,eligible:Set<UUID>)->some View {
         let sessions=originalDownloadGroups(owner.entries)
         ForEach(sessions){session in
             let visible=session.entries.filter{visibleIDs.contains($0.id)}
             if !visible.isEmpty {
                 let ids=Set(session.entries.map(\.id))
-                let count=ids.intersection(eligible).count
+                let actions=saveGroupActions(downloadExpansionKey(game,owner.id,session.id),ids:ids,eligible:eligible,queueEnabled:model.canQueueDownloads)
+                let count=actions.queueCount
                 DisclosureGroup(isExpanded:groupExpansion(downloadExpansionKey(game,owner.id,session.id))) {
                     Button("Queue this download (\(count))") {model.queueDownloads(ids)}
-                        .buttonStyle(.borderless).disabled(!model.canQueueDownloads || count==0)
+                        .buttonStyle(.borderless).disabled(!actions.canQueue)
                     Button("Resign encrypted saves"){handoff=HandoffDraft(operation:.resign,scopedIDs:ids)}.buttonStyle(.borderless).disabled(!model.canQueueDownloads)
                     ForEach(visible){file in originalSaveRow(file,eligible:eligible.contains(file.id))}
                 } label:{
@@ -4062,9 +4066,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             model.queueDownloads(ids)
                         } label:{
                             Label("Queue all from download (\(count))",systemImage:"tray.and.arrow.down")
-                        }.disabled(!model.canQueueDownloads || count==0)
-                        dateDeleteAction(ids,date:session.date,scope:model.localized("Downloaded PS5 originals"))
+                        }.disabled(!actions.canQueue)
+                        dateDeleteAction(ids,date:session.date,scope:model.localized("Downloaded PS5 originals"),enabled:actions.canDelete)
                     }
+                    // Rebuild the native menu when this date's membership or permissions change.
+                    .id(actions)
                 }
             }
         }
@@ -4107,6 +4113,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 })
             }
             ForEach(groups){group in
+                let ids=Set((allGroups[group.id] ?? group.entries).map(\.id))
+                let actions=saveGroupActions("original:"+group.id,ids:ids)
                 DisclosureGroup(isExpanded:groupExpansion("original:"+group.id)) {
                     originalDownloadRows(group,allFiles:allGroups[group.id] ?? group.entries,eligible:eligible)
                 } label:{
@@ -4117,8 +4125,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                                 let ids=Set(originalGameGroups(search:"").first(where:{$0.id==group.id})?.entries.map(\.id) ?? [])
                                 requestGroupDeletion(ids,title:group.title,scope:"Downloaded PS5 originals")
                             } label:{Label("Delete all saves in this group",systemImage:"trash")}
-                            .disabled(!model.canManageSaves)
+                            .disabled(!actions.canDelete)
                         }
+                        .id(actions)
                 }
             }
         }
@@ -4127,12 +4136,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         guard model.canManageSaves,!ids.isEmpty,ids.isSubset(of:model.deletableSaveIDs) else{return}
         saveDeletion=SaveDeletionRequest(ids:ids,groupTitle:title,scope:scope)
     }
-    @ViewBuilder private func dateDeleteAction(_ ids:Set<UUID>,date:Date?,scope:String)->some View {
+    @ViewBuilder private func dateDeleteAction(_ ids:Set<UUID>,date:Date?,scope:String,enabled:Bool)->some View {
         Button(role:.destructive) {
             requestGroupDeletion(ids,title:date?.formatted(date:.abbreviated,time:.standard) ?? model.localized("Save date unavailable"),scope:scope)
         } label:{
             Label("Delete all saves from this date",systemImage:"trash")
-        }.disabled(!model.canManageSaves || ids.isEmpty || !ids.isSubset(of:model.deletableSaveIDs))
+        }.disabled(!enabled)
     }
     @ViewBuilder private func individualDeleteAction(_ id:UUID)->some View {
         Button(role:.destructive){
@@ -4255,6 +4264,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             let matching=session.entries.filter{visible.contains($0.id)}
             if !matching.isEmpty {
                 let ids=Set(session.entries.map(\.id))
+                let actions=saveGroupActions(resultDateKey(game.id,owner.id,session.id),ids:ids,eligible:ids,queueEnabled:!model.busy)
                 DisclosureGroup(isExpanded:groupExpansion(resultDateKey(game.id,owner.id,session.id))) {
                     Button("Encrypt all (\(ids.count))"){handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)}
                         .buttonStyle(.borderless).disabled(model.busy)
@@ -4275,9 +4285,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             handoff=HandoffDraft(operation:.encrypt,scopedIDs:ids)
                         } label:{
                             Label("Encrypt all (\(ids.count))",systemImage:"lock")
-                        }.disabled(model.busy)
-                        dateDeleteAction(ids,date:session.date,scope:model.localized("Decrypted results & Account IDs"))
+                        }.disabled(!actions.canQueue)
+                        dateDeleteAction(ids,date:session.date,scope:model.localized("Decrypted results & Account IDs"),enabled:actions.canDelete)
                     }
+                    .id(actions)
                 }
             }
         }
@@ -4290,6 +4301,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         ForEach(resultDateGroups(all)){session in
             let matching=session.entries.filter{visible.contains($0.id)}
             if !matching.isEmpty {
+                let ids=Set(session.entries.map(\.id))
+                let actions=saveGroupActions(processedDateKey(group.id,session.id),ids:ids)
                 DisclosureGroup(isExpanded:groupExpansion(processedDateKey(group.id,session.id))) {
                     ForEach(matching){item in completedSaveRow(item)}
                 } label:{
@@ -4300,8 +4313,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     }
                     .frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                     .contextMenu {
-                        dateDeleteAction(Set(session.entries.map(\.id)),date:session.date,scope:model.localized("Completed results"))
+                        dateDeleteAction(ids,date:session.date,scope:model.localized("Completed results"),enabled:actions.canDelete)
                     }
+                    .id(actions)
                 }
             }
         }
@@ -4318,6 +4332,8 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             [prefix+group.id]+(model.operation == .decrypt ? resultExpansionKeys(group.id,entries:all[group.id] ?? group.entries) : resultDateGroups(all[group.id] ?? group.entries).map{processedDateKey(group.id,$0.id)})
         })}
         ForEach(groups){group in
+            let ids=Set((all[group.id] ?? group.entries).map(\.id))
+            let actions=saveGroupActions(prefix+group.id,ids:ids)
             DisclosureGroup(isExpanded:groupExpansion(prefix+group.id)) {
                 if model.operation == .decrypt {datedDecryptedRows(group,all:all[group.id] ?? group.entries)}
                 else {datedProcessedRows(group,all:all[group.id] ?? group.entries)}
@@ -4329,8 +4345,9 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                             let ids=Set(resultGameGroups(search:"").first(where:{$0.id==group.id})?.entries.map(\.id) ?? [])
                             requestGroupDeletion(ids,title:group.title,scope:scope)
                         } label:{Label("Delete all saves in this group",systemImage:"trash")}
-                        .disabled(!model.canManageSaves)
+                        .disabled(!actions.canDelete)
                     }
+                    .id(actions)
             }
         }
     }

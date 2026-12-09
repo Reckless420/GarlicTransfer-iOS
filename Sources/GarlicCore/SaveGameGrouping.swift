@@ -79,3 +79,21 @@ public enum SaveGameGrouping {
         return groups
     }
 }
+
+/// Identity and permissions for a native save-group context menu. A row must
+/// not retain a previous group's actions when the list changes after deletion.
+public struct SaveGroupActionState:Hashable {
+    public let key:String
+    public let ids:Set<UUID>
+    public let queueableIDs:Set<UUID>
+    public let canQueue:Bool
+    public let canDelete:Bool
+    public var queueCount:Int {queueableIDs.count}
+    public init(key:String,ids:Set<UUID>,eligible:Set<UUID>,deletable:Set<UUID>,queueEnabled:Bool,deleteEnabled:Bool) {
+        self.key=key
+        self.ids=ids
+        self.queueableIDs=ids.intersection(eligible)
+        self.canQueue=queueEnabled && !queueableIDs.isEmpty
+        self.canDelete=deleteEnabled && !ids.isEmpty && ids.isSubset(of:deletable)
+    }
+}
