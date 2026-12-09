@@ -350,6 +350,20 @@ public struct PreparedPublicUpdate:Equatable,Sendable {
     public var runPage:URL {URL(string:"https://github.com/jxz4y/GarlicTransfer-iOS/actions/runs/\(runID)")!}
 }
 
+/// A successful read-only check is useful only for the exact prepared
+/// metadata and signature sent to the specific GitHub dispatch.
+public struct SignedPreparedPreflight:Equatable,Sendable {
+    public let prepared:PreparedPublicUpdate
+    public let signature:String
+    public let checkRunID:Int64
+    public init(prepared:PreparedPublicUpdate,signature:String,checkRunID:Int64) {
+        self.prepared=prepared;self.signature=signature;self.checkRunID=checkRunID
+    }
+    public func matches(_ prepared:PreparedPublicUpdate,signature:String)->Bool {
+        checkRunID>0 && checkRunID != prepared.runID && self.prepared==prepared && self.signature==signature
+    }
+}
+
 public enum ActionsBuildChannel:String,Hashable,Sendable {
     case main
     case candidate="release/public-candidate"
