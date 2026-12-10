@@ -87,7 +87,7 @@ public enum OnlineNetworkSettings {
                 if proxy.scheme=="https" {
                     dict[kCFNetworkProxiesHTTPSEnable as String]=1
                     dict[kCFNetworkProxiesHTTPSProxy as String]=proxy.host
-                    dict[kCFNetworkProxiesHTTPSPort as String]=Int(proxy.port)
+                    dict["HTTPSPort" as String]=Int(proxy.port)
                 }
             }
             configuration.connectionProxyDictionary=dict
