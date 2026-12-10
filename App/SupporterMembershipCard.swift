@@ -42,7 +42,7 @@ struct SupporterMembershipCard:View {
             }
             Divider()
             if let date=membership.expiresAt {
-                LabeledContent(LocalizedStringKey(dateLabel)){Text(date,format:.dateTime.month(.abbreviated).day().year()).font(.subheadline.monospacedDigit())}
+                LabeledContent(dateLabel){Text(date,format:.dateTime.month(.abbreviated).day().year()).font(.subheadline.monospacedDigit())}
             }
             if !isExpired,membership.automaticRenewal==true,let renewal=membership.nextRenewal {
                 LabeledContent("Scheduled renewal"){Text(renewal,format:.dateTime.month(.abbreviated).day().year()).font(.subheadline.monospacedDigit())}
