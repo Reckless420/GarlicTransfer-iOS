@@ -78,7 +78,7 @@ extension View {
         self
     }
 
-    /// iOS 16 toolbar visibility for a bar; no-op on iOS 15.
+    enum ToolbarPlacement { case tabBar, navigationBar, bottomBar, principal }
     func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {
         self
     }
