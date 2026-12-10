@@ -166,7 +166,7 @@ struct GameCoverThumbnail:View {
                     guard !Task.isCancelled else{return}
                     bytes=result
                     if result != nil || attempt==1 {break}
-                    try? await Task.sleep(for:.seconds(16))
+                    try? await Task.sleep(nanoseconds:16000000000)
                     if Task.isCancelled {return}
                 }
             }
