@@ -529,7 +529,7 @@ struct Item: Codable, QueueSubmissionEntry {
                 if self.officialHostedQueue && (!self.useLocalWorker || !self.useLocalTransferOracle) {
                     await self.refreshFreeQueue()
                 }
-                do {try await Task.sleep(for:.seconds(FreeQueuePolicy.refreshInterval(count:self.freeQueueCount,failed:self.freeQueueRefreshFailed)))} catch{return}
+                do {try await Task.sleep(nanoseconds:UInt64(max(0, FreeQueuePolicy.refreshInterval(count:self.freeQueueCount,failed:self.freeQueueRefreshFailed)) * 1_000_000_000))} catch{return}
             }
         }
     }
@@ -818,7 +818,7 @@ struct Item: Codable, QueueSubmissionEntry {
         while Date()<deadline {
             try Task.checkCancellation()
             if let selected=chosenEntries {return selected}
-            try await Task.sleep(for:.milliseconds(200))
+            try await Task.sleep(nanoseconds:200000000)
         }
         throw WorkerError.invalid("Selection timed out. If the PS5 is still in Data Transfer mode, restart it from the console before reconnecting.")
     }
@@ -829,7 +829,7 @@ struct Item: Codable, QueueSubmissionEntry {
         while Date()<deadline {
             try Task.checkCancellation()
             if let finishDownload {return finishDownload}
-            try await Task.sleep(for:.milliseconds(200))
+            try await Task.sleep(nanoseconds:200000000)
         }
         return false
     }
@@ -953,14 +953,16 @@ struct Item: Codable, QueueSubmissionEntry {
     private func waitUploadPower() async throws {
         uploadNeedsPower=true;uploadPowerConfirmed=false
         defer{uploadNeedsPower=false}
-        // Monotonic timer; manual Continue releases the same one-shot gate.
-        // No detached timer or duplicate confirmation can outlive this request.
-        let clock=ContinuousClock()
-        let end=clock.now.advanced(by:.seconds(1))
-        while clock.now<end {
+        // iOS 15: ContinuousClock is iOS 16+. Wall-clock Date is used
+        // instead; this is only a 1-second gate, so a system-clock jump
+        // cannot meaningfully change behaviour. Manual Continue releases
+        // the same one-shot gate. No detached timer or duplicate
+        // confirmation can outlive this request.
+        let end=Date().addingTimeInterval(1)
+        while Date()<end {
             try Task.checkCancellation()
             if uploadPowerConfirmed{return}
-            try await clock.sleep(until:min(end,clock.now.advanced(by:.milliseconds(50))))
+            try await Task.sleep(nanoseconds:50_000_000)
         }
         try Task.checkCancellation()
         if !uploadPowerConfirmed {
@@ -1063,7 +1065,7 @@ struct Item: Codable, QueueSubmissionEntry {
                     // Check once immediately, then at 20-second intervals while absent.
                     for attempt in 0..<6 {
                         if attempt>0 {
-                            do {try await Task.sleep(for:.seconds(20))} catch {break}
+                            do {try await Task.sleep(nanoseconds:20000000000)} catch {break}
                         }
                         if Task.isCancelled {break}
                         let responds=(try? await LANDiscovery.scanAsync(manualIP:console.ip,cachedIP:nil,responseWindow:2))?.contains(where:{$0.info.hostID.lowercased()==console.info.hostID.lowercased()}) == true
@@ -1325,7 +1327,7 @@ struct Item: Codable, QueueSubmissionEntry {
         guard foreground,activityLogRetention == .threeHours else{return}
         activityLogCleanupTask=Task { [weak self] in
             while !Task.isCancelled {
-                do {try await Task.sleep(for:.seconds(60))} catch {return}
+                do {try await Task.sleep(nanoseconds:60000000000)} catch {return}
                 guard !Task.isCancelled else{return}
                 self?.pruneActivityLogs()
                 if self==nil {return}
@@ -1867,7 +1869,7 @@ struct Item: Codable, QueueSubmissionEntry {
                         self.probePairedConsole(selected)
                     } else {self.discover(automatic:true)}
                 }
-                do { try await Task.sleep(for:.seconds(2)) } catch { return }
+                do { try await Task.sleep(nanoseconds:2000000000) } catch { return }
             }
         }
     }
@@ -2597,7 +2599,7 @@ struct Item: Codable, QueueSubmissionEntry {
         // alive indefinitely or retry before the server's requested time.
         guard seconds<=RetryPolicy.maxActiveWait else{throw WorkerError.invalid("GarlicSaves rate limit, resume after the server cooldown.")}
         status="GarlicSaves rate limit, waiting \(Int(seconds.rounded(.up))) seconds…"
-        try await Task.sleep(for:.seconds(seconds))
+        try await Task.sleep(nanoseconds:UInt64(max(0, seconds) * 1_000_000_000))
         try Task.checkCancellation()
     }
     private func batchDecryptIDs(_ item:Item)->[UUID] {
@@ -3588,7 +3590,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             guard scenePhase == .active else{return}
             await updates.refreshReadAccess(force:true)
             while !Task.isCancelled {
-                do {try await Task.sleep(for:.seconds(60))} catch{return}
+                do {try await Task.sleep(nanoseconds:60000000000)} catch{return}
                 await updates.refreshReadAccess()
             }
         }
@@ -3627,7 +3629,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
         .task(id:pendingUpdateNotice?.id) {
             guard let notice=pendingUpdateNotice,updateNotice==nil else{return}
-            do {try await Task.sleep(for:.milliseconds(400))} catch{return}
+            do {try await Task.sleep(nanoseconds:400000000)} catch{return}
             guard !Task.isCancelled,pendingUpdateNotice?.id==notice.id,updateNotice==nil else{return}
             updateNotice=notice
         }
@@ -5061,7 +5063,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 guard scenePhase == .active else{return}
                 await model.refreshAccountStatus(force:true)
                 while !Task.isCancelled {
-                    do {try await Task.sleep(for:.seconds(60))} catch{return}
+                    do {try await Task.sleep(nanoseconds:60000000000)} catch{return}
                     await model.refreshAccountStatus()
                 }
             }
