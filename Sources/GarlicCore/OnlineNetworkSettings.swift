@@ -57,14 +57,40 @@ public enum OnlineNetworkSettings {
         try? proxy(UserDefaults.standard.string(forKey:proxyKey) ?? "")
     }
     public static func apply(_ proxy:Proxy?,to configuration:URLSessionConfiguration) {
-        #if canImport(Network)
-        guard let proxy,let port=NWEndpoint.Port(rawValue:proxy.port) else{return}
-        let endpoint=NWEndpoint.hostPort(host:NWEndpoint.Host(proxy.host),port:port)
-        var value:ProxyConfiguration
-        if proxy.scheme=="socks5" {value=ProxyConfiguration(socksv5Proxy:endpoint)}
-        else {value=ProxyConfiguration(httpCONNECTProxy:endpoint,tlsOptions:proxy.scheme=="https" ? NWProtocolTLS.Options() : nil)}
-        value.allowFailover=false
-        configuration.proxyConfigurations=[value]
-        #endif
+        guard let proxy else{return}
+        if #available(iOS 17.0, *) {
+            // iOS 17+: modern proxy API, unchanged behaviour.
+            #if canImport(Network)
+            guard let port=NWEndpoint.Port(rawValue:proxy.port) else{return}
+            let endpoint=NWEndpoint.hostPort(host:NWEndpoint.Host(proxy.host),port:port)
+            var value:ProxyConfiguration
+            if proxy.scheme=="socks5" {value=ProxyConfiguration(socksv5Proxy:endpoint)}
+            else {value=ProxyConfiguration(httpCONNECTProxy:endpoint,tlsOptions:proxy.scheme=="https" ? NWProtocolTLS.Options() : nil)}
+            value.allowFailover=false
+            configuration.proxyConfigurations=[value]
+            #endif
+        } else {
+            // iOS 15/16: ProxyConfiguration is iOS 17+ only. Fall back to the
+            // classic connectionProxyDictionary. Behaviour differences:
+            // no per-proxy TLS options (https proxy uses default TLS) and
+            // no allowFailover=false equivalent. Proxy host/port/scheme
+            // are honoured the same way.
+            var dict:[AnyHashable:Any]=[:]
+            if proxy.scheme=="socks5" {
+                dict[kCFNetworkProxiesSOCKSEnable as String]=1
+                dict[kCFNetworkProxiesSOCKSProxy as String]=proxy.host
+                dict[kCFNetworkProxiesSOCKSPort as String]=Int(proxy.port)
+            } else {
+                dict[kCFNetworkProxiesHTTPEnable as String]=1
+                dict[kCFNetworkProxiesHTTPProxy as String]=proxy.host
+                dict[kCFNetworkProxiesHTTPPort as String]=Int(proxy.port)
+                if proxy.scheme=="https" {
+                    dict[kCFNetworkProxiesHTTPSEnable as String]=1
+                    dict[kCFNetworkProxiesHTTPSProxy as String]=proxy.host
+                    dict[kCFNetworkProxiesHTTPSPort as String]=Int(proxy.port)
+                }
+            }
+            configuration.connectionProxyDictionary=dict
+        }
     }
 }
