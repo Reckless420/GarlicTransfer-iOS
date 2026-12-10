@@ -101,9 +101,11 @@ public struct JobStatus: Decodable, Sendable {
 /// Extend a hosted download's original key deadline only on valid queued
 /// status. Extensions are absolute, never rolling, and never shorten a wait.
 struct DownloadOracleQueueWindow {
-    let base:ContinuousClock.Instant
+    // iOS 15: ContinuousClock is iOS 16+. Wall-clock Date is used instead;
+    // deadlines here are network timeouts (minutes), not precision timing.
+    let base:Date
     private(set) var extensionSeconds:Int=0
-    var deadline:ContinuousClock.Instant {base.advanced(by:.seconds(extensionSeconds))}
+    var deadline:Date {base.addingTimeInterval(TimeInterval(extensionSeconds))}
 
     mutating func observe(_ status:JobStatus)->Bool {
         guard status.status=="queued",let position=status.queue_position,
@@ -323,25 +325,25 @@ public final class WorkerClient: @unchecked Sendable {
         try await delegate.receive(req,file:file,session:session,limit:limit)
     }
     private func beforeDeadline<T:Sendable>(
-        _ request:URLRequest, deadline:ContinuousClock.Instant,
+        _ request:URLRequest, deadline:Date,
         discard:@Sendable (T)->Void={_ in},
         perform:@escaping @Sendable (URLRequest)async throws->T
     )async throws->T {
         try Task.checkCancellation()
-        let remaining=ContinuousClock.now.duration(to:deadline)
-        guard remaining > .zero else{throw WorkerError.expired}
-        let components=remaining.components
+        // iOS 15: ContinuousClock/Duration are iOS 16+. Date + nanosecond sleep.
+        let remaining=deadline.timeIntervalSinceNow
+        guard remaining > 0 else{throw WorkerError.expired}
         var bounded=request
-        bounded.timeoutInterval=min(request.timeoutInterval,Double(components.seconds)+Double(components.attoseconds)/1e18)
+        bounded.timeoutInterval=min(request.timeoutInterval,remaining)
         let boundedRequest=bounded
         return try await withThrowingTaskGroup(of:T.self) {group in
-            group.addTask {
+            group.addTask { () async throws -> T in
                 try Task.checkCancellation()
-                guard ContinuousClock.now<deadline else{throw WorkerError.expired}
+                guard Date()<deadline else{throw WorkerError.expired}
                 return try await perform(boundedRequest)
             }
-            group.addTask {
-                try await Task.sleep(until:deadline,clock:.continuous)
+            group.addTask { () async throws -> T in
+                try await Task.sleep(nanoseconds:UInt64(max(0,remaining) * 1_000_000_000))
                 throw WorkerError.expired
             }
             do {
@@ -395,10 +397,10 @@ public final class WorkerClient: @unchecked Sendable {
         return result
     }
     public func authorize() async throws -> DeviceCode {
-        try await authorize(deadline:ContinuousClock.now.advanced(by:.seconds(15)))
+        try await authorize(deadline:Date().addingTimeInterval(15))
     }
 
-    func authorize(deadline:ContinuousClock.Instant) async throws -> DeviceCode {
+    func authorize(deadline:Date) async throws -> DeviceCode {
         try Task.checkCancellation()
         try await WorkerAPILimits.shared.reserveDeviceCode(origin:origin)
         let requested=Date()
@@ -434,7 +436,7 @@ public final class WorkerClient: @unchecked Sendable {
         while true {
             try Task.checkCancellation()
             let next=try WorkerAuthorizationPolicy.nextPoll(now:Date(),wait:wait,deadline:deadline)
-            try await Task.sleep(for:.seconds(max(0,next.timeIntervalSinceNow)))
+            try await Task.sleep(nanoseconds:UInt64(max(0,next.timeIntervalSinceNow) * 1_000_000_000))
             try Task.checkCancellation()
             let remaining=deadline.timeIntervalSinceNow
             guard remaining>0 else{throw DeviceAuthorizationError.expiredCode}
@@ -443,8 +445,8 @@ public final class WorkerClient: @unchecked Sendable {
             let pollRequest=request
             let (data,http)=try await withThrowingTaskGroup(of:(Data,HTTPURLResponse).self) {group in
                 group.addTask {try await self.raw(pollRequest)}
-                group.addTask {
-                    try await Task.sleep(for:.seconds(remaining))
+                group.addTask { () async throws -> (Data, HTTPURLResponse) in
+                    try await Task.sleep(nanoseconds:UInt64(max(0,remaining) * 1_000_000_000))
                     throw DeviceAuthorizationError.expiredCode
                 }
                 defer{group.cancelAll()}
@@ -496,7 +498,7 @@ public final class WorkerClient: @unchecked Sendable {
     public func verifyAccess(to job:Job,key:String,replacement:Credentials?=nil)async throws {
         var request=try jobRequest(job,key:key,replacement:replacement)
         request.timeoutInterval=15
-        let deadline=ContinuousClock.now.advanced(by:.seconds(15))
+        let deadline=Date().addingTimeInterval(15)
         let (data,http)=try await beforeDeadline(request,deadline:deadline) { [self] in
             try await raw($0,limit:Self.jobStatusLimit)
         }
@@ -664,14 +666,14 @@ public final class WorkerClient: @unchecked Sendable {
         guard Self.validJob(job.job_id) else { throw WorkerError.invalid("Invalid job ID") }
         return request("api/v1/jobs/\(job.job_id)\(result ? "/result" : "")", key: key, token: job.job_token,replacement:replacement)
     }
-    private func waitForRetry(_ request:URLRequest,deadline:ContinuousClock.Instant) async throws {
+    private func waitForRetry(_ request:URLRequest,deadline:Date) async throws {
         let eligible=await cooldowns.eligible(for:request.url)
         let now=Date()
         let delay=try RetryPolicy.activeWait(until:eligible,deadline:.distantFuture,now:now)
         try await pauseBeforeDeadline(delay,deadline:deadline,cooldown:true)
     }
 
-    private func waitAfterFailure(_ request:URLRequest,attempt:Int,retryAfter:String?,deadline:ContinuousClock.Instant,message:String,report:@Sendable (String)async->Void)async throws {
+    private func waitAfterFailure(_ request:URLRequest,attempt:Int,retryAfter:String?,deadline:Date,message:String,report:@Sendable (String)async->Void)async throws {
         let now=Date()
         let eligible=now.addingTimeInterval(RetryPolicy.delay(attempt:attempt,retryAfter:retryAfter,now:now))
         if retryAfter != nil {await cooldowns.deferUntil(eligible,for:request.url)}
@@ -680,19 +682,19 @@ public final class WorkerClient: @unchecked Sendable {
         try await pauseBeforeDeadline(max(0,eligible.timeIntervalSinceNow),deadline:deadline,cooldown:retryAfter != nil)
     }
 
-    private func pauseBeforeDeadline(_ seconds:TimeInterval,deadline:ContinuousClock.Instant,cooldown:Bool=false)async throws {
+    private func pauseBeforeDeadline(_ seconds:TimeInterval,deadline:Date,cooldown:Bool=false)async throws {
         try Task.checkCancellation()
-        let next=ContinuousClock.now.advanced(by:.seconds(seconds))
+        let next=Date().addingTimeInterval(seconds)
         guard next<deadline else {
             if cooldown && seconds>0 {throw WorkerRetryDeferred()}
             throw WorkerError.expired
         }
-        if seconds>0 {try await Task.sleep(until:next,clock:.continuous)}
+        if seconds>0 {try await Task.sleep(nanoseconds:UInt64(max(0,seconds) * 1_000_000_000))}
     }
 
-    private func retryGet(_ req: URLRequest, job:Job, deadline: ContinuousClock.Instant, limit:Int=WorkerClient.jobStatusLimit, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
+    private func retryGet(_ req: URLRequest, job:Job, deadline: Date, limit:Int=WorkerClient.jobStatusLimit, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
         for attempt in 0...5 {
-            try Task.checkCancellation(); guard ContinuousClock.now < deadline else { throw WorkerError.expired }
+            try Task.checkCancellation(); guard Date() < deadline else { throw WorkerError.expired }
             try await waitForRetry(req,deadline:deadline)
             var retryAfter: String? = nil; var message = "Network connection lost"
             do {
@@ -730,14 +732,14 @@ public final class WorkerClient: @unchecked Sendable {
     /// download never changes the persisted accepted job identifier.
     public func finishToFile(job:Job,key:String,destination:URL,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},localLogDetails:Bool=false,report:@escaping @Sendable (String) async -> Void)async throws {
         try await finishToFile(job:job,key:key,destination:destination,
-                               deadline:ContinuousClock.now.advanced(by:.seconds(30*60)),
+                               deadline:Date().addingTimeInterval(30*60),
                                onTransientHTTP:onTransientHTTP,onJobLogs:onJobLogs,localLogDetails:localLogDetails,report:report)
     }
 
-    func finishToFile(job:Job,key:String,destination:URL,deadline:ContinuousClock.Instant,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},localLogDetails:Bool=false,report:@escaping @Sendable (String) async -> Void)async throws {
+    func finishToFile(job:Job,key:String,destination:URL,deadline:Date,onTransientHTTP:@escaping @Sendable (Int) async -> Void={_ in},onJobLogs:@escaping @Sendable ([String],Bool) async -> Void={_,_ in},localLogDetails:Bool=false,report:@escaping @Sendable (String) async -> Void)async throws {
         var schedule=WorkerSavePoll()
         var previousLabel:String?
-        while ContinuousClock.now<deadline {
+        while Date()<deadline {
             let data=try await retryGet(jobRequest(job,key:key),job:job,deadline:deadline,onTransientHTTP:onTransientHTTP,report:report)
             let status=try JSONDecoder().decode(JobStatus.self,from:data)
             if ["queued","running"].contains(status.status),status.progressLabel != previousLabel {
@@ -755,7 +757,7 @@ public final class WorkerClient: @unchecked Sendable {
                 let req=try jobRequest(job,key:key,result:true)
                 for attempt in 0...5 {
                     try Task.checkCancellation()
-                    guard ContinuousClock.now<deadline else{throw WorkerError.expired}
+                    guard Date()<deadline else{throw WorkerError.expired}
                     try await waitForRetry(req,deadline:deadline)
                     var retryAfter:String?,message="Network connection lost"
                     do {
@@ -771,7 +773,7 @@ public final class WorkerClient: @unchecked Sendable {
                         if (200..<300).contains(http.statusCode) {
                             guard size>4,try DiskSaveIO.prefix(temporary,count:4)==Data([80,75,3,4]) else{throw WorkerError.invalid("Result is not a nonempty ZIP archive")}
                             try Task.checkCancellation()
-                            guard ContinuousClock.now<deadline else{throw WorkerError.expired}
+                            guard Date()<deadline else{throw WorkerError.expired}
                             let fm=FileManager.default
                             if fm.fileExists(atPath:destination.path) {try fm.removeItem(at:destination)}
                             try fm.moveItem(at:temporary,to:destination)
@@ -827,7 +829,7 @@ public final class WorkerClient: @unchecked Sendable {
         req.timeoutInterval=budget
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json",forHTTPHeaderField:"Accept")
-        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(budget))) { [self] in
+        let (data,http)=try await beforeDeadline(req,deadline:Date().addingTimeInterval(budget)) { [self] in
             try await raw($0,limit:2*1024*1024)
         }
         guard (200..<300).contains(http.statusCode) else {
@@ -845,7 +847,7 @@ public final class WorkerClient: @unchecked Sendable {
         req.timeoutInterval=budget
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json",forHTTPHeaderField:"Accept")
-        let (data,http)=try await beforeDeadline(req,deadline:ContinuousClock.now.advanced(by:.seconds(budget))) { [self] in
+        let (data,http)=try await beforeDeadline(req,deadline:Date().addingTimeInterval(budget)) { [self] in
             try await raw($0,limit:2*1024*1024)
         }
         try check(data,http,known:[key])
@@ -867,10 +869,10 @@ public final class WorkerClient: @unchecked Sendable {
         let remaining=deadline.timeIntervalSinceNow
         guard remaining>0 else{throw WorkerError.expired}
         if let localDeriver {await report("Deriving keys on local JB PS5…");return try await localDeriver(client,server,deadline)}
-        return try await deriveRemotePairingKeys(client:client,server:server,key:key,deadline:ContinuousClock.now.advanced(by:.seconds(remaining)),adaptiveDownloadQueue:adaptiveDownloadQueue,report:report)
+        return try await deriveRemotePairingKeys(client:client,server:server,key:key,deadline:Date().addingTimeInterval(remaining),adaptiveDownloadQueue:adaptiveDownloadQueue,report:report)
     }
 
-    private func deriveRemotePairingKeys(client:Data,server:Data,key:String,deadline:ContinuousClock.Instant,adaptiveDownloadQueue:Bool,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
+    private func deriveRemotePairingKeys(client:Data,server:Data,key:String,deadline:Date,adaptiveDownloadQueue:Bool,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
         let boundary="GarlicPair-\(UUID().uuidString)"
         let fields=[("operation","ppr_derive"),("client_value",client.map{String(format:"%02x",Int($0))}.joined()),("server_value",server.map{String(format:"%02x",Int($0))}.joined())]
         var body=Data()
@@ -888,7 +890,7 @@ public final class WorkerClient: @unchecked Sendable {
         await report("Submitting pairing derivation…")
         try await WorkerAPILimits.shared.checkPairingSubmission(origin:origin)
         try Task.checkCancellation()
-        guard ContinuousClock.now<deadline else{throw WorkerError.expired}
+        guard Date()<deadline else{throw WorkerError.expired}
         do {
             (data,http)=try await beforeDeadline(req,deadline:deadline) { [self] in try await raw($0) }
         } catch {
@@ -923,11 +925,11 @@ public final class WorkerClient: @unchecked Sendable {
         }
     }
 
-    private func finishPairingJob(_ job:Job,key:String,deadline initialDeadline:ContinuousClock.Instant,adaptiveDownloadQueue:Bool,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
+    private func finishPairingJob(_ job:Job,key:String,deadline initialDeadline:Date,adaptiveDownloadQueue:Bool,report:@escaping @Sendable (String) async -> Void)async throws->DerivedKeys {
         var window=DownloadOracleQueueWindow(base:initialDeadline)
         var deadline=initialDeadline
         await report("Pairing job accepted. Waiting for session keys…")
-        while ContinuousClock.now<deadline {
+        while Date()<deadline {
             try Task.checkCancellation()
             let response=try await retryGet(jobRequest(job,key:key),job:job,deadline:deadline,report:report)
             let state=try JSONDecoder().decode(JobStatus.self,from:response)
