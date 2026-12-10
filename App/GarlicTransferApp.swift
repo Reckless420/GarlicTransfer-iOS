@@ -3559,11 +3559,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
     // metadata graph. Stable tab tags preserve navigation and view identity.
     private var tabRoot:some View {
         TabView(selection:$tab) {
-            NavigationStack { AnyView(home) }.tabItem { Label("Home",systemImage:"house") }.tag(MobileTab.home)
-            NavigationStack { AnyView(saves) }.tabItem { Label("Saves",systemImage:"folder") }.tag(MobileTab.saves)
-            NavigationStack { AnyView(activity) }.tabItem { Label("Activity",systemImage:"list.bullet.rectangle") }.tag(MobileTab.activity)
-            NavigationStack(path:$settingsPath) {
-                AnyView(settings).navigationDestination(for:SettingsPage.self){page in settingsDestination(page)}
+            NavigationView { AnyView(home) }.tabItem { Label("Home",systemImage:"house") }.tag(MobileTab.home)
+            NavigationView { AnyView(saves) }.tabItem { Label("Saves",systemImage:"folder") }.tag(MobileTab.saves)
+            NavigationView { AnyView(activity) }.tabItem { Label("Activity",systemImage:"list.bullet.rectangle") }.tag(MobileTab.activity)
+            NavigationView {
+                AnyView(settings)
             }.tabItem { Label("Settings",systemImage:"gearshape") }.badge(updates.updateAvailable ? 1 : 0).tag(MobileTab.settings)
         }
     }
@@ -4917,10 +4917,10 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     .listRowInsets(EdgeInsets(top:12,leading:20,bottom:12,trailing:20)).listRowBackground(usesCustomSurfaces ? surface : nil)
             }
             Section {
-                NavigationLink(value:SettingsPage.support) {
+                NavigationLink { settingsDestination(.support) } label: {
                     settingsRow("Support the project",symbol:"heart")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.updates) {
+                NavigationLink { settingsDestination(.updates) } label: {
                     settingsRow("Check for Updates",symbol:"arrow.triangle.2.circlepath",detail:AppBuild.installed?.version ?? model.localized("Unknown version"),detailColor:settingsVersionColor,detailFont:.subheadline.weight(.medium))
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
                 Button {showFeedbackOptions=true} label: {
@@ -4933,40 +4933,40 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 Toggle(isOn:$privacyMode) {
                     settingsRow("Privacy Mode",symbol:"eye.slash")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.legal) {
+                NavigationLink { settingsDestination(.legal) } label: {
                     settingsRow("Legal & Privacy",symbol:"doc.text")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
             }
             Section {
-                NavigationLink(value:SettingsPage.garlicSaves) {
+                NavigationLink { settingsDestination(.garlicSaves) } label: {
                     settingsRow("Oracle / GarlicSaves",symbol:"checkmark.shield",detail:model.localized(model.useLocalWorker == model.useLocalTransferOracle ? (model.useLocalWorker ? "Local" : (model.garlicSavesAuthorizationState == .verified ? "Remote" : model.garlicSavesAuthorizationLabel)) : "Mixed"),detailColor:model.oracleSettingsStatusVerified ? .green : .orange)
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.accounts) {
+                NavigationLink { settingsDestination(.accounts) } label: {
                     settingsRow("PSN Accounts",symbol:"person.crop.circle")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
             } header: {settingsHeader("Accounts")}
             Section {
-                NavigationLink(value:SettingsPage.appearance) {
+                NavigationLink { settingsDestination(.appearance) } label: {
                     settingsRow("Appearance",symbol:"paintbrush")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.network) {
+                NavigationLink { settingsDestination(.network) } label: {
                     settingsRow("Networking",symbol:"network")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.diagnostics) {
+                NavigationLink { settingsDestination(.diagnostics) } label: {
                     settingsRow("Diagnostics",symbol:"stethoscope")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.language) {
+                NavigationLink { settingsDestination(.language) } label: {
                     settingsRow("Language",symbol:"globe")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.background) {
+                NavigationLink { settingsDestination(.background) } label: {
                     settingsRow("Background Work",symbol:"clock.arrow.circlepath")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
-                NavigationLink(value:SettingsPage.experimental) {
+                NavigationLink { settingsDestination(.experimental) } label: {
                     settingsRow("Experimental Features",symbol:"flask",detail:updates.developerAccessGranted ? model.localized("Developer mode open") : nil,detailColor:.green)
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
             } header: {settingsHeader("Features")}
             Section {
-                NavigationLink(value:SettingsPage.files) {
+                NavigationLink { settingsDestination(.files) } label: {
                     settingsRow("Files & Storage",symbol:"folder")
                 }.listRowBackground(usesCustomSurfaces ? surface : nil)
             } header: {settingsHeader("Misc")}
@@ -5047,7 +5047,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 if !model.authorizationInProgress,let reason=model.backendSwitchBlockReason {
                     Text(model.localized(reason)).garlicFont(.caption).foregroundStyle(.orange)
                 }
-                NavigationLink(value:SettingsPage.localWorker) {
+                NavigationLink { settingsDestination(.localWorker) } label: {
                     settingsRow("Configure JB worker",symbol:"gamecontroller",detail:privacyMode ? (model.localConfig == nil ? nil : "Hidden") : model.localConfig?.ip)
                 }
                 Toggle("Local transfer Oracle",isOn:Binding(get:{model.useLocalTransferOracle},set:{local in
@@ -5144,12 +5144,12 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 }.pickerStyle(.segmented).accessibilityLabel("Color appearance")
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
-                NavigationLink(value:SettingsPage.appIcon) {
+                NavigationLink { settingsDestination(.appIcon) } label: {
                     settingsRow("App Icon",symbol:"app")
                 }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
             Section {
-                NavigationLink(value:SettingsPage.fonts) {
+                NavigationLink { settingsDestination(.fonts) } label: {
                     settingsRow("Fonts",symbol:"textformat",detail:model.localized(AppFontChoice.name(appFontSelection)))
                 }
             }.listRowBackground(usesCustomSurfaces ? surface : nil)
@@ -5304,7 +5304,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 OnlineProxyView(model:model)
             }
             Section("Diagnostics") {
-                NavigationLink(value:SettingsPage.diagnostics) {Label("Network Diagnostics",systemImage:"network")}
+                NavigationLink { settingsDestination(.diagnostics) } label: {Label("Network Diagnostics",systemImage:"network")}
                     .disabled(model.busy)
                 Text("Run socket and port diagnostics only when you are not transferring files.").garlicFont(.caption).foregroundStyle(.secondary)
             }
@@ -5365,11 +5365,11 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
             }
             Section("Data management") {
                 Text("Local deletion does not delete data held by GarlicSaves, GitHub or other services. Review exported copies in Files and revoke unused credentials with the provider.")
-                NavigationLink(value:SettingsPage.files){Label("Files & Storage",systemImage:"folder")}
-                NavigationLink(value:SettingsPage.accounts){Label("PSN Accounts",systemImage:"person.crop.circle")}
-                NavigationLink(value:SettingsPage.garlicSaves){Label("Oracle / GarlicSaves",systemImage:"checkmark.shield")}
-                NavigationLink(value:SettingsPage.updates){Label("Check for Updates",systemImage:"arrow.triangle.2.circlepath")}
-                NavigationLink(value:SettingsPage.diagnostics){Label("Diagnostics",systemImage:"stethoscope")}
+                NavigationLink { settingsDestination(.files) } label: {Label("Files & Storage",systemImage:"folder")}
+                NavigationLink { settingsDestination(.accounts) } label: {Label("PSN Accounts",systemImage:"person.crop.circle")}
+                NavigationLink { settingsDestination(.garlicSaves) } label: {Label("Oracle / GarlicSaves",systemImage:"checkmark.shield")}
+                NavigationLink { settingsDestination(.updates) } label: {Label("Check for Updates",systemImage:"arrow.triangle.2.circlepath")}
+                NavigationLink { settingsDestination(.diagnostics) } label: {Label("Diagnostics",systemImage:"stethoscope")}
             }
             Section("Third-party services") {
                 Text("Support is optional. Payments, renewals, refunds and server data requests are handled by the relevant external provider. Review its terms and final price before paying.")
@@ -5382,7 +5382,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 NavigationLink {
                     LegalDocumentView(document:"THIRD_PARTY_NOTICES",title:"Third-party notices")
                 } label:{Label("Third-party notices",systemImage:"doc.on.doc")}
-                NavigationLink(value:SettingsPage.credits){Label("Credits",systemImage:"person.2")}
+                NavigationLink { settingsDestination(.credits) } label: {Label("Credits",systemImage:"person.2")}
             }
             Section("Developer contact") {
                 Text("Contact the iOS maintainer through GitHub. Do not include saves, account IDs, credentials or other private data in public reports.")
@@ -5476,7 +5476,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                     Link(destination:URL(string:"https://ko-fi.com/rival960")!) {
                         settingsRow("Rival960 on Ko-fi",symbol:"heart",external:true)
                     }
-                    NavigationLink(value:SettingsPage.credits) {
+                    NavigationLink { settingsDestination(.credits) } label: {
                         settingsRow("Credits",symbol:"person.2")
                     }
                 } footer:{
@@ -5510,7 +5510,7 @@ private struct AccountDraft: Identifiable {
     @State private var accountID = ""
     @State private var error: String?
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Group {
                 Section("Account details") {
@@ -5772,8 +5772,8 @@ private struct HandoffDraft: Identifiable {
                         }.frame(maxWidth:.infinity,alignment:.leading)
                     }
                     Divider()
-                    let controlsLayout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:8)) : AnyLayout(HStackLayout(spacing:8))
-                    controlsLayout {
+                    // iOS 15 backport: AnyLayout replaced by AdaptiveStack below
+                    AdaptiveStack(isVertical:dynamicTypeSize.isAccessibilitySize,verticalAlignment:.leading,verticalSpacing:8,horizontalSpacing:8) {
                         Button {toggleBatch(ids)} label:{
                             Label {
                                 Text(LocalizedStringKey(count==ids.count ? "Deselect batch" : "Select batch"))
@@ -5843,7 +5843,7 @@ private struct HandoffDraft: Identifiable {
         let ids=Set(choices.map(\.id))
         let selectedCount=ids.intersection(selected).count
         let ownerNumbers=Dictionary(uniqueKeysWithValues:Set(choices.map(\.ownerKey)).sorted().enumerated().map{($0.element,$0.offset+1)})
-        NavigationStack {
+        NavigationView {
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:18) {
                     if draft.operation != .decrypt {
@@ -5961,7 +5961,7 @@ private struct HandoffDraft: Identifiable {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             downloadList
                 .navigationTitle("Download Saves")
                 .navigationBarTitleDisplayMode(.inline)
