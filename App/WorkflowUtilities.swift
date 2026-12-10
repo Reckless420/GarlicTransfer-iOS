@@ -279,7 +279,7 @@ struct ReportLogView:View {
                 }
                 Section("Issue Description") {
                     TextField("Describe what happened (optional)",text:$description)
-                        .lineLimit(4...12)
+                        
                         .focused($descriptionFocused)
                     Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.")
                         .font(.caption).foregroundStyle(.secondary)
