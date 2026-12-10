@@ -230,7 +230,7 @@ enum NativeDownload {
             if !retry && attempts>=3 {break}
             if Date()>=deadline {break}
             await report("Waiting for PS5 port \(port) — \(lastError)")
-            try await Task.sleep(for:.seconds(2))
+            try await Task.sleep(nanoseconds:2000000000)
         } while Date()<deadline
         throw WorkerError.invalid("TCP \(port): \(lastError). If the PS5 is still in the previous Data Transfer session, finish or restart it from the console, then reconnect. Pairing approval is retained.")
     }
@@ -297,7 +297,7 @@ enum NativeDownload {
             if result==0 {break}
             guard result==0x23 else {throw WorkerError.invalid("Preparing saves failed: \(String(result,radix:16))")}
             await report("PS5 preparing save catalogue…")
-            try await Task.sleep(for:.milliseconds(250))
+            try await Task.sleep(nanoseconds:250000000)
         }
         let b=try await channel.request(0xb2,body:DownloadWire.le32(1)+DownloadWire.le32(1),deadline:deadline)
         let (result,data)=try await channel.response(0xb2,sub:b,limit:64*1024*1024,deadline:deadline)
