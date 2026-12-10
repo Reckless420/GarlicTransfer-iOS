@@ -8,7 +8,7 @@ final class WorkerTests: XCTestCase {
             if let total {json["queue_total"]=total}
             return try JSONDecoder().decode(JobStatus.self,from:JSONSerialization.data(withJSONObject:json))
         }
-        let base=ContinuousClock.now
+        let base=Date()
         var window=DownloadOracleQueueWindow(base:base)
         for (value,position,total):(String,Int?,Int?) in [
             ("queued",1,1000),("queued",24,100),("queued",nil,100),
@@ -19,15 +19,15 @@ final class WorkerTests: XCTestCase {
             XCTAssertEqual(window.deadline,base)
         }
         XCTAssertTrue(window.observe(try status("queued",25,100)))
-        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(300)))
+        XCTAssertEqual(window.deadline,base.addingTimeInterval(300))
         XCTAssertFalse(window.observe(try status("queued",25,100)))
         XCTAssertFalse(window.observe(try status("queued",1,100)))
-        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(300)))
+        XCTAssertEqual(window.deadline,base.addingTimeInterval(300))
         XCTAssertTrue(window.observe(try status("queued",50,100)))
-        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(600)))
+        XCTAssertEqual(window.deadline,base.addingTimeInterval(600))
         XCTAssertFalse(window.observe(try status("queued",Int.max,Int.max)))
         XCTAssertFalse(window.observe(try status("running",0,0)))
-        XCTAssertEqual(window.deadline,base.advanced(by:.seconds(600)))
+        XCTAssertEqual(window.deadline,base.addingTimeInterval(600))
     }
     func testDownloadOracleDeadlinesSeparateQueueAndSocketCompletion() {
         let started=Date(timeIntervalSince1970:1000),hello=started.addingTimeInterval(8)
