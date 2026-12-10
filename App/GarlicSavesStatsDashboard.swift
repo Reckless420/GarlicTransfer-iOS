@@ -157,7 +157,7 @@ import GarlicCore
     }
     private var panelShape:RoundedRectangle {RoundedRectangle(cornerRadius:14)}
     var body:some View {
-        NavigationStack {
+        NavigationView {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
                     if let q=store.queueSnapshot,store.snapshot==nil || store.unavailable || q.freeQueued != nil {
