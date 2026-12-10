@@ -23,7 +23,7 @@ import GarlicCore
         connected=true
         status="Connecting to worker…"
         deadline=Task { [weak self,weak conn] in
-            do {try await Task.sleep(for:.seconds(10))}catch{return}
+            do {try await Task.sleep(nanoseconds:10000000000)}catch{return}
             guard let self,let conn,self.connection===conn,!self.receivedBanner else{return}
             self.finish("Worker log stream unavailable")
         }
