@@ -119,7 +119,7 @@ import GarlicCore
         onQueued()
     }
     var body:some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Group {
                 Section("Original save") {
@@ -555,8 +555,8 @@ import GarlicCore
         let count=ids.intersection(selected).count
         let all=count==ids.count
         let expanded=expandedDates.contains(key)
-        let layout=dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:4)) : AnyLayout(HStackLayout(spacing:12))
-        return layout {
+        // iOS 15 backport: AnyLayout replaced by AdaptiveStack below
+        return AdaptiveStack(isVertical:dynamicTypeSize.isAccessibilitySize,verticalAlignment:.leading,verticalSpacing:4,horizontalSpacing:12) {
             Button {
                 if expanded {expandedDates.remove(key)} else {expandedDates.insert(key)}
             } label:{
@@ -649,7 +649,7 @@ import GarlicCore
     }
 
     var body:some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Group {
                 Section {
@@ -857,7 +857,7 @@ import GarlicCore
         model.psnAccounts.accounts.first{$0.id==account}?.accountID ?? manual.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
     }
     var body:some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Section("Target account") {
                     Picker("Account",selection:$account) {
