@@ -77,16 +77,16 @@ public enum OnlineNetworkSettings {
             // are honoured the same way.
             var dict:[AnyHashable:Any]=[:]
             if proxy.scheme=="socks5" {
-                dict[kCFNetworkProxiesSOCKSEnable as String]=1
-                dict[kCFNetworkProxiesSOCKSProxy as String]=proxy.host
-                dict[kCFNetworkProxiesSOCKSPort as String]=Int(proxy.port)
+                dict["SOCKSEnable" as String]=1
+                dict["SOCKSProxy" as String]=proxy.host
+                dict["SOCKSPort" as String]=Int(proxy.port)
             } else {
-                dict[kCFNetworkProxiesHTTPEnable as String]=1
-                dict[kCFNetworkProxiesHTTPProxy as String]=proxy.host
-                dict[kCFNetworkProxiesHTTPPort as String]=Int(proxy.port)
+                dict["HTTPEnable" as String]=1
+                dict["HTTPProxy" as String]=proxy.host
+                dict["HTTPPort" as String]=Int(proxy.port)
                 if proxy.scheme=="https" {
-                    dict[kCFNetworkProxiesHTTPSEnable as String]=1
-                    dict[kCFNetworkProxiesHTTPSProxy as String]=proxy.host
+                    dict["HTTPSEnable" as String]=1
+                    dict["HTTPSProxy" as String]=proxy.host
                     dict["HTTPSPort" as String]=Int(proxy.port)
                 }
             }
