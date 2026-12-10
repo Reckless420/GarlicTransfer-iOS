@@ -140,7 +140,7 @@ private struct TesterReportDocument:FileDocument {
                 } else {
                     Section("Bug report"){
                         if !privacyMode {
-                            TextField("Describe what happened (optional)",text:$description,axis:.vertical).lineLimit(2...6)
+                            TextField("Describe what happened (optional)",text:$description)
                             Toggle("Include diagnostic and activity logs",isOn:$logs)
                         }
                         Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.").garlicFont(.caption).foregroundStyle(.secondary)
