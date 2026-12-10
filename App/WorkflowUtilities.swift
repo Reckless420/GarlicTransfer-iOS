@@ -520,7 +520,7 @@ struct ReportLogView:View {
             while !Task.isCancelled {
                 await model.refreshAccountStatus()
                 await model.refreshProcessingLoad()
-                do {try await Task.sleep(for:.seconds(300))} catch {return}
+                do {try await Task.sleep(nanoseconds:300000000000)} catch {return}
             }
         }
         // A single presentation route avoids competing dialogs on the same List.
