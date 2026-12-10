@@ -72,7 +72,7 @@ import GarlicCore
         guard scrollTask==nil else{return}
         scrollTask=Task { @MainActor in
             while !Task.isCancelled {
-                try? await Task.sleep(for:.milliseconds(180))
+                try? await Task.sleep(nanoseconds: 180000000)
                 guard !Task.isCancelled,let point=dragPoint,dragAnchor != nil else{break}
                 let direction=point.y>listFrame.maxY-60 ? 1 : (point.y<listFrame.minY+60 ? -1 : 0)
                 guard direction != 0 else{continue}
