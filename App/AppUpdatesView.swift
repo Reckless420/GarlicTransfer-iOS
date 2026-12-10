@@ -190,7 +190,7 @@ private enum PublicPromotionJournal {
         tokenConfirmationTask?.cancel()
         tokenMessage="GitHub token saved."
         tokenConfirmationTask=Task { [weak self] in
-            do {try await Task.sleep(for:.seconds(3))} catch {return}
+            do {try await Task.sleep(nanoseconds: 3000000000)} catch {return}
             guard let self,!Task.isCancelled,self.tokenMessage=="GitHub token saved." else{return}
             self.tokenMessage=""
             self.tokenConfirmationTask=nil
@@ -307,7 +307,7 @@ private enum PublicPromotionJournal {
             case .passed:return
             case .failed:throw WorkerError.invalid("Publishing workflow failed or was cancelled.")
             }
-            try await Task.sleep(for:.seconds(10))
+            try await Task.sleep(nanoseconds: 10000000000)
         }
         throw WorkerError.invalid("Could not confirm the release request. Check GitHub Actions before retrying.")
     }
@@ -680,7 +680,7 @@ private enum PublicPromotionJournal {
                 let confirmation=DeviceCopy.text("IPA saved to Files → GarlicTransfer → Updates.")
                 self.downloadMessage=confirmation
                 self.downloadConfirmationTask=Task { [weak self] in
-                    do {try await Task.sleep(for:.seconds(10))} catch {return}
+                    do {try await Task.sleep(nanoseconds: 10000000000)} catch {return}
                     guard let self,!Task.isCancelled,self.downloadMessage==confirmation else{return}
                     self.downloadMessage=""
                     self.downloadConfirmationTask=nil
