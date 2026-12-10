@@ -3555,7 +3555,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         guard canPresentUpdateNotice else{return nil}
         return PublicUpdateNotice.make(installed:AppBuild.installed,latest:updates.latest,lastShown:lastPublicUpdateNotice)
     }
-    // Keep large tab and destination view types out of the root SwiftUI
+    private var bodyBase: some View { AnyView(tabRoot).tint(accent).onChange(of:tab){_,value in saveDeletion=nil; if value == .settings {Task{await model.refreshAccountStatus()}}; if value == .home || value == .saves || value == .activity {Task{await model.refreshFreeQueue()}} }.environment(\.garlicFontChoice,appFontSelection).environment(\.font,AppFontChoice.font(appFontSelection,style:.body) ?? (usesEBT ? Font.custom("Rajdhani-Regular",size:17,relativeTo:.body) : nil)).onChange(of:scenePhase,initial:true) {_, phase in model.setForeground(phase == .active); if phase == .active {model.publishExistingFiles(); updates.checkOnStartup()} }.task(id:scenePhase) {guard scenePhase == .active else {return}; await updates.refreshReadAccess(force:true); while !Task.isCancelled {do {try await Task.sleep(nanoseconds:60000000000)} catch {return}; await updates.refreshReadAccess()} }.onChange(of:updates.readAccessVerified){_,verified in if !verified {model.resetDeveloperExperiments()} } } // Keep large tab and destination view types out of the root SwiftUI
     // metadata graph. Stable tab tags preserve navigation and view identity.
     private var tabRoot:some View {
         TabView(selection:$tab) {
@@ -3568,36 +3568,7 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
         }
     }
     var body: some View {
-        AnyView(tabRoot)
-        .tint(accent)
-        .onChange(of:tab){_,value in
-            saveDeletion=nil
-            if value == .settings {Task{await model.refreshAccountStatus()}}
-            if value == .home || value == .saves || value == .activity {
-                Task{await model.refreshFreeQueue()}
-            }
-        }
-        .environment(\.garlicFontChoice,appFontSelection)
-        .environment(\.font,AppFontChoice.font(appFontSelection,style:.body) ?? (usesEBT ? Font.custom("Rajdhani-Regular",size:17,relativeTo:.body) : nil))
-        .onChange(of:scenePhase,initial:true) { _, phase in
-            model.setForeground(phase == .active)
-            if phase == .active {
-                model.publishExistingFiles()
-                updates.checkOnStartup()
-            }
-        }
-        .task(id:scenePhase) {
-            guard scenePhase == .active else{return}
-            await updates.refreshReadAccess(force:true)
-            while !Task.isCancelled {
-                do {try await Task.sleep(nanoseconds:60000000000)} catch{return}
-                await updates.refreshReadAccess()
-            }
-        }
-        .onChange(of:updates.readAccessVerified){_,verified in
-            if !verified {model.resetDeveloperExperiments()}
-        }
-        .confirmationDialog("Forget PS5?",isPresented:Binding(get:{consoleToForget != nil},set:{if !$0 {consoleToForget=nil}}),titleVisibility:.visible,presenting:consoleToForget) { result in
+        bodyBase.confirmationDialog("Forget PS5?",isPresented:Binding(get:{consoleToForget != nil},set:{if !$0 {consoleToForget=nil}}),titleVisibility:.visible,presenting:consoleToForget) { result in
             Button("Forget PS5",role:.destructive){model.forgetConsole(result);consoleToForget=nil}
             Button("Cancel",role:.cancel){consoleToForget=nil}
         } message:{_ in
