@@ -2,19 +2,15 @@ import SwiftUI
 import UIKit
 import Foundation
 import GarlicCore
-import CoreTransferable
+
 import UniformTypeIdentifiers
 
 /// Share diagnostics as a real, protected UTF-8 text attachment rather than
 /// a String that messaging apps may paste into a character-limited composer.
-struct DiagnosticTextExport:Transferable {
+struct DiagnosticTextExport {
     let text:String
     let filename:String
-    static var transferRepresentation:some TransferRepresentation {
-        FileRepresentation(exportedContentType:.plainText) { item in
-            SentTransferredFile(try item.makeFile())
-        }
-    }
+    
     // Materialize the attachment before showing UIKit's share sheet. Some
     // share extensions expect a file URL rather than a deferred Transferable.
     func makeFile()throws->URL {
@@ -274,7 +270,7 @@ struct ReportLogView:View {
     }
 
     var body:some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Section("Device Information") {
                     Text(verbatim:metadata)
@@ -282,7 +278,7 @@ struct ReportLogView:View {
                         .textSelection(.enabled)
                 }
                 Section("Issue Description") {
-                    TextField("Describe what happened (optional)",text:$description,axis:.vertical)
+                    TextField("Describe what happened (optional)",text:$description)
                         .lineLimit(4...12)
                         .focused($descriptionFocused)
                     Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.")
