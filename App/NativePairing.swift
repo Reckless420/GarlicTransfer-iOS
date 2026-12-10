@@ -150,7 +150,7 @@ enum NativePairing {
                     if try peerClosedDuringKeys(fd) {
                         throw WorkerError.invalid("PS5 closed the connection while waiting for GarlicSaves session keys. The request may still be queued on GarlicSaves. Check the dashboard before reconnecting.")
                     }
-                    try await Task.sleep(for:.milliseconds(500))
+                    try await Task.sleep(nanoseconds:500000000)
                 }
             }
             defer{group.cancelAll()}
