@@ -484,7 +484,7 @@ enum NativeUpload {
                     guard ProcessInfo.processInfo.systemUptime<approvalEnd else {
                         throw WorkerError.invalid("Timed out waiting for the PS5 to request save images.")
                     }
-                    try await Task.sleep(for:.seconds(1))
+                    try await Task.sleep(nanoseconds:1000000000)
                     switch await state.idleDecision() {
                     case .none:break
                     case .warn:await report("PS5 has not answered for a minute. Check its Data Transfer screen or cancel.")
@@ -561,7 +561,7 @@ enum NativeUpload {
                     var outcome=await state.completion(expectedImages:snap.manifest.files.count,expectedBytes:snap.bytes,cleanDataEOF:result==3)
                     if outcome == .unacknowledged && result==3 {
                         for _ in 0..<100 {
-                            try await Task.sleep(for:.milliseconds(200))
+                            try await Task.sleep(nanoseconds:200000000)
                             outcome=await state.completion(expectedImages:snap.manifest.files.count,expectedBytes:snap.bytes,cleanDataEOF:true)
                             if outcome != .unacknowledged {break}
                         }
