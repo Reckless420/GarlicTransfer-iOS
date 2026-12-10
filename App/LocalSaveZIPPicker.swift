@@ -19,7 +19,7 @@ struct LocalSaveZIPPicker:View {
     @State private var error:String?
     @State private var finished=false
     var body:some View {
-        NavigationStack {
+        NavigationView {
             List {
                 if let error {Text((privacyMode ? "Hidden in Privacy mode" : error)).foregroundStyle(.secondary)}
                 if entries.isEmpty && error==nil {
