@@ -86,12 +86,12 @@ final class WorkerAPIContractTests:XCTestCase {
             return (-1,[:],Data())
         }
         defer{ContractURLProtocol.set(host,nil)}
-        let start=ContinuousClock.now
+        let start=Date()
         do {
-            _=try await worker.authorize(deadline:start.advanced(by:.seconds(1)))
+            _=try await worker.authorize(deadline:start.addingTimeInterval(1))
             XCTFail("Expected bounded device-code request")
         } catch {XCTAssertTrue(error.localizedDescription.contains("timed out"))}
-        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertLessThan(Date().timeIntervalSince(start),3)
         XCTAssertEqual(requests.value,1)
     }
 
@@ -265,12 +265,12 @@ final class WorkerAPIContractTests:XCTestCase {
             return (-1,[:],Data())
         }
         defer{ContractURLProtocol.set(host,nil)}
-        let start=ContinuousClock.now
+        let start=Date()
         do {
             _=try await worker.transferQueueSnapshot(timeout:1)
             XCTFail("Expected queue probe timeout")
         } catch {}
-        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertLessThan(Date().timeIntervalSince(start),3)
         XCTAssertEqual(calls.value,1)
     }
 
@@ -323,14 +323,14 @@ final class WorkerAPIContractTests:XCTestCase {
             return (-1,[:],Data())
         }
         defer{ContractURLProtocol.set(host,nil)}
-        let start=ContinuousClock.now
+        let start=Date()
         do {
             _=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(1),report:{_ in})
             XCTFail("Expected an unconfirmed timed-out pairing POST")
         } catch {
             guard case WorkerError.submissionUnconfirmed=error else{return XCTFail(error.localizedDescription)}
         }
-        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertLessThan(Date().timeIntervalSince(start),3)
         XCTAssertEqual(requests.value,1)
         do {
             _=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(10),report:{_ in})
@@ -421,7 +421,7 @@ final class WorkerAPIContractTests:XCTestCase {
             }
         }
         defer{ContractURLProtocol.set(host,nil)}
-        let start=ContinuousClock.now
+        let start=Date()
         do {
             _=try await worker.derivePairingKeys(client:Data(count:16),server:Data(count:16),key:"dummy",deadline:Date().addingTimeInterval(1),report:{_ in})
             XCTFail("Expected pairing result timeout")
@@ -431,7 +431,7 @@ final class WorkerAPIContractTests:XCTestCase {
             XCTAssertFalse(failure.localizedDescription.contains("can be resumed"))
             XCTAssertTrue(failure.localizedDescription.contains("connection must be reopened"))
         } catch {XCTFail(error.localizedDescription)}
-        XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+        XCTAssertLessThan(Date().timeIntervalSince(start),3)
         XCTAssertEqual(requests.value,3)
     }
 
@@ -469,14 +469,14 @@ final class WorkerAPIContractTests:XCTestCase {
         let destination=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer{try? FileManager.default.removeItem(at:destination)}
         for _ in 0..<2 {
-            let start=ContinuousClock.now
+            let start=Date()
             do {
-                try await worker.finishToFile(job:job,key:"dummy",destination:destination,deadline:start.advanced(by:.seconds(1)),report:{_ in})
+                try await worker.finishToFile(job:job,key:"dummy",destination:destination,deadline:start.addingTimeInterval(1),report:{_ in})
                 XCTFail("Expected save request timeout")
             } catch {
                 guard case WorkerError.expired=error else{return XCTFail(error.localizedDescription)}
             }
-            XCTAssertLessThan(start.duration(to:.now),.seconds(3))
+            XCTAssertLessThan(Date().timeIntervalSince(start),3)
             XCTAssertFalse(FileManager.default.fileExists(atPath:destination.path))
         }
         XCTAssertEqual(statusRequests.value,2)
@@ -589,7 +589,7 @@ final class WorkerAPIContractTests:XCTestCase {
         do {
             try await worker.finishToFile(job:Job(job_id:"save-job",job_token:"save-token"),key:"worker-key",
                                           destination:FileManager.default.temporaryDirectory,
-                                          deadline:ContinuousClock.now.advanced(by:.seconds(8)),onJobLogs:{lines,running in
+                                          deadline:Date().addingTimeInterval(8),onJobLogs:{lines,running in
                 if running {XCTAssertEqual(lines,["Mounting save"]);live.add()}
                 else {XCTAssertEqual(lines,["Failed to mount save"]);terminal.add()}
             },report:{_ in})
