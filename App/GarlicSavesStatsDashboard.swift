@@ -110,7 +110,7 @@ import GarlicCore
             guard !Task.isCancelled else{return}
             now=Date()
             let delay=max(0.1,min(15,store.refreshDelay(at:now,minimumInterval:interval)))
-            do {try await Task.sleep(for:.seconds(delay))} catch {return}
+            do {try await Task.sleep(nanoseconds:UInt64(max(0, delay) * 1_000_000_000))} catch {return}
         }
     }
     private var columns:[GridItem] {
