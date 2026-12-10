@@ -323,7 +323,7 @@ private struct VolunteerConfigDocument:FileDocument {
         .navigationTitle("Volunteer worker configuration")
         .sheet(isPresented:$showKeyPage) {VolunteerKeyBrowser().ignoresSafeArea()}
         .sheet(isPresented:$showConfigEditor,onDismiss:{editedConfigText=""}) {
-            NavigationStack {
+            NavigationView {
                 List {
                     Section {
                         TextEditor(text:$editedConfigText)
