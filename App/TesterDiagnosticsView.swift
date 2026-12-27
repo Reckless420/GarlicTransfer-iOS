@@ -140,7 +140,20 @@ private struct TesterReportDocument:FileDocument {
                 } else {
                     Section("Bug report"){
                         if !privacyMode {
-                            TextField("Describe what happened (optional)",text:$description)
+                            // iOS 15: TextField(axis:.vertical)/lineLimit(range) are iOS 16,
+                            // so use TextEditor (iOS 14) with a placeholder overlay.
+                            ZStack(alignment:.topLeading) {
+                                TextEditor(text:$description)
+                                    .frame(minHeight:64)
+                                    .accessibilityLabel("Describe what happened (optional)")
+                                if description.isEmpty {
+                                    Text("Describe what happened (optional)")
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top,8).padding(.leading,4)
+                                        .allowsHitTesting(false)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             Toggle("Include diagnostic and activity logs",isOn:$logs)
                         }
                         Text("Review the report before sharing. Do not enter account IDs, tokens, console names or other private details.").garlicFont(.caption).foregroundStyle(.secondary)

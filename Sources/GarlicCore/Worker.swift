@@ -101,8 +101,6 @@ public struct JobStatus: Decodable, Sendable {
 /// Extend a hosted download's original key deadline only on valid queued
 /// status. Extensions are absolute, never rolling, and never shorten a wait.
 struct DownloadOracleQueueWindow {
-    // iOS 15: ContinuousClock is iOS 16+. Wall-clock Date is used instead;
-    // deadlines here are network timeouts (minutes), not precision timing.
     let base:Date
     private(set) var extensionSeconds:Int=0
     var deadline:Date {base.addingTimeInterval(TimeInterval(extensionSeconds))}
@@ -117,16 +115,21 @@ struct DownloadOracleQueueWindow {
     }
 }
 public enum RetryPolicy {
+    /// Longest wait one server retry window may ask for. GarlicSaves asks
+    /// for up to a day; a malformed or oversized Retry-After must not block
+    /// the queue for longer than this.
+    public static let maxServerRetryAfter:TimeInterval=24*3600
     public static func recoverable(_ status: Int) -> Bool { [408,429,500,502,503,504,520,521,522,523,524].contains(status) }
     public static func delay(attempt: Int, retryAfter: String?, now: Date = Date()) -> TimeInterval {
+        func bounded(_ seconds:TimeInterval)->TimeInterval {max(1,min(seconds,RetryPolicy.maxServerRetryAfter))}
         if let raw = retryAfter {
             let value=raw.trimmingCharacters(in:.whitespaces)
             if !value.isEmpty,value.utf8.allSatisfy({(48...57).contains($0)}) {
                 let seconds=Double(value) ?? .infinity
-                return max(1,seconds.isFinite ? seconds : .greatestFiniteMagnitude)
+                return bounded(seconds.isFinite ? seconds : .greatestFiniteMagnitude)
             }
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(secondsFromGMT: 0); f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
-            if let date = f.date(from: raw) { return max(1, date.timeIntervalSince(now)) }
+            if let date = f.date(from: raw) { return bounded(date.timeIntervalSince(now)) }
         }
         return min(30, pow(2, Double(max(0, min(attempt, 8)))))
     }
@@ -279,6 +282,9 @@ public final class WorkerClient: @unchecked Sendable {
     // local worker / native transfer ceilings independent.
     public static let maxRemoteInput = 1024 * 1024 * 1024
     static let jobStatusLimit=1024*1024
+    /// GarlicSaves refuses a larger image sent as it is, but takes the same
+    /// image inside a stored ZIP.
+    public static let maxBareImage = 64_000_000
     public static let chunkSize = 10 * 1024 * 1024
     static func resultFitsLimit(written:Int64,expected:Int64)->Bool {
         written<=Int64(maxRemoteInput) && expected<=Int64(maxRemoteInput)
@@ -330,20 +336,20 @@ public final class WorkerClient: @unchecked Sendable {
         perform:@escaping @Sendable (URLRequest)async throws->T
     )async throws->T {
         try Task.checkCancellation()
-        // iOS 15: ContinuousClock/Duration are iOS 16+. Date + nanosecond sleep.
+        // iOS 15: monotonic-clock APIs are iOS 16+; Date-based deadline.
         let remaining=deadline.timeIntervalSinceNow
         guard remaining > 0 else{throw WorkerError.expired}
         var bounded=request
         bounded.timeoutInterval=min(request.timeoutInterval,remaining)
         let boundedRequest=bounded
         return try await withThrowingTaskGroup(of:T.self) {group in
-            group.addTask { () async throws -> T in
+            group.addTask {
                 try Task.checkCancellation()
                 guard Date()<deadline else{throw WorkerError.expired}
                 return try await perform(boundedRequest)
             }
-            group.addTask { () async throws -> T in
-                try await Task.sleep(nanoseconds:UInt64(max(0,remaining) * 1_000_000_000))
+            group.addTask {
+                try await Task.sleep(nanoseconds:UInt64(max(0,deadline.timeIntervalSinceNow)*1_000_000_000))
                 throw WorkerError.expired
             }
             do {
@@ -376,12 +382,22 @@ public final class WorkerClient: @unchecked Sendable {
         PrivacyText.redact(PrivacyText.redactCredentials(message,known:known+[installationCredential?.installation_id ?? ""]))
     }
     public func accountStatus(key:String,replacement:Credentials?=nil) async throws -> GarlicSavesAccount {
+        try await accountStatus(key:key,replacement:replacement,deadline:Date().addingTimeInterval(12))
+    }
+    func accountStatus(key:String,replacement:Credentials?=nil,deadline:Date) async throws -> GarlicSavesAccount {
         guard !key.isEmpty else{throw WorkerError.invalid("Authorize GarlicSaves first")}
         var req=request("api/v1/account",key:key,replacement:replacement)
         req.timeoutInterval=12
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data,http)=try await raw(req)
+        let (data,http):(Data,HTTPURLResponse)
+        do {
+            (data,http)=try await beforeDeadline(req,deadline:deadline) { [self] in
+                try await raw($0)
+            }
+        } catch WorkerError.expired {
+            throw URLError(.timedOut)
+        }
         // Never log the response body or worker key.
         guard (200..<300).contains(http.statusCode) else {
             throw WorkerError.http(http.statusCode,"Account status unavailable")
@@ -395,6 +411,26 @@ public final class WorkerClient: @unchecked Sendable {
             throw WorkerError.invalid("Invalid GarlicSaves account response")
         }
         return result
+    }
+    /// Legacy custom servers may implement authenticated jobs but not account metadata.
+    /// Never use the fallback for the official service or after account rejection.
+    public func hostedAccountStatus(key:String) async throws -> GarlicSavesAccount? {
+        do {return try await accountStatus(key:key)}
+        catch WorkerError.http(let code,_) where origin != OnlineNetworkSettings.defaultOrigin && [404,405,501].contains(code) {
+            var req=request("api/v1/jobs",key:key)
+            req.timeoutInterval=12
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            req.setValue("application/json",forHTTPHeaderField:"Accept")
+            let (data,http)=try await beforeDeadline(req,deadline:Date().addingTimeInterval(12)) { [self] in
+                try await raw($0,limit:2*1024*1024)
+            }
+            try check(data,http,known:[key])
+            let json=try JSONSerialization.jsonObject(with:data)
+            let jobs=(json as? [[String:Any]]) ?? (json as? [String:Any])?["jobs"] as? [[String:Any]]
+            guard jobs != nil else{throw WorkerError.invalid("Invalid GarlicSaves job endpoint response.")}
+            // A successful authenticated list does not supply account or supporter metadata.
+            return nil
+        }
     }
     public func authorize() async throws -> DeviceCode {
         try await authorize(deadline:Date().addingTimeInterval(15))
@@ -417,6 +453,9 @@ public final class WorkerClient: @unchecked Sendable {
             await WorkerAPILimits.shared.throttleDeviceCode(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))
             throw DeviceAuthorizationError.requestLimit
         }
+        if http.statusCode==404 && origin != OnlineNetworkSettings.defaultOrigin {
+            throw DeviceAuthorizationError.customCodeEndpointNotFound
+        }
         if http.statusCode != 200 && http.statusCode != 201 {
             _=try WorkerAuthorizationPolicy.poll(status:http.statusCode,interval:3,retryAfter:nil)
             throw DeviceAuthorizationError.unexpectedStatus(http.statusCode)
@@ -436,7 +475,7 @@ public final class WorkerClient: @unchecked Sendable {
         while true {
             try Task.checkCancellation()
             let next=try WorkerAuthorizationPolicy.nextPoll(now:Date(),wait:wait,deadline:deadline)
-            try await Task.sleep(nanoseconds:UInt64(max(0,next.timeIntervalSinceNow) * 1_000_000_000))
+            try await Task.sleep(nanoseconds:UInt64(max(0,next.timeIntervalSinceNow)*1_000_000_000))
             try Task.checkCancellation()
             let remaining=deadline.timeIntervalSinceNow
             guard remaining>0 else{throw DeviceAuthorizationError.expiredCode}
@@ -445,8 +484,8 @@ public final class WorkerClient: @unchecked Sendable {
             let pollRequest=request
             let (data,http)=try await withThrowingTaskGroup(of:(Data,HTTPURLResponse).self) {group in
                 group.addTask {try await self.raw(pollRequest)}
-                group.addTask { () async throws -> (Data, HTTPURLResponse) in
-                    try await Task.sleep(nanoseconds:UInt64(max(0,remaining) * 1_000_000_000))
+                group.addTask {
+                    try await Task.sleep(nanoseconds:UInt64(max(0,remaining)*1_000_000_000))
                     throw DeviceAuthorizationError.expiredCode
                 }
                 defer{group.cancelAll()}
@@ -454,6 +493,9 @@ public final class WorkerClient: @unchecked Sendable {
                 return result
             }
             guard Date()<deadline else{throw DeviceAuthorizationError.expiredCode}
+            if http.statusCode==404 && origin != OnlineNetworkSettings.defaultOrigin {
+                throw DeviceAuthorizationError.customTokenEndpointNotFound
+            }
             switch try WorkerAuthorizationPolicy.poll(status:http.statusCode,interval:interval,retryAfter:http.value(forHTTPHeaderField:"Retry-After")) {
             case .wait(let delay):wait=delay
             case .authorized:
@@ -479,8 +521,8 @@ public final class WorkerClient: @unchecked Sendable {
         for job in jobs where verified.insert(job).inserted {
             do {try await verifyAccess(to:job,key:replacement.worker_key,replacement:replacement)}
             catch WorkerError.http(let status,let reason) where allowMissingJobs && !hasUnidentifiedWork &&
-                (status==404 || (status==403 && previous?.installation_id != replacement.installation_id &&
-                    reason != GarlicSavesAuthorizationState.installationMismatchMessage)) {
+                previous?.installation_id != replacement.installation_id &&
+                (status==404 || (status==403 && reason != GarlicSavesAuthorizationState.installationMismatchMessage)) {
                 // A revoked installation's job may be hidden or forbidden
                 // under a newly approved installation. Keep its ID for review.
                 missing.insert(job)
@@ -519,9 +561,25 @@ public final class WorkerClient: @unchecked Sendable {
     }
     public func submit(operation: Operation, account: String, file: URL, key: String, report: @escaping @Sendable (String) async -> Void = {_ in}) async throws -> Job {
         try await WorkerAPILimits.shared.checkSubmission(origin:origin)
-        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        var file=file
+        var size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0,size <= Self.maxRemoteInput else {throw WorkerError.invalid("Input exceeds the remote save size limit.")}
         guard operation == .decrypt || AccountID.valid(account) else {throw WorkerError.invalid("Enter exactly 16 hexadecimal Account ID characters.")}
+        var archive:URL?
+        defer{if let archive {try? FileManager.default.removeItem(at:archive)}}
+        if operation != .encrypt,size>Self.maxBareImage,
+           SaveOwner.isPS5EncryptedImageHeader(try DiskSaveIO.prefix(file,count:SaveOwner.ps5EncryptedImageHeaderSize)) {
+            let image=file,staged=file.deletingLastPathComponent().appendingPathComponent("save-"+UUID().uuidString+".zip")
+            await report("Preparing save upload…")
+            let work=Task.detached(priority:.utility){try DiskSaveIO.storedZIP([(name:image.lastPathComponent,url:image)],to:staged,limit:Self.maxRemoteInput)}
+            do {try await withTaskCancellationHandler(operation:{try await work.value},onCancel:{work.cancel()})}
+            catch {
+                if Task.isCancelled {throw WorkerError.invalid("Cancelled before creating a GarlicSaves job.")}
+                throw WorkerError.invalid("Save upload preparation failed. No job was submitted. "+error.localizedDescription)
+            }
+            archive=staged;file=staged
+            size=try staged.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+        }
         let boundary="GarlicIOS-\(UUID().uuidString)"
         var req=request("api/v1/jobs",method:"POST",key:key)
         req.setValue("multipart/form-data; boundary=\(boundary)",forHTTPHeaderField:"Content-Type")
@@ -565,7 +623,10 @@ public final class WorkerClient: @unchecked Sendable {
         if http.statusCode == 429 {throw await WorkerAPILimits.shared.throttleSubmission(origin:origin,retryAfter:http.value(forHTTPHeaderField:"Retry-After"))}
         if http.statusCode >= 500 || http.statusCode == 408 { throw WorkerError.submissionUnconfirmed("HTTP \(http.statusCode)") }
         try check(data,http,known:[key])
-        return try Self.decodeCreatedJob(data,status:http.statusCode)
+        let job=try Self.decodeCreatedJob(data,status:http.statusCode)
+        // A confirmed job proves the service accepts submissions again.
+        await WorkerAPILimits.shared.clearSubmission(origin:origin)
+        return job
     }
     public static func writeMultipart(operation:Operation,account:String,file:URL,size:Int,boundary:String,to destination:URL)throws {
         guard size>0,size<=maxInput,!file.lastPathComponent.utf8.contains(where:{$0<32 || $0==127}),operation == .decrypt || AccountID.valid(account) else{throw WorkerError.invalid("Invalid multipart save input.")}
@@ -689,7 +750,7 @@ public final class WorkerClient: @unchecked Sendable {
             if cooldown && seconds>0 {throw WorkerRetryDeferred()}
             throw WorkerError.expired
         }
-        if seconds>0 {try await Task.sleep(nanoseconds:UInt64(max(0,seconds) * 1_000_000_000))}
+        if seconds>0 {try await Task.sleep(nanoseconds:UInt64(max(0,seconds)*1_000_000_000))}
     }
 
     private func retryGet(_ req: URLRequest, job:Job, deadline: Date, limit:Int=WorkerClient.jobStatusLimit, onTransientHTTP: @escaping @Sendable (Int) async -> Void = {_ in}, report: @escaping @Sendable (String) async -> Void) async throws -> Data {
@@ -816,6 +877,11 @@ public final class WorkerClient: @unchecked Sendable {
     }
     public var usesHostedPairing:Bool {localDeriver == nil}
 
+    /// Seconds left on the shared save and PPR submission cooldown.
+    public func submissionCooldownRemaining()async->TimeInterval {
+        await WorkerAPILimits.shared.submissionCooldownRemaining(origin:origin)
+    }
+
     public func checkPairingSubmissionAvailable()async throws {
         guard usesHostedPairing else{return}
         try await WorkerAPILimits.shared.checkPairingSubmission(origin:origin)
@@ -911,6 +977,7 @@ public final class WorkerClient: @unchecked Sendable {
             throw error
         }
         do {
+            await WorkerAPILimits.shared.clearSubmission(origin:origin)
             return try await finishPairingJob(job,key:key,deadline:deadline,adaptiveDownloadQueue:adaptiveDownloadQueue,report:report)
         } catch is CancellationError {
             throw CancellationError()

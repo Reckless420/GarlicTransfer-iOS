@@ -39,7 +39,7 @@ public enum SaveWorkspace {
         return String(p.dropFirst(prefix.count))
     }
     public static func roots(_ root:URL)throws->[URL] {
-        let entries=try files(root,limit:512*1024*1024)
+        let entries=try files(root,limit:WorkerClient.maxRemoteInput)
         let names=Set(entries.map{$0.standardizedFileURL.path})
         let roots=entries.filter{$0.lastPathComponent=="param.sfo" && $0.deletingLastPathComponent().lastPathComponent=="sce_sys"}.map{$0.deletingLastPathComponent().deletingLastPathComponent()}.filter {
             names.contains($0.appendingPathComponent("chives.json").standardizedFileURL.path) &&
@@ -67,7 +67,7 @@ public enum SaveWorkspace {
         // Refuse unexpected files outside the selected save root instead of
         // silently discarding data from an unusual worker response.
         let prefix=root.standardizedFileURL.path+"/"
-        guard try files(staging,limit:512*1024*1024).allSatisfy({$0.standardizedFileURL.path.hasPrefix(prefix)}) else {
+        guard try files(staging,limit:WorkerClient.maxRemoteInput).allSatisfy({$0.standardizedFileURL.path.hasPrefix(prefix)}) else {
             throw WorkerError.invalid("Unexpected files outside the decrypted save")
         }
         try fm.moveItem(at:root,to:destination)
@@ -76,13 +76,26 @@ public enum SaveWorkspace {
     public static func archiveSelected(_ workspaces:[(id:UUID,url:URL)],to destination:URL,limit:Int=WorkerClient.maxInput)throws {
         guard !workspaces.isEmpty,Set(workspaces.map(\.id)).count==workspaces.count else{throw WorkerError.invalid("Invalid workspace selection")}
         var entries:[(name:String,url:URL)]=[]
+        var used=Set<String>()
         for workspace in workspaces {
             try Task.checkCancellation()
             let found=try roots(workspace.url)
             guard found.count==1,let root=found.first else{throw WorkerError.invalid("Expected one complete save per selected workspace")}
-            // UUID prefixes prevent duplicate slot names from different users.
+            let metadata=root.appendingPathComponent("chives.json")
+            let size=try metadata.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0
+            let geometry=size>0 && size<=1024*1024 ? try? JSONDecoder().decode(EncryptionGeometry.self,from:Data(contentsOf:metadata)) : nil
+            let original=geometry?.encrypted_name ?? workspace.url.lastPathComponent
+            let stripped=original.hasPrefix("sdimg_") ? String(original.dropFirst(6)) : original
+            let forbidden=CharacterSet(charactersIn:"/\\:*?\"<>|").union(.controlCharacters)
+            let cleaned=String(stripped.components(separatedBy:forbidden).joined(separator:"_").trimmingCharacters(in:CharacterSet(charactersIn:" .")).prefix(72))
+            let base=cleaned.isEmpty ? "Save" : cleaned
+            var name=base,index=2
+            while !used.insert(name.lowercased()).inserted {
+                name=base+" ("+String(index)+")"
+                index+=1
+            }
             for file in try files(root,limit:limit) {
-                entries.append((name:workspace.id.uuidString+"/"+(try path(file,under:root)),url:file))
+                entries.append((name:name+"/"+(try path(file,under:root)),url:file))
                 guard entries.count<10000 else{throw WorkerError.invalid("Workspace has too many entries")}
             }
         }

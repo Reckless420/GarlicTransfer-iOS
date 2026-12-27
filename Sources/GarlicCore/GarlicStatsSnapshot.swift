@@ -25,7 +25,15 @@ private enum StatsWire {
     static func queue(_ data:Data)throws->[String:Any] {
         var row=try object(data)
         normalize(&row,integers:["queued","free_queued","workers_online","priority_queued","free_running","priority_running"],numbers:["timestamp"])
+        FreeQueuePolicy.serverLimit=freeQueueLimit(row)
         return row
+    }
+    /// The free queue size, when GarlicSaves sends it with its statistics.
+    static func freeQueueLimit(_ row:[String:Any])->Int? {
+        for key in ["free_queue_limit","free_queue_max","free_queue_capacity","free_queue_size"] {
+            if let n=integer(row[key]),n>0,n<=100_000 {return n}
+        }
+        return nil
     }
 }
 
@@ -57,6 +65,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     }
     public let queued:Int
     public let freeQueued:Int?
+    public let freeQueueClosed:Bool?
     public let priorityQueued:Int?
     public let freeRunning:Int?
     public let priorityRunning:Int?
@@ -73,7 +82,7 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     public let timestamp:Double
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     enum CodingKeys:String,CodingKey {
-        case queued,freeQueued="free_queued",workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
+        case queued,freeQueued="free_queued",freeQueueClosed="free_queue_closed",workersOnline="workers_online",onlineNow="online_now",totalUsers="total_users"
         case priorityQueued="priority_queued",freeRunning="free_running",priorityRunning="priority_running"
         case usersPerDay="users_per_day",wau,weeklyJobs="weekly_jobs",stats,opStats="op_stats",timestamp
     }
@@ -119,28 +128,50 @@ public struct GarlicStatsSnapshot:Codable,Sendable {
     }
 }
 
+private final class FreeQueueLimitBox:@unchecked Sendable {
+    let lock=NSLock()
+    var value:Int?
+}
+private let freeQueueLimitBox=FreeQueueLimitBox()
+
 /// The hosted free queue has a shared limit, not a per-user save limit.
+/// GarlicSaves takes 500 waiting jobs (200 from 16/12 to 21/12/2026); when its
+/// statistics carry the size of the queue, that one wins.
 public enum FreeQueuePolicy {
-    public static let limit=250
+    public static let defaultLimit=500
+    public static var serverLimit:Int? {
+        get {freeQueueLimitBox.lock.lock(); defer{freeQueueLimitBox.lock.unlock()}; return freeQueueLimitBox.value}
+        set {freeQueueLimitBox.lock.lock(); freeQueueLimitBox.value=newValue; freeQueueLimitBox.lock.unlock()}
+    }
+    public static var limit:Int {serverLimit ?? defaultLimit}
+    public static var highTrafficThreshold:Int {limit * 4 / 5}
     /// Poll faster near capacity, but back off when the service fails.
     public static func refreshInterval(count:Int?,failed:Bool)->TimeInterval {
         if failed {return 20}
-        if let count,count>=200 {return 10}
+        if let count,count>=highTrafficThreshold {return 10}
         return 15
     }
-    public static let fullMessage="Free queue is full (250 jobs). Wait until the queue drops below 250 or use Priority. Your saves are kept."
+    public static var fullMessage:String {"Free queue is full (\(limit) jobs). Wait until the queue drops below \(limit) or use Priority. Your saves are kept."}
     public static func freshCount(_ freeQueued:Int?,timestamp:Date,now:Date)->Int? {
         let age=now.timeIntervalSince(timestamp)
         guard age.isFinite,age>=(-5),age<=60,let freeQueued,freeQueued>=0 else{return nil}
         return freeQueued
     }
-    public static func blocksNew(freeQueued:Int?,timestamp:Date,now:Date,priority:Bool)->Bool {
-        !priority && (freshCount(freeQueued,timestamp:timestamp,now:now).map{$0>=limit} ?? false)
+    public static let closedMessage="Free queue closed. New free jobs are paused. Your saves and accepted jobs are kept."
+    public static func freshClosure(_ closed:Bool?,timestamp:Date,now:Date)->Bool? {
+        guard freshCount(0,timestamp:timestamp,now:now) != nil else{return nil}
+        return closed
+    }
+    public static func capacityBlocked(freeCount:Int?,closed:Bool?=nil)->Bool {
+        closed ?? (freeCount.map{$0>=limit} ?? false)
+    }
+    public static func blocksNew(freeQueued:Int?,timestamp:Date,now:Date,priority:Bool,closed:Bool?=nil)->Bool {
+        !priority && capacityBlocked(freeCount:freshCount(freeQueued,timestamp:timestamp,now:now),closed:freshClosure(closed,timestamp:timestamp,now:now))
     }
     /// Only a new official hosted transfer is gated by free queue capacity.
     /// Do not use this to cancel or gate completion of an existing session.
-    public static func blocksNewTransfer(official:Bool,local:Bool,freeCount:Int?,priority:Bool)->Bool {
-        official && !local && !priority && (freeCount.map{$0>=limit} ?? false)
+    public static func blocksNewTransfer(official:Bool,local:Bool,freeCount:Int?,priority:Bool,closed:Bool?=nil)->Bool {
+        official && !local && !priority && capacityBlocked(freeCount:freeCount,closed:closed)
     }
 }
 
@@ -164,10 +195,11 @@ public enum TransferOraclePreflight {
 public struct TransferOracleQueueSnapshot:Decodable,Sendable {
     public let queued:Int
     public let freeQueued:Int?
+    public let freeQueueClosed:Bool?
     public let workersOnline:Int
     public let timestamp:Double
     private enum CodingKeys:String,CodingKey {
-        case queued,freeQueued="free_queued",workersOnline="workers_online",timestamp
+        case queued,freeQueued="free_queued",freeQueueClosed="free_queue_closed",workersOnline="workers_online",timestamp
     }
     public var updatedAt:Date {Date(timeIntervalSince1970:timestamp)}
     public static func parse(_ data:Data)throws->Self {

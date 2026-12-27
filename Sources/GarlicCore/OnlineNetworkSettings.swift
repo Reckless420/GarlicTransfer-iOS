@@ -2,9 +2,6 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-#if canImport(Network)
-import Network
-#endif
 
 public enum OnlineNetworkSettings {
     public static let defaultOrigin=URL(string:"https://garlicsaves.com")!
@@ -58,39 +55,27 @@ public enum OnlineNetworkSettings {
     }
     public static func apply(_ proxy:Proxy?,to configuration:URLSessionConfiguration) {
         guard let proxy else{return}
-        if #available(iOS 17.0, *) {
-            // iOS 17+: modern proxy API, unchanged behaviour.
-            #if canImport(Network)
-            guard let port=NWEndpoint.Port(rawValue:proxy.port) else{return}
-            let endpoint=NWEndpoint.hostPort(host:NWEndpoint.Host(proxy.host),port:port)
-            var value:ProxyConfiguration
-            if proxy.scheme=="socks5" {value=ProxyConfiguration(socksv5Proxy:endpoint)}
-            else {value=ProxyConfiguration(httpCONNECTProxy:endpoint,tlsOptions:proxy.scheme=="https" ? NWProtocolTLS.Options() : nil)}
-            value.allowFailover=false
-            configuration.proxyConfigurations=[value]
-            #endif
+        // iOS 15: the modern proxy API is iOS 17+ only. Use the classic
+        // connectionProxyDictionary; the string keys are the
+        // kCFNetworkProxies* values (e.g. "HTTPSPort"). Behaviour
+        // differences: no per-proxy TLS options (https proxy uses
+        // default TLS) and no allowFailover=false equivalent. Proxy
+        // host/port/scheme are honoured the same way.
+        var dict:[AnyHashable:Any]=[:]
+        if proxy.scheme=="socks5" {
+            dict["SOCKSEnable" as String]=1
+            dict["SOCKSProxy" as String]=proxy.host
+            dict["SOCKSPort" as String]=Int(proxy.port)
         } else {
-            // iOS 15/16: ProxyConfiguration is iOS 17+ only. Fall back to the
-            // classic connectionProxyDictionary. Behaviour differences:
-            // no per-proxy TLS options (https proxy uses default TLS) and
-            // no allowFailover=false equivalent. Proxy host/port/scheme
-            // are honoured the same way.
-            var dict:[AnyHashable:Any]=[:]
-            if proxy.scheme=="socks5" {
-                dict["SOCKSEnable" as String]=1
-                dict["SOCKSProxy" as String]=proxy.host
-                dict["SOCKSPort" as String]=Int(proxy.port)
-            } else {
-                dict["HTTPEnable" as String]=1
-                dict["HTTPProxy" as String]=proxy.host
-                dict["HTTPPort" as String]=Int(proxy.port)
-                if proxy.scheme=="https" {
-                    dict["HTTPSEnable" as String]=1
-                    dict["HTTPSProxy" as String]=proxy.host
-                    dict["HTTPSPort" as String]=Int(proxy.port)
-                }
+            dict["HTTPEnable" as String]=1
+            dict["HTTPProxy" as String]=proxy.host
+            dict["HTTPPort" as String]=Int(proxy.port)
+            if proxy.scheme=="https" {
+                dict["HTTPSEnable" as String]=1
+                dict["HTTPSProxy" as String]=proxy.host
+                dict["HTTPSPort" as String]=Int(proxy.port)
             }
-            configuration.connectionProxyDictionary=dict
         }
+        configuration.connectionProxyDictionary=dict
     }
 }

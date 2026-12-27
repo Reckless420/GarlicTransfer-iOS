@@ -97,6 +97,17 @@ public struct AdaptiveQueuePolicy:Sendable {
 public enum QueueRecovery {
     public static let savedInputPhase="saved-input"
     public static func isActivePhase(_ phase:String)->Bool {phase != "done" && phase != savedInputPhase}
+    /// Only untouched pending inputs can move to another hosted server.
+    /// Unknown phases and unresolved submissions stay bound to the old server.
+    public static func blocksHostedServerChange(phase:String,hasRemoteBinding:Bool,hasOutput:Bool)->Bool {
+        guard isActivePhase(phase) else{return false}
+        return phase != "pending" || hasRemoteBinding || hasOutput
+    }
+    /// A terminal worker failure can be reset explicitly, but a missing or
+    /// unconfirmed accepted job must never be treated as a confirmed failure.
+    public static func canResetConfirmedHostedFailure(phase:String,hasJob:Bool,hasOutput:Bool,unavailable:Bool)->Bool {
+        phase=="failed" && hasJob && !hasOutput && !unavailable
+    }
     public static func shouldArchiveRevokedInput(phase:String,hasRemoteBinding:Bool,hasOutput:Bool,localSelected:Bool)->Bool {
         isActivePhase(phase) && phase != "local-interrupted" && !hasOutput && (!localSelected || hasRemoteBinding)
     }
@@ -201,6 +212,19 @@ public protocol QueueSubmissionEntry:Identifiable where ID == UUID {
 }
 
 public enum QueueSubmissionCheckpoint {
+    /// Validate before publishing entries or removing any result generations.
+    public static func restore<Entry:QueueSubmissionEntry>(_ entries:[Entry]?,receipt:Acceptance?)throws->(items:[Entry],needsCheckpoint:Bool) {
+        guard let entries else {
+            guard receipt == nil else {throw WorkerError.invalid("Accepted job receipt found without its queue.")}
+            return ([],false)
+        }
+        guard Set(entries.map(\.id)).count==entries.count else {
+            throw WorkerError.invalid("Duplicate queue entry identifiers.")
+        }
+        if let receipt,let recovered=try receipt.applying(to:entries) {return (recovered,true)}
+        return (entries,false)
+    }
+
     public struct Acceptance:Codable {
         public let ids:Set<UUID>
         public let job:Job

@@ -230,7 +230,7 @@ enum NativeDownload {
             if !retry && attempts>=3 {break}
             if Date()>=deadline {break}
             await report("Waiting for PS5 port \(port) — \(lastError)")
-            try await Task.sleep(nanoseconds:2000000000)
+            try await Task.sleep(for:.seconds(2))
         } while Date()<deadline
         throw WorkerError.invalid("TCP \(port): \(lastError). If the PS5 is still in the previous Data Transfer session, finish or restart it from the console, then reconnect. Pairing approval is retained.")
     }
@@ -297,7 +297,7 @@ enum NativeDownload {
             if result==0 {break}
             guard result==0x23 else {throw WorkerError.invalid("Preparing saves failed: \(String(result,radix:16))")}
             await report("PS5 preparing save catalogue…")
-            try await Task.sleep(nanoseconds:250000000)
+            try await Task.sleep(for:.milliseconds(250))
         }
         let b=try await channel.request(0xb2,body:DownloadWire.le32(1)+DownloadWire.le32(1),deadline:deadline)
         let (result,data)=try await channel.response(0xb2,sub:b,limit:64*1024*1024,deadline:deadline)
@@ -334,8 +334,8 @@ enum NativeDownload {
         return regions
     }
     private static func download(_ entry:ConsoleSaveEntry,channel:DownloadChannel,root:URL,selectionID:UUID,selectedAt:Date,sourceHostID:String,sourceAccountID:String?,report:@escaping @Sendable (String) async -> Void) async throws->[DownloadedFile] {
-        let limit:UInt64=512*1024*1024
-        guard UInt64(entry.size)<=limit else {throw WorkerError.invalid("Entry exceeds the 512 MiB download preview limit")}
+        let limit=ConsoleTransferLimits.maxEntryBytes
+        guard ConsoleTransferLimits.supportsEntry(entry.size) else {throw WorkerError.invalid("Entry exceeds the 1 GiB console download limit")}
         let batch=UUID(),folder=root.appendingPathComponent(batch.uuidString,isDirectory:true)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false,attributes:[.protectionKey:FileProtectionType.completeUntilFirstUserAuthentication])
         var committed=false
@@ -377,7 +377,7 @@ enum NativeDownload {
                         let received=total+record.size-remaining
                         let expected=max(UInt64(entry.size),total+record.size)
                         let progress=TransferEstimate(received:received,expected:expected,elapsed:now-started)
-                        let amount=String(format:"%.1f / %.1f MiB",Double(received)/1048576,Double(expected)/1048576)
+                        let amount=String(format:"%.1f of %.1f MiB",Double(received)/1048576,Double(expected)/1048576)
                         let rate=progress.mibPerSecond.map{String(format:"%.1f MiB/s",$0)} ?? "Measuring speed"
                         let eta=progress.secondsRemaining.map{seconds in
                             seconds>=3600 ? "ETA > 1 hr" : String(format:"ETA %d:%02d",seconds/60,seconds%60)

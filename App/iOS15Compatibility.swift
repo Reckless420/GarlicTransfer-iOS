@@ -332,3 +332,103 @@ struct AdaptiveStack<Content: View>: View {
         }
     }
 }
+
+// MARK: - Duration / ContinuousClock / Task.sleep(for:) (iOS 16 in the stdlib)
+//
+// `Duration`, `ContinuousClock` and `Task.sleep(for:)` arrived with the
+// iOS 16 standard library and are not back-deployed to iOS 15, unlike the
+// rest of Swift concurrency. These minimal stand-ins cover exactly the
+// surface the app uses (`.seconds`/`.milliseconds`, `clock.now`,
+// `advanced(by:)`, `clock.sleep(until:)`, `Task.sleep(for:)`) on top of
+// `Task.sleep(nanoseconds:)` and the monotonic system uptime, so call
+// sites compile unchanged and cancellation behaviour is identical:
+// `Task.sleep(nanoseconds:)` throws `CancellationError` just like the
+// iOS 16 form. Negative durations clamp to zero instead of trapping.
+
+/// A length of time, stored as nanoseconds.
+struct Duration: Equatable, Comparable {
+    let nanoseconds: UInt64
+
+    private init(nanoseconds: UInt64) {
+        self.nanoseconds = nanoseconds
+    }
+
+    private init(seconds: Double) {
+        // Clamp instead of trapping on negative or absurd values; every
+        // call site passes a small, non-negative interval.
+        let clamped = min(max(seconds, 0), 31_536_000) // at most one year
+        self.nanoseconds = UInt64(clamped * 1_000_000_000)
+    }
+
+    // Concrete Int/Double overloads (not generics) so integer literals at
+    // call sites resolve unambiguously.
+    static func seconds(_ value: Int) -> Duration {
+        Duration(seconds: Double(value))
+    }
+
+    static func seconds(_ value: Double) -> Duration {
+        Duration(seconds: value)
+    }
+
+    static func milliseconds(_ value: Int) -> Duration {
+        Duration(seconds: Double(value) / 1_000)
+    }
+
+    static func milliseconds(_ value: Double) -> Duration {
+        Duration(seconds: value / 1_000)
+    }
+
+    static func microseconds(_ value: Int) -> Duration {
+        Duration(seconds: Double(value) / 1_000_000)
+    }
+
+    static func nanoseconds(_ value: Int) -> Duration {
+        value <= 0 ? Duration(nanoseconds: 0) : Duration(nanoseconds: UInt64(value))
+    }
+
+    var timeInterval: TimeInterval {
+        TimeInterval(nanoseconds) / 1_000_000_000
+    }
+
+    static func < (lhs: Duration, rhs: Duration) -> Bool {
+        lhs.nanoseconds < rhs.nanoseconds
+    }
+}
+
+extension Task where Success == Never, Failure == Never {
+    /// iOS 16 `Task.sleep(for:)`, via the iOS 15 nanoseconds form.
+    static func sleep(for duration: Duration) async throws {
+        try await Task.sleep(nanoseconds: duration.nanoseconds)
+    }
+}
+
+/// A monotonic clock based on system uptime, which keeps advancing while
+/// the device is asleep, matching `ContinuousClock` semantics.
+struct ContinuousClock {
+    struct Instant: Equatable, Comparable {
+        fileprivate let uptime: TimeInterval
+
+        func advanced(by duration: Duration) -> Instant {
+            Instant(uptime: uptime + duration.timeInterval)
+        }
+
+        static func < (lhs: Instant, rhs: Instant) -> Bool {
+            lhs.uptime < rhs.uptime
+        }
+    }
+
+    var now: Instant {
+        Instant(uptime: ProcessInfo.processInfo.systemUptime)
+    }
+
+    func sleep(until deadline: Instant) async throws {
+        let remaining = deadline.uptime - ProcessInfo.processInfo.systemUptime
+        if remaining > 0 {
+            try await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+        } else {
+            // Already past the deadline: still honour cancellation, as
+            // the iOS 16 clock sleep does.
+            try Task.checkCancellation()
+        }
+    }
+}

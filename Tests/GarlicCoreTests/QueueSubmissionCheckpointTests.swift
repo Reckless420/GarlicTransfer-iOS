@@ -10,7 +10,45 @@ final class QueueSubmissionCheckpointTests:XCTestCase {
         var batch=UUID()
     }
 
+    func testRestoreRejectsAmbiguousStateBeforePublishing() throws {
+        let entry=Entry()
+        let missing:[Entry]?=nil
+        let receipt=QueueSubmissionCheckpoint.Acceptance(ids:[entry.id],job:Job(job_id:"test",job_token:"fixture"))
+        XCTAssertTrue(try QueueSubmissionCheckpoint.restore(missing,receipt:nil).items.isEmpty)
+        XCTAssertThrowsError(try QueueSubmissionCheckpoint.restore(missing,receipt:receipt))
+        XCTAssertThrowsError(try QueueSubmissionCheckpoint.restore([entry,entry],receipt:receipt))
+        XCTAssertThrowsError(try QueueSubmissionCheckpoint.restore([entry,entry],receipt:nil))
+        let recovered=try QueueSubmissionCheckpoint.restore([entry],receipt:receipt)
+        XCTAssertTrue(recovered.needsCheckpoint)
+        XCTAssertEqual(recovered.items.first?.job,receipt.job)
+        XCTAssertFalse(try QueueSubmissionCheckpoint.restore(recovered.items,receipt:receipt).needsCheckpoint)
+    }
+
     private enum DiskFailure:Error {case write}
+
+    func testHostedServerChangeAllowsOnlyUnsubmittedPendingInputsAndTerminalItems() {
+        XCTAssertFalse(QueueRecovery.blocksHostedServerChange(phase:"pending",hasRemoteBinding:false,hasOutput:false))
+        XCTAssertTrue(QueueRecovery.blocksHostedServerChange(phase:"pending",hasRemoteBinding:true,hasOutput:false))
+        XCTAssertTrue(QueueRecovery.blocksHostedServerChange(phase:"pending",hasRemoteBinding:false,hasOutput:true))
+        for phase in ["submitting","known","failed","local-interrupted","unknown"] {
+            XCTAssertTrue(QueueRecovery.blocksHostedServerChange(phase:phase,hasRemoteBinding:false,hasOutput:false),phase)
+            XCTAssertTrue(QueueRecovery.blocksHostedServerChange(phase:phase,hasRemoteBinding:true,hasOutput:false),phase)
+        }
+        for phase in ["done",QueueRecovery.savedInputPhase] {
+            XCTAssertFalse(QueueRecovery.blocksHostedServerChange(phase:phase,hasRemoteBinding:true,hasOutput:true),phase)
+        }
+    }
+
+    func testOnlyConfirmedFailedHostedJobsCanBeResetForServerChange() {
+        XCTAssertTrue(QueueRecovery.canResetConfirmedHostedFailure(phase:"failed",hasJob:true,hasOutput:false,unavailable:false))
+        for phase in ["pending","known","submitting","local-interrupted","done","saved-input","unknown"] {
+            XCTAssertFalse(QueueRecovery.canResetConfirmedHostedFailure(phase:phase,hasJob:true,hasOutput:false,unavailable:false),phase)
+        }
+        XCTAssertFalse(QueueRecovery.canResetConfirmedHostedFailure(phase:"failed",hasJob:false,hasOutput:false,unavailable:false))
+        XCTAssertFalse(QueueRecovery.canResetConfirmedHostedFailure(phase:"failed",hasJob:true,hasOutput:true,unavailable:false))
+        XCTAssertFalse(QueueRecovery.canResetConfirmedHostedFailure(phase:"failed",hasJob:true,hasOutput:false,unavailable:true))
+        XCTAssertFalse(QueueRecovery.blocksHostedServerChange(phase:"pending",hasRemoteBinding:false,hasOutput:false))
+    }
 
     func testFailedResetLeavesBatchUnconfirmedInMemoryAndOnDisk()throws {
         let before=[Entry(),Entry()]

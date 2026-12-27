@@ -39,6 +39,13 @@ private final class RequestCounter:@unchecked Sendable {
     var value:Int {lock.withLock{count}}
 }
 
+private final class ReportedSizes:@unchecked Sendable {
+    private let lock=NSLock()
+    private var size=0
+    func add(_ value:Int) {lock.withLock{size=max(size,value)}}
+    var largest:Int {lock.withLock{size}}
+}
+
 final class WorkerAPIContractTests:XCTestCase {
     func testAuthorizationResponsePolicyAndExpiry()throws {
         for (status,error):(Int,DeviceAuthorizationError) in [(400,.invalidRequest),(403,.denied),(404,.missingCode),(410,.expiredCode)] {
@@ -74,6 +81,81 @@ final class WorkerAPIContractTests:XCTestCase {
         XCTAssertEqual(worker.request("api/v1/jobs/job",key:"new",replacement:rotated).value(forHTTPHeaderField:"X-Installation-Id"),"installation-2")
     }
 
+    func testCustomOriginRequestsUseSelectedHostAndMatchingInstallation()throws {
+        let official=Credentials(worker_key:"official-key",installation_id:"official-installation",username:"owner")
+        let custom=Credentials(worker_key:"custom-key",installation_id:"custom-installation",username:"owner")
+        let origin=try OnlineNetworkSettings.origin("https://custom.example.test")
+        let officialClient=WorkerClient(credentials:official)
+        let customClient=WorkerClient(origin:origin,credentials:custom)
+        for path in ["api/v1/account","api/v1/jobs","api/v1/jobs/known","api/v1/jobs/known/result","api/upload/init"] {
+            let officialRequest=officialClient.request(path,key:official.worker_key)
+            let customRequest=customClient.request(path,key:custom.worker_key)
+            XCTAssertEqual(officialRequest.url?.host,OnlineNetworkSettings.defaultOrigin.host)
+            XCTAssertEqual(customRequest.url?.host,origin.host)
+            XCTAssertEqual(customRequest.url?.path,"/"+path)
+            XCTAssertEqual(officialRequest.value(forHTTPHeaderField:"X-Installation-Id"),official.installation_id)
+            XCTAssertEqual(customRequest.value(forHTTPHeaderField:"X-Installation-Id"),custom.installation_id)
+            XCTAssertEqual(customRequest.value(forHTTPHeaderField:"X-Worker-Key"),custom.worker_key)
+            XCTAssertNil(customClient.request(path,key:official.worker_key).value(forHTTPHeaderField:"X-Installation-Id"))
+        }
+        let request=customClient.request("api/v1/device/code",method:"POST")
+        XCTAssertNil(request.value(forHTTPHeaderField:"X-Worker-Key"))
+        XCTAssertNil(request.value(forHTTPHeaderField:"X-Installation-Id"))
+    }
+
+    func testCustomOriginRejectsCrossOriginApprovalURL()async {
+        let (worker,host)=client {request in
+            XCTAssertEqual(request.url?.path,"/api/v1/device/code")
+            XCTAssertNil(request.value(forHTTPHeaderField:"X-Worker-Key"))
+            return (200,[:],Data(#"{"device_code":"fixture","user_code":"ABCD-EFGH","verification_uri":"https://garlicsaves.com/device","expires_in":600,"interval":3}"#.utf8))
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        do {
+            _=try await worker.authorize()
+            XCTFail("A custom server must not redirect device approval to the official server")
+        } catch {
+            guard case WorkerError.invalid=error else{return XCTFail("Unexpected error type")}
+        }
+    }
+
+    func testCustomOriginCodeRequest404IsNotReportedAsMissingIssuedCode()async {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.url?.path,"/api/v1/device/code")
+            XCTAssertEqual(request.httpMethod,"POST")
+            return (404,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        do {
+            _=try await worker.authorize()
+            XCTFail("Expected custom server code endpoint error")
+        } catch {XCTAssertEqual(error as? DeviceAuthorizationError,.customCodeEndpointNotFound)}
+        XCTAssertEqual(calls.value,1)
+    }
+
+    func testCustomOriginPoll404StopsWithoutRetryOrFallback()async throws {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.httpMethod,"POST")
+            XCTAssertNil(request.value(forHTTPHeaderField:"X-Worker-Key"))
+            if request.url?.path=="/api/v1/device/code",let host=request.url?.host {
+                let payload=["device_code":"fixture","user_code":"ABCD-EFGH","verification_uri":"https://"+host+"/device"]
+                return (200,[:],(try? JSONSerialization.data(withJSONObject:payload)) ?? Data())
+            }
+            XCTAssertEqual(request.url?.path,"/api/v1/device/token")
+            return (404,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let code=try await worker.authorize()
+        do {
+            _=try await worker.waitForAuthorization(code)
+            XCTFail("Expected custom server token endpoint error")
+        } catch {XCTAssertEqual(error as? DeviceAuthorizationError,.customTokenEndpointNotFound)}
+        XCTAssertEqual(calls.value,2)
+    }
+
     func testDeviceCodeRequestHasDeadlineAndNoCredentialHeaders()async {
         let requests=RequestCounter()
         let (worker,host)=client {request in
@@ -91,6 +173,30 @@ final class WorkerAPIContractTests:XCTestCase {
             _=try await worker.authorize(deadline:start.addingTimeInterval(1))
             XCTFail("Expected bounded device-code request")
         } catch {XCTAssertTrue(error.localizedDescription.contains("timed out"))}
+        XCTAssertLessThan(Date().timeIntervalSince(start),3)
+        XCTAssertEqual(requests.value,1)
+    }
+
+    func testAccountVerificationHasHardDeadline()async {
+        let requests=RequestCounter()
+        let (worker,host)=client {request in
+            requests.add()
+            XCTAssertEqual(request.url?.path,"/api/v1/account")
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"replacement")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Installation-Id"),"new-installation")
+            return (-1,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let replacement=Credentials(worker_key:"replacement",installation_id:"new-installation",username:"owner")
+        let start=Date()
+        do {
+            _=try await worker.accountStatus(key:replacement.worker_key,replacement:replacement,deadline:start.addingTimeInterval(1))
+            XCTFail("Expected bounded account verification")
+        } catch {
+            XCTAssertFalse(GarlicSavesAuthorizationState.isRejection(error))
+            XCTAssertEqual((error as? URLError)?.code,.timedOut)
+        }
         XCTAssertLessThan(Date().timeIntervalSince(start),3)
         XCTAssertEqual(requests.value,1)
     }
@@ -117,6 +223,51 @@ final class WorkerAPIContractTests:XCTestCase {
         try await limits.checkSubmission(origin:origin,now:now.addingTimeInterval(60))
     }
 
+    func testSavedSubmissionCooldownIsBoundedAndExpires()async throws {
+        let limits=WorkerAPILimits(persistCooldowns:true)
+        let origin=URL(string:"https://cooldown-"+UUID().uuidString.lowercased()+".test")!
+        let name="GarlicSaves.cooldown.jobs."+origin.absoluteString
+        defer{UserDefaults.standard.removeObject(forKey:name)}
+        let now=Date(timeIntervalSince1970:2_000_000_000)
+        // A saved wait from a malformed header or an older build is discarded.
+        UserDefaults.standard.set(now.addingTimeInterval(57*365*86400).timeIntervalSince1970,forKey:name)
+        try await limits.checkSubmission(origin:origin,now:now)
+        XCTAssertNil(UserDefaults.standard.object(forKey:name))
+        let ignored=await limits.submissionCooldownRemaining(origin:origin,now:now)
+        XCTAssertEqual(ignored,0)
+        // Expired saves are removed too.
+        UserDefaults.standard.set(now.addingTimeInterval(-1).timeIntervalSince1970,forKey:name)
+        try await limits.checkSubmission(origin:origin,now:now)
+        XCTAssertNil(UserDefaults.standard.object(forKey:name))
+        // A new short 429 replaces a stale oversized wait.
+        UserDefaults.standard.set(now.addingTimeInterval(57*365*86400).timeIntervalSince1970,forKey:name)
+        let limited=await limits.throttleSubmission(origin:origin,retryAfter:"60",now:now)
+        XCTAssertEqual(limited.retryAfter,60,accuracy:0.01)
+        try await limits.checkSubmission(origin:origin,now:now.addingTimeInterval(60))
+    }
+
+    func testLongSubmissionCooldownIsBoundedPersistedShortAndCleared()async throws {
+        let first=WorkerAPILimits(persistCooldowns:true)
+        let origin=URL(string:"https://cooldown-"+UUID().uuidString.lowercased()+".test")!
+        let name="GarlicSaves.cooldown.jobs."+origin.absoluteString
+        defer{UserDefaults.standard.removeObject(forKey:name)}
+        let now=Date(timeIntervalSince1970:2_000_000_000)
+        let limited=await first.throttleSubmission(origin:origin,retryAfter:"999999999999",now:now)
+        XCTAssertEqual(limited.retryAfter,WorkerAPILimits.maxSavedCooldown,accuracy:0.01)
+        let saved=Date(timeIntervalSince1970:UserDefaults.standard.double(forKey:name))
+        XCTAssertEqual(saved.timeIntervalSince(now),WorkerAPILimits.maxSavedCooldown,accuracy:1)
+        // An app left open asks again within the same bound.
+        let sameRun=await first.submissionCooldownRemaining(origin:origin,now:now.addingTimeInterval(60))
+        XCTAssertEqual(sameRun,WorkerAPILimits.maxSavedCooldown-60,accuracy:1)
+        // After a restart the service is asked again within the saved bound.
+        let restarted=WorkerAPILimits(persistCooldowns:true)
+        let afterRestart=await restarted.submissionCooldownRemaining(origin:origin,now:now.addingTimeInterval(60))
+        XCTAssertEqual(afterRestart,WorkerAPILimits.maxSavedCooldown-60,accuracy:1)
+        try await restarted.checkSubmission(origin:origin,now:now.addingTimeInterval(WorkerAPILimits.maxSavedCooldown))
+        await restarted.clearSubmission(origin:origin)
+        XCTAssertNil(UserDefaults.standard.object(forKey:name))
+    }
+
     func testReplacementCredentialsRequireOriginalIdentityAndKnownJobs()throws {
         let old=Credentials(worker_key:"old",installation_id:"1",username:"owner")
         let same=Credentials(worker_key:"new",installation_id:"1",username:"owner")
@@ -134,6 +285,44 @@ final class WorkerAPIContractTests:XCTestCase {
         let configuration=URLSessionConfiguration.ephemeral
         configuration.protocolClasses=[ContractURLProtocol.self]
         return (WorkerClient(origin:URL(string:"https://"+host)!,configuration:configuration),host)
+    }
+
+    func testLargeBareImageIsSentInsideStoredZIP()async throws {
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
+        defer{try? FileManager.default.removeItem(at:folder)}
+        let image=folder.appendingPathComponent("sdimg_playline0")
+        var header=Data(count:SaveOwner.ps5EncryptedImageHeaderSize)
+        header.replaceSubrange(0x800..<0x808,with:Data("pfsSKKey".utf8))
+        try header.write(to:image)
+        // Above the size sent in one request as well: the chunked path.
+        let size=WorkerClient.maxInput+1
+        let handle=try FileHandle(forWritingTo:image)
+        try handle.truncate(atOffset:UInt64(size));try handle.close()
+        let id="550e8400-e29b-41d4-a716-446655440000",chunks=RequestCounter()
+        let (worker,host)=client {request in
+            let path=request.url?.path ?? ""
+            if path=="/api/upload/init" {return (200,[:],Data(#"{"upload_id":"\#(id)"}"#.utf8))}
+            if path.contains("/chunk/") {
+                defer{chunks.add()}
+                return (200,[:],Data(#"{"ok":true,"index":\#(chunks.value)}"#.utf8))
+            }
+            if path.hasSuffix("/complete") {return (200,[:],Data(#"{"ok":true,"upload_id":"\#(id)"}"#.utf8))}
+            return path=="/api/v1/jobs" ? (200,[:],Data(#"{"job_id":"big"}"#.utf8)) : nil
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let staged=ReportedSizes()
+        let job=try await worker.submit(operation:.decrypt,account:"",file:image,key:"key") {_ in
+            for name in (try? FileManager.default.contentsOfDirectory(atPath:folder.path)) ?? [] where name.hasSuffix(".zip") {
+                let zip=folder.appendingPathComponent(name)
+                staged.add((try? zip.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)
+                XCTAssertEqual(try? DiskSaveIO.prefix(zip,count:4),Data([0x50,0x4b,3,4]))
+            }
+        }
+        XCTAssertEqual(job.job_id,"big")
+        XCTAssertGreaterThan(staged.largest,size)
+        XCTAssertEqual(chunks.value,9)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath:folder.path),["sdimg_playline0"])
     }
 
     func testReplacementErrorRedactsInstallationAndJobCredentials()async {
@@ -203,6 +392,12 @@ final class WorkerAPIContractTests:XCTestCase {
     }
 
     func testSameInstallationReplacementDeniedOnSecondOutstandingJob()async {
+        for status in [403,404] {
+            await checkSameInstallationReplacementDenial(status)
+        }
+    }
+
+    private func checkSameInstallationReplacementDenial(_ status:Int)async {
         let requests=RequestCounter()
         let (worker,host)=client {request in
             let path=request.url?.lastPathComponent
@@ -216,7 +411,7 @@ final class WorkerAPIContractTests:XCTestCase {
                 return (200,[:],Data(#"{"status":"running"}"#.utf8))
             case "second-job":
                 XCTAssertEqual(request.value(forHTTPHeaderField:"X-Job-Token"),"second-token")
-                return (403,[:],Data())
+                return (status,[:],Data())
             default:
                 XCTFail("Unexpected request")
                 return nil
@@ -228,10 +423,12 @@ final class WorkerAPIContractTests:XCTestCase {
         let first=Job(job_id:"first-job",job_token:"first-token")
         let second=Job(job_id:"second-job",job_token:"second-token")
         do {
-            try await worker.verifyReplacement(replacement,previous:old,jobs:[first,first,second],hasBoundWork:true,hasUnidentifiedWork:true)
+            try await worker.verifyReplacement(replacement,previous:old,jobs:[first,first,second],
+                                               hasBoundWork:true,hasUnidentifiedWork:false,allowMissingJobs:true)
             XCTFail("A replacement denied access to a job must not be saved")
         } catch {
-            guard case WorkerError.http(403,_)=error else{return XCTFail(error.localizedDescription)}
+            guard case WorkerError.http(let actual,_)=error else{return XCTFail(error.localizedDescription)}
+            XCTAssertEqual(actual,status)
         }
         XCTAssertEqual(requests.value,2)
     }
@@ -291,6 +488,66 @@ final class WorkerAPIContractTests:XCTestCase {
             guard case WorkerError.http(503,_)=error else{return XCTFail(error.localizedDescription)}
         }
         XCTAssertEqual(calls.value,1)
+    }
+
+    func testManualKeyRecoveryNeverBypassesBoundWork() {
+        for idle in [false,true] {
+            for bound in [false,true] {
+                for revoked in [false,true] {
+                    for custom in [false,true] {
+                        let expected=idle && !bound
+                        XCTAssertEqual(GarlicSavesAuthorizationState.allowsManualKeyEdit(idle:idle,hasBlockingWork:bound,revocationPending:revoked,isCustomServer:custom),expected)
+                    }
+                }
+            }
+        }
+    }
+
+    func testCustomAccountFallbackUsesAuthenticatedReadOnlyJobList()async throws {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.httpMethod,"GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField:"X-Worker-Key"),"dummy")
+            if request.url?.path=="/api/v1/account" {return (404,[:],Data())}
+            XCTAssertEqual(request.url?.path,"/api/v1/jobs")
+            return (200,[:],Data(#"{"jobs":[]}"#.utf8))
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let account=try await worker.hostedAccountStatus(key:"dummy")
+        XCTAssertNil(account)
+        XCTAssertEqual(calls.value,2)
+    }
+
+    func testCustomAccountRejectionDoesNotFallBack()async {
+        let calls=RequestCounter()
+        let (worker,host)=client {request in
+            calls.add()
+            XCTAssertEqual(request.url?.path,"/api/v1/account")
+            return (403,[:],Data())
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        do {
+            _=try await worker.hostedAccountStatus(key:"dummy")
+            XCTFail("Expected rejected key")
+        } catch {XCTAssertTrue(GarlicSavesAuthorizationState.isRejection(error))}
+        XCTAssertEqual(calls.value,1)
+    }
+
+    func testCustomAccountFallbackRejectsErrorObjectAndRevokedKey()async {
+        for (status,body) in [(200,#"{"error":"denied"}"#),(401,#"{"error":"invalid key"}"#),(403,#"{"error":"revoked"}"#)] {
+            let (worker,host)=client {request in
+                if request.url?.path=="/api/v1/account" {return (404,[:],Data())}
+                return (status,[:],Data(body.utf8))
+            }
+            defer{ContractURLProtocol.set(host,nil)}
+            do {
+                _=try await worker.hostedAccountStatus(key:"dummy")
+                XCTFail("Expected failed verification")
+            } catch {
+                if status != 200 {XCTAssertTrue(GarlicSavesAuthorizationState.isRejection(error))}
+            }
+        }
     }
 
     func testTransferQueueRejectsMalformedOrNegativeFields()throws {
@@ -551,6 +808,45 @@ final class WorkerAPIContractTests:XCTestCase {
             XCTFail("Expected shared cooldown before save preparation")
         } catch {XCTAssertTrue(error is WorkerSubmissionRateLimit)}
         XCTAssertEqual(posts.value,1)
+    }
+
+    func testSuccessfulSubmitClearsSharedCooldown()async throws {
+        let posts=RequestCounter()
+        let (worker,host)=client {request in
+            posts.add()
+            XCTAssertEqual(request.httpMethod,"POST")
+            XCTAssertEqual(request.url?.path,"/api/v1/jobs")
+            if posts.value==1 {return (429,["Retry-After":"1"],Data(#"{"error":"Daily limit of 50 jobs reached"}"#.utf8))}
+            return (201,[:],Data(#"{"job_id":"after-limit","job_token":"job-token"}"#.utf8))
+        }
+        defer{ContractURLProtocol.set(host,nil)}
+        let stored="GarlicSaves.cooldown.jobs.https://"+host
+        defer{UserDefaults.standard.removeObject(forKey:stored)}
+        let directory=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+        defer{try? FileManager.default.removeItem(at:directory)}
+        let source=directory.appendingPathComponent("save.zip")
+        try Data("PK".utf8).write(to:source)
+        do {
+            _=try await worker.submit(operation:.decrypt,account:"",file:source,key:"dummy")
+            XCTFail("Expected rate limit")
+        } catch {XCTAssertTrue(error is WorkerSubmissionRateLimit)}
+        let limited=await worker.submissionCooldownRemaining()
+        XCTAssertGreaterThan(limited,0)
+        // Let the short cooldown run out, as the queue's wait would.
+        var waited=0
+        while waited<40 {
+            let left=await worker.submissionCooldownRemaining()
+            if left<=0 {break}
+            try await Task.sleep(nanoseconds:100_000_000)
+            waited+=1
+        }
+        let job=try await worker.submit(operation:.decrypt,account:"",file:source,key:"dummy")
+        XCTAssertEqual(job,Job(job_id:"after-limit",job_token:"job-token"))
+        let remaining=await worker.submissionCooldownRemaining()
+        XCTAssertEqual(remaining,0)
+        XCTAssertEqual(posts.value,2)
+        XCTAssertNil(UserDefaults.standard.object(forKey:stored))
     }
 
     func testHostedLogKeepsFilenameButNeverCredentials()async {

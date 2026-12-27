@@ -115,7 +115,7 @@ struct DiagnosticCheckRow:View {
         List {
             Group {
             Section("Tester tools") {
-                NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("App tests & bug report",systemImage:"stethoscope")}
+                NavigationLink {TesterDiagnosticsView(model:model)} label:{Label("App tests & bug report",systemImage:"wrench.and.screwdriver")}
             }
             Section("Overview") {
                 LabeledContent("App build",value:AppBuild.display)
