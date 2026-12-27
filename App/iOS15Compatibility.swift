@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // iOS 15 compatibility shims.
 //
@@ -131,6 +132,16 @@ struct LabeledContent: View {
     }
 
     init<Content: View>(_ title: String, @ViewBuilder content: () -> Content) {
+        self.label = AnyView(Text(title))
+        self.content = AnyView(content())
+    }
+
+    init(_ title: LocalizedStringKey, value: String) {
+        self.label = AnyView(Text(title))
+        self.content = AnyView(Text(value))
+    }
+
+    init<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
         self.label = AnyView(Text(title))
         self.content = AnyView(content())
     }
