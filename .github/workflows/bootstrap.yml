@@ -1,7 +1,7 @@
 name: Bootstrap iOS15 branch
 on:
   push:
-    paths: ['garlic-ios15-v0432.bundle']
+    paths: ['garlic-ios15-v0432b.bundle']
 permissions:
   contents: write
   actions: write
@@ -12,12 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Push branch from bundle and start build
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Push branch from bundle
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch ./garlic-ios15-v0432.bundle 'refs/heads/ios15-v0.4.32:refs/heads/ios15-v0.4.32' 'refs/heads/ios15-old-backup:refs/heads/ios15-old-backup' 'refs/tags/ios15-old-36ac2f4:refs/tags/ios15-old-36ac2f4'
-          git push origin ios15-v0.4.32 ios15-old-backup ios15-old-36ac2f4
-          gh workflow run ios.yml --ref ios15-v0.4.32
+          git fetch ./garlic-ios15-v0432b.bundle 'refs/heads/ios15-v0.4.32-push:refs/heads/ios15-v0.4.32'
+          git push origin ios15-v0.4.32
