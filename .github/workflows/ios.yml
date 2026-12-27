@@ -50,7 +50,7 @@ jobs:
           if-no-files-found: error
   build:
     needs: personal-helper
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 30
     outputs:
       artifact: ${{ steps.package.outputs.artifact }}
