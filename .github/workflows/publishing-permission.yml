@@ -1,0 +1,11 @@
+name: Check iOS publishing permission
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  permission-check:
+    # API acceptance proves dispatch access. Never allocate a runner.
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Permission check only"

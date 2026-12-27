@@ -1,38 +1,115 @@
 name: Build GarlicTransfer iOS
 on:
   workflow_dispatch:
-  workflow_call:
     inputs:
-      upstream_release:
-        description: Build using the upstream release tag
+      experimental_helper:
+        description: Include experimental local helper (development only)
+        type: boolean
+        required: false
+        default: false
+      marketing_version:
+        description: Marketing version (blank uses project version)
+        type: string
+        required: false
+      build_number:
+        description: Build number (blank uses automatic CI number)
+        type: string
+        required: false
+      release_notes:
+        description: Optional release notes
+        type: string
+        required: false
+      update_readme:
+        description: Update README Release History
+        type: boolean
+        default: true
+      preview_multiple_builds:
+        description: Simulate three builds in a read-only stable release preview
         type: boolean
         default: false
-    outputs:
-      artifact:
-        description: Name of the unsigned IPA artifact
-        value: ${{ jobs.build.outputs.artifact }}
-      build_number:
-        description: Internal iOS build number
-        value: ${{ jobs.build.outputs.build_number }}
-  pull_request:
-    paths:
-      - '**'
-      - '.github/workflows/ios.yml'
+      preview_only:
+        description: Read-only publishing preview (no build or publication)
+        type: boolean
+        default: false
+      prepare_public_build:
+        description: Prepare and rehearse a custom release IPA without publication
+        type: boolean
+        default: false
+      promotion_check_run:
+        description: Check a completed prepared IPA run ID without publishing
+        type: string
+        required: false
+      promotion_check_signature:
+        description: Optional Base64 Ed25519 signature for the read-only promotion check
+        type: string
+        required: false
+      release_type:
+        description: Choose how to distribute this build
+        type: choice
+        required: true
+        default: 'none'
+        options:
+          - 'none'
+          - 'prerelease'
+          - 'stable'
   push:
-    branches: [main]
-    paths:
-      - '**'
-      - '.github/workflows/ios.yml'
-defaults:
-  run:
-    working-directory: .
+    branches: [main, developer, release-candidate]
+    paths-ignore:
+      - '**.md'
+# New pushes supersede development builds only. Explicit dispatches, including
+# public releases, retain their own run-specific concurrency group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'push' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  # Preview runs never compile an IPA or modify release assets or README.
+  # Successful development pushes also trigger the separate artifact retention workflow.
+  publishing-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview_only && inputs.promotion_check_run == '' && inputs.release_type != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Preview release and README without writing to GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          PUBLISH_VERSION: ${{ inputs.marketing_version }}
+          PUBLISH_BUILD: ${{ inputs.build_number }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          UPDATE_README: ${{ inputs.update_readme }}
+          PREVIEW_MULTIPLE_BUILDS: ${{ inputs.preview_multiple_builds }}
+        run: python3 Scripts/PublishingPreview.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: publishing-preview
+          path: publishing-preview/
+          if-no-files-found: error
+  native-helper:
+    if: (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/developer')) || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only && inputs.experimental_helper && inputs.release_type == 'none')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install cross-build dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang-19 lld-19 llvm-19
+      - name: Build experimental local helper
+        run: bash Scripts/BuildLocalHelper.sh "$RUNNER_TEMP/local-helper"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: experimental-local-helper
+          path: ${{ runner.temp }}/local-helper/
+          if-no-files-found: error
   personal-helper:
+    if: github.ref == 'refs/heads/release-candidate' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.promotion_check_run == '' && !inputs.preview_only))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -49,16 +126,34 @@ jobs:
           path: ${{ runner.temp }}/personal-helper/
           if-no-files-found: error
   build:
-    needs: personal-helper
+    needs: [native-helper, personal-helper]
+    if: ${{ always() && !cancelled() && inputs.promotion_check_run == '' && !inputs.preview_only && (needs.native-helper.result == 'success' || needs.native-helper.result == 'skipped') && (needs.personal-helper.result == 'success' || needs.personal-helper.result == 'skipped') }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     outputs:
       artifact: ${{ steps.package.outputs.artifact }}
       build_number: ${{ steps.package.outputs.build_number }}
+      marketing_version: ${{ steps.package.outputs.marketing_version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Validate preparation request
+        env:
+          PREPARE: ${{ inputs.prepare_public_build }}
+          KIND: ${{ inputs.release_type }}
+          PUBLISH_VERSION: ${{ inputs.marketing_version }}
+          PUBLISH_BUILD: ${{ inputs.build_number }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          if [[ "$PREPARE" == "true" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/release-candidate && "$KIND" =~ ^(stable|prerelease)$ ]]
+            PYTHONPATH=Scripts python3 -c 'import os; from PublishingPreview import validate; validate(os.environ["PUBLISH_VERSION"], os.environ["PUBLISH_BUILD"], os.environ["RELEASE_NOTES"])'
+          elif [[ -n "$PUBLISH_VERSION" || -n "$PUBLISH_BUILD" || "$KIND" == stable || "$KIND" == prerelease ]]; then
+            echo "::error::Public publishing requires a separately approved tested IPA promotion. Use preparation on the candidate."
+            exit 1
+          fi
       - name: Select newest available iOS 26 Xcode
         run: |
           candidate="$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' | sort -V | tail -n 1)"
@@ -73,7 +168,7 @@ jobs:
       - name: Verify clean source tree
         run: |
           set -euo pipefail
-          if git ls-files -- . | grep -Ei '[.](p12|mobileprovision|key|pem|ipa|db|sqlite|sqlite3)$'; then
+          if git ls-files | grep -Ei '[.](p12|mobileprovision|key|pem|ipa|db|sqlite|sqlite3)$'; then
             echo "::error::Unexpected private database, IPA, or credential file in source tree"
             exit 1
           fi
@@ -92,28 +187,30 @@ jobs:
           fi
       - name: Audit localization resources
         run: python3 Scripts/AuditLocalization.py
-      - name: Run IPA and icon validation tests
+      - name: Test IPA validation and source generation
         run: python3 -m unittest discover -s Scripts -p 'test_*.py'
+      - name: Identify Swift test toolchain
+        id: swift-toolchain
+        shell: bash
+        run: |
+          fingerprint="$( { xcodebuild -version; swift --version; sw_vers; uname -m; xcode-select -p; } | shasum -a 256 | awk '{print $1}')"
+          [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Cache exact Swift core test build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swift-core-test-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift-toolchain.outputs.fingerprint }}-${{ hashFiles('Package.swift', 'Package.resolved', 'Sources/**', 'Tests/**') }}
       - name: Swift core tests
         run: swift test
-      # A runner can lose the network for a moment (ENOTFOUND): try once more.
       - name: Retrieve renamed personal helper
-        id: helper
-        continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: renamed-personal-helper
-          path: ${{ runner.temp }}/personal-helper
-      - name: Wait before retrieving it again
-        if: steps.helper.outcome == 'failure'
-        run: sleep 60
-      - name: Retrieve renamed personal helper (second try)
-        if: steps.helper.outcome == 'failure'
+        if: needs.personal-helper.result == 'success'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: renamed-personal-helper
           path: ${{ runner.temp }}/personal-helper
       - name: Bundle renamed personal helper
+        if: needs.personal-helper.result == 'success'
         run: |
           set -euo pipefail
           mkdir -p App/Resources
@@ -131,6 +228,32 @@ jobs:
           assert len(data) == manifest["bytes"] and hashlib.sha256(data).hexdigest() == manifest["sha256"]
           PY
           printf '\nCorresponding build script: https://github.com/%s/blob/%s/Scripts/BuildRenamedLocalHelper.sh\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> App/Resources/garlic-local-worker-source.txt
+      - name: Bundle pinned local PS5 helper
+        if: needs.personal-helper.result == 'skipped'
+        run: |
+          set -euo pipefail
+          root="https://raw.githubusercontent.com/earthonion/GarlicTransfer/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker"
+          mkdir -p App/Resources
+          curl -fL --retry 2 "$root/garlic-local-worker.elf" -o App/Resources/garlic-local-worker.elf
+          echo "69d553d2c24a9152bfed9e7dcdb843c85ff63748043f7f60aaf5b41e08740f4d  App/Resources/garlic-local-worker.elf" | shasum -a 256 -c -
+          curl -fL --retry 2 "$root/LICENSE" -o App/Resources/garlic-local-worker-LICENSE.txt
+          curl -fL --retry 2 "$root/UPSTREAM.md" -o App/Resources/garlic-local-worker-source.txt
+          printf '\nCorresponding source: https://github.com/earthonion/GarlicTransfer/tree/dad7aa1d01efaa408ffa85910e44985a1c5a0b11/poc/local_worker\n' >> App/Resources/garlic-local-worker-source.txt
+      - name: Retrieve experimental local helper
+        if: needs.native-helper.result == 'success'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: experimental-local-helper
+          path: ${{ runner.temp }}/local-helper
+      - name: Bundle experimental local helper (opt-in)
+        if: needs.native-helper.result == 'success'
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental.elf" App/Resources/
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental.json" App/Resources/
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental-LICENSE.txt" App/Resources/
+          cp "$RUNNER_TEMP/local-helper/garlic-local-worker-experimental-source.txt" App/Resources/
+          printf '\nCorresponding source and build script: https://github.com/%s/tree/%s/Scripts\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA" >> App/Resources/garlic-local-worker-experimental-source.txt
       - name: Bundle game cover catalogue (optional; no artwork files)
         env:
           ENABLE_GAME_COVER_INDEX: ${{ vars.ENABLE_GAME_COVER_INDEX }}
@@ -140,7 +263,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           mkdir -p App/Resources
-          if [ "${ENABLE_GAME_COVER_INDEX:-false}" != "true" ]; then
+          if [ "${ENABLE_GAME_COVER_INDEX:-true}" != "true" ]; then
             printf '{}\n' > App/Resources/PS5CoverCatalog.json
             exit 0
           fi
@@ -171,46 +294,60 @@ jobs:
           unzip -q "$tmp/xcodegen.zip" -d "$tmp"
           swift Scripts/GenerateAppIcon.swift
           "$tmp/xcodegen/bin/xcodegen" generate
-      - name: Calculate the build number
+      - name: Calculate monotonic build number
         env:
-          UPSTREAM_RELEASE: ${{ inputs.upstream_release }}
+          PUBLISH_VERSION: ${{ inputs.marketing_version }}
+          PUBLISH_BUILD: ${{ inputs.build_number }}
+          PREPARE: ${{ inputs.prepare_public_build }}
         run: |
           set -euo pipefail
+          offset="$(awk '$1 == "GARLIC_CI_BUILD_OFFSET:" {print $2}' project.yml)"
+          [[ "$offset" =~ ^[0-9]+$ && "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]]
+          number=$((offset + GITHUB_RUN_NUMBER))
           version="$(awk '$1 == "MARKETING_VERSION:" {print $2}' project.yml)"
-          if [[ "$UPSTREAM_RELEASE" == "true" ]]; then
-            [[ "$GITHUB_REF" == refs/tags/v* ]]
-            version="${GITHUB_REF_NAME#v}"
-            [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$ ]]
-            # Apple bundle versions use three numeric components.
-            if [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then version="$version.0"; fi
+          if [[ "$PREPARE" == true ]]; then
+            number="$PUBLISH_BUILD"
+            version="$PUBLISH_VERSION"
           fi
-          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$number" =~ ^[1-9][0-9]*$ && "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           echo "GARLIC_MARKETING_VERSION=$version" >> "$GITHUB_ENV"
-          # The build number follows the version (0.4.31 -> 4310), so a newer version is
-          # always a higher build: AppBuildVersion(release:) in the app does the same.
-          IFS=. read -r major minor patch <<< "$version"
-          echo "GARLIC_BUILD_NUMBER=$(( (major * 10000 + minor * 100 + patch) * 10 ))" >> "$GITHUB_ENV"
+          echo "GARLIC_BUILD_NUMBER=$number" >> "$GITHUB_ENV"
+          echo "Build number: $number"
       - name: Build device app without signing
         run: |
-          xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' ARCHS=arm64 MARKETING_VERSION="$GARLIC_MARKETING_VERSION" CURRENT_PROJECT_VERSION="$GARLIC_BUILD_NUMBER" GARLIC_BUILD_REPOSITORY="$GITHUB_REPOSITORY" build
-      - name: Restore standard PNG icon resources and verify before packaging
+          xcodebuild -project GarlicTransferIOS.xcodeproj -scheme GarlicTransferIOS -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' ARCHS=arm64 MARKETING_VERSION="$GARLIC_MARKETING_VERSION" CURRENT_PROJECT_VERSION="$GARLIC_BUILD_NUMBER" build
+      - name: Restore standard PNG icon resources and verify before signing
         run: |
           python3 Scripts/VerifyAppIcons.py --prepare-app build/Build/Products/Release-iphoneos/GarlicTransferIOS.app
-      - name: Package unsigned IPA
+      - name: Ad-hoc sign and package IPA
         id: package
+        env:
+          PREPARE: ${{ inputs.prepare_public_build }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
         run: |
-          set -euo pipefail
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/GarlicTransferIOS.app Payload/
           test -f Payload/GarlicTransferIOS.app/GarlicTransferIOS
           /usr/bin/lipo Payload/GarlicTransferIOS.app/GarlicTransferIOS -verify_arch arm64
+          set -euo pipefail
+          # On-device signers need a Mach-O signature to replace. Sign nested code first.
+          app=Payload/GarlicTransferIOS.app
+          find "$app" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' \) -print0 |
+            while IFS= read -r -d '' item; do /usr/bin/codesign --force --sign - --timestamp=none "$item"; done
+          /usr/bin/codesign --force --sign - --timestamp=none "$app"
+          /usr/bin/codesign --verify --deep --strict "$app"
+          /usr/bin/codesign -dv "$app" 2>&1 | grep 'Signature=adhoc' >/dev/null
           plist=Payload/GarlicTransferIOS.app/Info.plist
           version="$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildVersion' "$plist")"
           number="$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildNumber' "$plist")"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$number" =~ ^[0-9]+$ ]]
-          [[ "$version" == "$GARLIC_MARKETING_VERSION" && "$number" == "$GARLIC_BUILD_NUMBER" ]]
-          [[ "$(/usr/libexec/PlistBuddy -c 'Print :GarlicBuildRepository' "$plist")" == "$GITHUB_REPOSITORY" ]]
+          [[ "$number" == "$GARLIC_BUILD_NUMBER" && "$version" == "$GARLIC_MARKETING_VERSION" ]]
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == "$number" ]]
           artifact="GarlicTransfer-iOS-${version}"
+          if [[ "$PREPARE" == true ]]; then
+            filename="$(PYTHONPATH=Scripts python3 -c 'import sys; from PublishingPreview import public_ipa_name; print(public_ipa_name(*sys.argv[1:]))' "$version" "$number" "$RELEASE_TYPE")"
+            artifact="${filename%.ipa}"
+          fi
           if [[ -n "$(find Payload -type l -print)" ]]; then
             echo "::error::Application contains symbolic links before packaging"
             exit 1
@@ -221,10 +358,29 @@ jobs:
             echo "::error::Unexpected private data or credential file in IPA"
             exit 1
           fi
-          python3 Scripts/IPADistribution.py "${artifact}.ipa" --version "$version" --build "$number" --diagnostic-catalog App/Resources/DiagnosticCatalog.json
+          python3 Scripts/IPADistribution.py "${artifact}.ipa" --version "$version" --build "$number"
           python3 Scripts/VerifyAppIcons.py --ipa "${artifact}.ipa"
           echo "artifact=${artifact}" >> "$GITHUB_OUTPUT"
           echo "build_number=${number}" >> "$GITHUB_OUTPUT"
+          echo "marketing_version=${version}" >> "$GITHUB_OUTPUT"
+      - name: Generate stable sideload source
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_public_build && inputs.release_type == 'stable'
+        env:
+          ARTIFACT: ${{ steps.package.outputs.artifact }}
+          BUILD_NUMBER: ${{ steps.package.outputs.build_number }}
+          VERSION: ${{ steps.package.outputs.marketing_version }}
+        run: |
+          set -euo pipefail
+          python3 Scripts/IPADistribution.py "$ARTIFACT.ipa" --version "$VERSION" --build "$BUILD_NUMBER" \
+            --source-output sideload-source.json --app-dir Payload/GarlicTransferIOS.app \
+            --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA"
+      - name: Upload stable signing-app source
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_public_build && inputs.release_type == 'stable'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sideload-source
+          path: sideload-source.json
+          if-no-files-found: error
       - name: Upload development IPA
         id: upload_ipa
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -232,8 +388,7 @@ jobs:
           name: ${{ steps.package.outputs.artifact }}
           path: ${{ steps.package.outputs.artifact }}.ipa
           if-no-files-found: error
-      - name: Upload raw IPA for direct download
-        if: ${{ !inputs.upstream_release }}
+      - name: Upload raw IPA for direct signer downloads
         id: upload_raw_ipa
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -241,16 +396,86 @@ jobs:
           archive: false
           if-no-files-found: error
       - name: Add IPA download to Actions summary
-        if: ${{ !inputs.upstream_release }}
         env:
           IPA_NAME: ${{ steps.package.outputs.artifact }}.ipa
-          RAW_IPA_URL: ${{ steps.upload_raw_ipa.outputs.artifact-url }}
+          BUILD_NUMBER: ${{ steps.package.outputs.build_number }}
           ARTIFACT_URL: ${{ steps.upload_ipa.outputs.artifact-url }}
+          RAW_IPA_URL: ${{ steps.upload_raw_ipa.outputs.artifact-url }}
         run: |
           {
             echo '## Development IPA'
-            printf '**[Download %s directly](%s)**\n\n' "$IPA_NAME" "$RAW_IPA_URL"
-            printf '[Download artifact ZIP](%s)\n\n' "$ARTIFACT_URL"
+            printf 'Build number: **%s**\n\n' "$BUILD_NUMBER"
+            printf '**[Download %s](%s)**\n\n' "$IPA_NAME" "$ARTIFACT_URL"
             printf 'Source commit: [%s](%s/%s/commit/%s)\n\n' "${GITHUB_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
-            echo 'GitHub sign-in may be required. The IPA is unsigned and needs a compatible signer.'
+            printf '**[Raw IPA download](%s)** (GitHub sign-in may be required)\n' "$RAW_IPA_URL"
+            echo 'The ZIP remains available for older clients. New clients can hand the raw IPA to a signing app.'
           } >> "$GITHUB_STEP_SUMMARY"
+  publishing-rehearsal:
+    # The optional native-helper dependency can be skipped; require an actual successful package instead.
+    if: ${{ always() && !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-candidate' && inputs.prepare_public_build && !inputs.preview_only }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ipa
+      - name: Download stable signing-app source
+        if: inputs.release_type == 'stable'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: sideload-source
+          path: source
+      - name: Rehearse publication with the exact packaged IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          PUBLISH_VERSION: ${{ needs.build.outputs.marketing_version }}
+          PUBLISH_BUILD: ${{ needs.build.outputs.build_number }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          UPDATE_README: ${{ inputs.update_readme }}
+        run: python3 Scripts/PublishingRehearsal.py
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: publishing-rehearsal
+          path: publishing-rehearsal/
+          if-no-files-found: error
+
+      - name: Upload exact signing file for the developer app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: publishing-rehearsal/update-signing.txt
+          archive: false
+          if-no-files-found: error
+
+  promotion-check:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-candidate' && inputs.promotion_check_run != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Check exact prepared IPA and live repository preconditions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREPARED_RUN: ${{ inputs.promotion_check_run }}
+          UPDATE_SIGNATURE: ${{ inputs.promotion_check_signature }}
+        run: python3 Scripts/PublishingPromotion.py
+      - name: Upload signed read-only verification receipt
+        if: inputs.promotion_check_signature != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: promotion-preflight.json
+          archive: false
+          if-no-files-found: error
