@@ -84,9 +84,10 @@ enum ToolbarPlacement { case tabBar, navigationBar, bottomBar, principal }; exte
         self
     }
 
-    func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool, onCompletion: @escaping (Result<[URL], Error>) -> Void, onCancellation: @escaping () -> Void) -> some View { self.fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes, allowsMultipleSelection: allowsMultipleSelection) { result in if case .success(let urls) = result { onCompletion(.success(urls)) } else if case .failure(let error) = result { if (error as NSError).code == NSUserCancelledError { onCancellation() } else { onCompletion(.failure(error)) } } } } /// View-level `fontWeight`, introduced in iOS 16 (only `Text.fontWeight`
-    /// existed in iOS 15). The weight is dropped on iOS 15; the text keeps
-    /// its size and style instead of changing size to force a weight.
+    // Note: no fileImporter shim here. A same-signature shim is shadowed
+    // by the iOS 17 framework method, so the one onCancellation call site
+    // was adapted to the iOS 15 form instead (see GarlicTransferApp).
+
     func fontWeight(_ weight: Font.Weight) -> some View {
         self
     }

@@ -3947,15 +3947,18 @@ private enum MobileTab: Hashable { case home, saves, activity, settings }
                 localPickRequest=nil
             },onCancel:{localPickRequest=nil})
         }
+        // iOS 15 form: the onCancellation variant is iOS 17, so detect
+        // cancellation from the error code instead, preserving behaviour.
         .fileImporter(isPresented:$importing,
                       allowedContentTypes:[.folder],
-                      allowsMultipleSelection:false,
-                      onCompletion:{ result in
-            finishImport(result)
-        },onCancellation:{
-            importRequest=nil
-            model.reportImportEvent("File selection cancelled.")
-        })
+                      allowsMultipleSelection:false) { result in
+            if case .failure(let error)=result,(error as NSError).code == NSUserCancelledError {
+                importRequest=nil
+                model.reportImportEvent("File selection cancelled.")
+            } else {
+                finishImport(result)
+            }
+        }
     }
     var body: some View {
         AnyView(importRoot)
@@ -5994,12 +5997,25 @@ private struct HandoffDraft: Identifiable {
         func selection(_ file:DownloadedFile)->String {
             file.downloadSelectionID?.uuidString ?? model.downloadedURL(file).deletingLastPathComponent().lastPathComponent
         }
-        var choices=model.items.filter{item in
-            item.phase=="done" && included(item.id) && (draft.operation == .encrypt ? item.operation == .decrypt : (item.operation == .encrypt || item.operation == .resign)) && (draft.operation != .decrypt || model.resultURL(item) != nil)
-        }.map{item -> Choice in
-            let source=original(item)
-            let account=item.operation == .decrypt ? item.ownerID : (item.account.isEmpty ? nil : item.account)
-            let validAccount=account.flatMap{AccountID.valid($0) && $0 != "0000000000000000" ? $0.lowercased() : nil}
+        // Typed steps instead of one chained expression, to stay inside
+        // the type-checker's time limit. Selection logic is unchanged.
+        let eligibleItems:[Item]=model.items.filter { item in
+            guard item.phase=="done",included(item.id) else {return false}
+            let operationMatches:Bool
+            if draft.operation == .encrypt {
+                operationMatches=item.operation == .decrypt
+            } else {
+                operationMatches=item.operation == .encrypt || item.operation == .resign
+            }
+            guard operationMatches else {return false}
+            return draft.operation != .decrypt || model.resultURL(item) != nil
+        }
+        var choices:[Choice]=eligibleItems.map { item -> Choice in
+            let source:DownloadedFile?=original(item)
+            let account:String?=item.operation == .decrypt ? item.ownerID : (item.account.isEmpty ? nil : item.account)
+            let validAccount:String?=account.flatMap { value in
+                AccountID.valid(value) && value != "0000000000000000" ? value.lowercased() : nil
+            }
             let ownerKey:String
             let ownerName:String
             if item.operation == .decrypt,let source {
@@ -6009,29 +6025,63 @@ private struct HandoffDraft: Identifiable {
             } else {
                 ownerKey="unknown:"+item.id.uuidString;ownerName=model.localized("Unknown user")
             }
-            let titleID=SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{originals[$0]?.title})
-            let title=titleID.map{GameTitles.name($0)} ?? model.localized("Imported saves")
-            let batch=(item.batchID?.uuidString ?? item.id.uuidString)+":"+(source.map{selection($0)} ?? "imported")
-            let kind=item.directUploadImport == true ? "Imported encrypted save" : (item.operation == .decrypt ? "Decrypted save" : (item.operation == .encrypt ? "Encrypted result" : "Resigned result"))
-            return Choice(id:item.id,filename:item.filename,kind:kind,title:title,titleKey:titleID ?? "imported",ownerKey:ownerKey,ownerName:ownerName,account:validAccount,batch:batch,date:item.completedAt ?? fileDate(model.resultURL(item)))
+            let titleID:String?=SaveGameGrouping.resolve(item.id,target:{items[$0]?.targetTitleID},parent:{items[$0]?.sourceResultID},original:{originals[$0]?.title})
+            let title:String=titleID.map{GameTitles.name($0)} ?? model.localized("Imported saves")
+            let batchPrefix:String=item.batchID?.uuidString ?? item.id.uuidString
+            let batchSuffix:String=source.map{selection($0)} ?? "imported"
+            let batch:String=batchPrefix+":"+batchSuffix
+            let kind:String
+            if item.directUploadImport == true {
+                kind="Imported encrypted save"
+            } else if item.operation == .decrypt {
+                kind="Decrypted save"
+            } else if item.operation == .encrypt {
+                kind="Encrypted result"
+            } else {
+                kind="Resigned result"
+            }
+            let date:Date?=item.completedAt ?? fileDate(model.resultURL(item))
+            return Choice(id:item.id,filename:item.filename,kind:kind,title:title,titleKey:titleID ?? "imported",ownerKey:ownerKey,ownerName:ownerName,account:validAccount,batch:batch,date:date)
         }
         if draft.operation == .resign {
-            choices += model.downloadedFiles.filter{included($0.id) && $0.size>4096 && $0.size<=UInt64(model.saveInputLimit) && BatchDecryptPolicy.safeName($0.name)}.map{file in
-                Choice(id:file.id,filename:file.name,kind:"Encrypted original",title:file.gameName,titleKey:file.title,ownerKey:"console:"+file.owner.lowercased(),ownerName:file.displayOwner,account:nil,batch:selection(file),date:file.downloadedAt ?? fileDate(model.downloadedURL(file)))
+            let eligibleFiles:[DownloadedFile]=model.downloadedFiles.filter { file in
+                included(file.id) && file.size>4096 && file.size<=UInt64(model.saveInputLimit) && BatchDecryptPolicy.safeName(file.name)
             }
+            let fileChoices:[Choice]=eligibleFiles.map { file -> Choice in
+                let date:Date?=file.downloadedAt ?? fileDate(model.downloadedURL(file))
+                return Choice(id:file.id,filename:file.name,kind:"Encrypted original",title:file.gameName,titleKey:file.title,ownerKey:"console:"+file.owner.lowercased(),ownerName:file.displayOwner,account:nil,batch:selection(file),date:date)
+            }
+            choices += fileChoices
         }
         return choices
     }
     private func groups(_ choices:[Choice])->[ChoiceGroup] {
-        Dictionary(grouping:choices){$0.kind+"|"+$0.titleKey+"|"+$0.ownerKey+"|"+$0.batch}.map{id,entries in
-            ChoiceGroup(id:id,entries:entries.sorted{$0.filename.localizedStandardCompare($1.filename) == .orderedAscending})
-        }.sorted{lhs,rhs in
-            let a=lhs.entries.first!,b=rhs.entries.first!
-            if a.title != b.title {return a.title.localizedStandardCompare(b.title) == .orderedAscending}
-            if a.ownerKey != b.ownerKey {return a.ownerKey<b.ownerKey}
-            let ad=lhs.date ?? .distantPast,bd=rhs.date ?? .distantPast
-            return ad==bd ? lhs.id<rhs.id : ad>bd
+        // Broken into typed steps: as one chained expression this exceeded
+        // the type-checker's time limit. Ordering is unchanged.
+        let grouped:[String:[Choice]]=Dictionary(grouping:choices) { choice in
+            choice.kind+"|"+choice.titleKey+"|"+choice.ownerKey+"|"+choice.batch
         }
+        var result:[ChoiceGroup]=[]
+        result.reserveCapacity(grouped.count)
+        for (id,entries) in grouped {
+            let sortedEntries:[Choice]=entries.sorted { lhs,rhs in
+                lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending
+            }
+            result.append(ChoiceGroup(id:id,entries:sortedEntries))
+        }
+        result.sort { lhs,rhs in
+            let a:Choice=lhs.entries.first!
+            let b:Choice=rhs.entries.first!
+            if a.title != b.title {
+                return a.title.localizedStandardCompare(b.title) == .orderedAscending
+            }
+            if a.ownerKey != b.ownerKey {return a.ownerKey<b.ownerKey}
+            let ad:Date=lhs.date ?? .distantPast
+            let bd:Date=rhs.date ?? .distantPast
+            if ad == bd {return lhs.id<rhs.id}
+            return ad>bd
+        }
+        return result
     }
     private func panel<Content:View>(selected:Bool=false,@ViewBuilder content:()->Content)->some View {
         content()
